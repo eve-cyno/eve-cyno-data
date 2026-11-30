@@ -41,12 +41,12 @@ const (
 	// region_name and no limit lists every gate.
 	gateCampsNewEdenDefaultLimit = 9
 	// gateCampsOldAfter is the snapshot age above which the answer says camps may have changed.
-	// The 24 h edge-age log of 2026-11-14 could not set it: 486 rows over 8.1 h (14:18-22:22 UTC),
-	// polled every 60 s, in phase with the 60 s writer tick, so ages sit in two clusters (4-21 s,
-	// 59-81 s). The 121 s gap in generated_at during the 18:02 UTC deploy fell between polls, and
-	// n < 1000 cannot give a p99.9. A re-measure needs a poll interval that does not divide 60 s,
-	// over 24 h. Until then 10 min, the value since v0.10.1.
-	gateCampsOldAfter = 10 * time.Minute
+	// 4 min = the p99.9 of the edge age (75 s) + 120 s (the host floor plus the plugin tick),
+	// rounded up to a whole minute. Measured 2026-11-29 17:16 UTC to 2026-11-30 17:38 UTC: 1,440
+	// polls at 61 s (a step that does not divide the 60 s writer tick), p50 30 s, p99 59 s,
+	// p99.9 75 s, max 101 s, none over 300 s. It was 10 min from v0.10.1 until then, because the
+	// 486-row log of 2026-11-14 could not give a p99.9 (docs/analysis/30-r39-p2-gatecamps-as-built.md).
+	gateCampsOldAfter = 4 * time.Minute
 )
 
 // Snapshot freshness, as GateCamps.Freshness.

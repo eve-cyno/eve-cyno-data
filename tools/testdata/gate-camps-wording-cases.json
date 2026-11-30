@@ -1521,9 +1521,9 @@
    "expected": "No gate of Perimeter is in the listed states (fight, likely_camp, gank); 1 gate had kills in the last 2 hours in other states. Add those states to list them. That is not proof of safety: only kills that reached zKillboard count.\nKills up to 11:58 UTC (5 min ago); snapshot 12:00 UTC."
   },
   {
-   "name": "snapshot age 9 min: no sentence",
+   "name": "snapshot age 3 min: no sentence",
    "kind": "answer",
-   "now": "2026-11-14T12:09:00Z",
+   "now": "2026-11-14T12:03:00Z",
    "snapshot": {
     "format": "intel-gates-now",
     "version": 1,
@@ -1570,12 +1570,12 @@
      "Jita"
     ]
    },
-   "expected": "Jita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (11 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
+   "expected": "Jita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (5 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
   },
   {
-   "name": "snapshot age exactly 10 min: no sentence",
+   "name": "snapshot age exactly 4 min: no sentence",
    "kind": "answer",
-   "now": "2026-11-14T12:10:00Z",
+   "now": "2026-11-14T12:04:00Z",
    "snapshot": {
     "format": "intel-gates-now",
     "version": 1,
@@ -1622,12 +1622,12 @@
      "Jita"
     ]
    },
-   "expected": "Jita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (12 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
+   "expected": "Jita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (6 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
   },
   {
-   "name": "snapshot age 10 min 1 s: old",
+   "name": "snapshot age 4 min 1 s: old",
    "kind": "answer",
-   "now": "2026-11-14T12:10:01Z",
+   "now": "2026-11-14T12:04:01Z",
    "snapshot": {
     "format": "intel-gates-now",
     "version": 1,
@@ -1674,12 +1674,12 @@
      "Jita"
     ]
    },
-   "expected": "This snapshot is 10 min old; camps may have changed.\nJita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (12 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
+   "expected": "This snapshot is 4 min old; camps may have changed.\nJita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (6 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
   },
   {
-   "name": "snapshot age 11 min: old",
+   "name": "snapshot age 5 min: old",
    "kind": "answer",
-   "now": "2026-11-14T12:11:00Z",
+   "now": "2026-11-14T12:05:00Z",
    "snapshot": {
     "format": "intel-gates-now",
     "version": 1,
@@ -1726,7 +1726,7 @@
      "Jita"
     ]
    },
-   "expected": "This snapshot is 11 min old; camps may have changed.\nJita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (13 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
+   "expected": "This snapshot is 5 min old; camps may have changed.\nJita > Perimeter gate in Jita (0.9 high-sec): 4 ship kills in the last 20 min, by an alliance not yet named (4). Gank pattern (high-sec).\n\nKills up to 11:58 UTC (7 min ago); snapshot 12:00 UTC.\nzKillboard published kills a median of 3 min after they happened (last 24 hours).\nOnly kills that reached zKillboard count; a camp that kills nothing is invisible."
   },
   {
    "name": "snapshot age 1 h 59 min: old",

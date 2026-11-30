@@ -271,7 +271,7 @@ func TestGateCamps_NoAllianceWording(t *testing.T) {
 // here is a change of both repositories.
 const (
 	gcWordingFile    = "testdata/gate-camps-wording-cases.json"
-	gcWordingSHA256  = "c3cfc99c5f2bb5b35e344efe0143f17f0e321aa615cd269fd63ed148a8575d90"
+	gcWordingSHA256  = "dc4c980c3820de2bdd330f8bdc624fabe25a2a2bb3c88012c328334b4c919f84"
 	gcWordingRows    = 22
 	gcWordingAnswers = 54
 )
@@ -429,7 +429,7 @@ func TestGateCamps_FreshnessTyped(t *testing.T) {
 		ageS      int
 	}{
 		{gcAt(12, 3), "current", 180},
-		{at(12, 10, 1), "old", 601},
+		{at(12, 4, 1), "old", 241},
 		{at(14, 0, 1), "out_of_date", 7201},
 		{gcAt(11, 57), "current", 0},
 	} {
@@ -744,13 +744,13 @@ func TestGateCamps_RegionWithoutSystemsIsReadError(t *testing.T) {
 // and the footer different instants.
 func TestGateCamps_ReadsTheClockOnce(t *testing.T) {
 	d := gcDeps(t, gcFixture())
-	now := gcAt(12, 10) // exactly 10 min: current
+	now := gcAt(12, 4) // exactly 4 min: current
 	old := gateCampsNow
 	gateCampsNow = func() time.Time { n := now; now = now.Add(time.Minute); return n }
 	t.Cleanup(func() { gateCampsNow = old })
 	text, _ := gcCall(t, d, map[string]any{"system_names": []any{"Jita"}})
 	require.NotContains(t, text, "This snapshot is")
-	require.Contains(t, text, "Kills up to 11:58 UTC (12 min ago); snapshot 12:00 UTC.")
+	require.Contains(t, text, "Kills up to 11:58 UTC (6 min ago); snapshot 12:00 UTC.")
 }
 
 // states: 1 to 4 of fight, likely_camp, gank, kills; checked before any dependency; not with min_state.
@@ -1029,7 +1029,7 @@ func TestGateCamps_OutOfDateFromWindow(t *testing.T) {
 		now       time.Time
 		freshness string
 	}{
-		{at(12, 10, 0), "current"}, {at(12, 10, 1), "old"},
+		{at(12, 4, 0), "current"}, {at(12, 4, 1), "old"},
 		{at(13, 0, 0), "old"}, {at(13, 0, 1), "out_of_date"},
 	} {
 		gcClock(t, c.now)
