@@ -60,3 +60,24 @@ func TestRunReturnsScanError(t *testing.T) {
 	err := run(h, strings.NewReader(in), io.Discard, 0, io.Discard)
 	require.ErrorIs(t, err, bufio.ErrTooLong)
 }
+
+func TestRunReturnsFlushError(t *testing.T) {
+	calls := 0
+	h := newHandler(miniLoad(t, &calls), okPlan)
+	// One small response fits the 4 KiB buffer: only the final Flush reaches the writer.
+	w := &failingWriter{failAt: 1}
+	err := run(h, strings.NewReader(infoLine+"\n"), w, 0, io.Discard)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "flush responses")
+	require.Contains(t, err.Error(), "disk full")
+}
+
+func TestRunFlushesBeforeScanError(t *testing.T) {
+	calls := 0
+	h := newHandler(miniLoad(t, &calls), okPlan)
+	in := infoLine + "\n" + strings.Repeat("x", maxLine+10) + "\n"
+	var out bytes.Buffer
+	err := run(h, strings.NewReader(in), &out, 0, io.Discard)
+	require.ErrorIs(t, err, bufio.ErrTooLong)
+	require.Contains(t, out.String(), `"id":"i1"`)
+}

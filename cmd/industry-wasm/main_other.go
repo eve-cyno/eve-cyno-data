@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -81,11 +82,13 @@ func run(h *handler, r io.Reader, out io.Writer, bench int, stderr io.Writer) er
 				id, bench, ms(first), percentile(runs, 50), percentile(runs, 95), len(resp))
 		}
 	}
+	// Flush what was answered before reporting a read error, so earlier responses are not lost.
+	var errs []error
 	if err := sc.Err(); err != nil {
-		return fmt.Errorf("read requests: %w", err)
+		errs = append(errs, fmt.Errorf("read requests: %w", err))
 	}
 	if err := w.Flush(); err != nil {
-		return fmt.Errorf("flush responses: %w", err)
+		errs = append(errs, fmt.Errorf("flush responses: %w", err))
 	}
-	return nil
+	return errors.Join(errs...)
 }
