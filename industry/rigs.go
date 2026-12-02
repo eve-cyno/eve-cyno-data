@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"slices"
 	"sort"
 )
 
@@ -13,11 +14,36 @@ type Facility struct {
 	Security        string  `json:"security"`
 }
 
-// Skills holds the trained levels (0 to 5) that shorten jobs.
+// Skills holds the trained levels (0 to 5) that shorten jobs, and the
+// implants plugged in. Industry and Advanced Industry shorten manufacturing,
+// Advanced Industry also copying, research and invention (SDE effects 5903,
+// 5906, 5907, 5909 and 5910 on skill 3388), Reactions shortens reactions,
+// Science copying, Research TE research and Metallurgy ME research. Implants
+// lists implant type ids of the pack's implant table.
 type Skills struct {
-	Industry         int64 `json:"industry"`
-	AdvancedIndustry int64 `json:"advancedIndustry"`
-	Reactions        int64 `json:"reactions"`
+	Industry         int64   `json:"industry"`
+	AdvancedIndustry int64   `json:"advancedIndustry"`
+	Reactions        int64   `json:"reactions"`
+	Science          int64   `json:"science,omitempty"`
+	Research         int64   `json:"research,omitempty"`
+	Metallurgy       int64   `json:"metallurgy,omitempty"`
+	Implants         []int32 `json:"implants,omitempty"`
+}
+
+// RigOverlap says how several rigs of one kind (material, time) combine.
+// "sum" adds their bonuses (EVE Ref's reading); "strongest" keeps the best
+// one. Both are UNVERIFIED until an in-game case settles it.
+type RigOverlap string
+
+const (
+	RigOverlapSum       RigOverlap = "sum"
+	RigOverlapStrongest RigOverlap = "strongest"
+)
+
+// TermOptions are the settings of one FacilityTermsOpt call. The zero value
+// is the default (Overlap sum).
+type TermOptions struct {
+	Overlap RigOverlap
 }
 
 // RigMatch is one rig bonus row that applies to a product. BonusE4 is the
@@ -34,11 +60,22 @@ type RigMatch struct {
 	HighAllowed           bool
 }
 
-// Terms is the modifier set of one job at one facility.
+// RigOverlapNote names the rigs that overlapped on one kind.
+type RigOverlapNote struct {
+	Kind       string
+	RigTypeIDs []int32
+}
+
+// Terms is the modifier set of one job at one facility. CostE4 is the
+// structure's job cost factor for the activity (10000 when none); rig cost
+// bonuses are not read here (the cost pass owns them). Overlaps lists each
+// kind where more than one applicable rig was installed.
 type Terms struct {
 	Material   MaterialModifier
 	Time       TimeModifier
+	CostE4     int64
 	RigTypeIDs []int32
+	Overlaps   []RigOverlapNote
 	Warnings   []string
 }
 
@@ -47,10 +84,16 @@ const (
 	attrSecLow  = 2356
 	attrSecNull = 2357
 
-	warnRigHighsec  = "rig_disallowed_highsec"
-	warnRigStacking = "rig_stacking_unmodeled"
-	warnProduct     = "product_type_unknown"
-	warnSecurity    = "security_unknown"
+	warnRigHighsec     = "rig_disallowed_highsec"
+	warnRigOverlap     = "rig_overlap"
+	warnRigUnknown     = "rig_unknown"
+	warnRigSize        = "rig_size_mismatch"
+	warnRigNoSecurity  = "rig_security_unknown"
+	warnStructUnknown  = "structure_unknown"
+	warnImplantUnknown = "implant_unknown"
+	warnImplantSlot    = "implant_slot_conflict"
+	warnProduct        = "product_type_unknown"
+	warnSecurity       = "security_unknown"
 )
 
 // ApplicableRigs lists the rig bonus rows that apply to a product for an
@@ -131,56 +174,206 @@ func (d *Data) structureE4(structureTypeID int32, activity int8, kind string) in
 	return 10000
 }
 
-// skillFactors returns the E4 time factor of each skill that applies:
-// Industry -4 % and Advanced Industry -3 % per level for jobs, Reactions
-// -4 % per level for reactions.
-func skillFactors(activity int8, s Skills) []int64 {
-	if activity == 11 {
-		return []int64{10000 - 400*s.Reactions}
+// skillLevel maps the skill bonus attribute of a pack Skill row to the level
+// the caller trained: 440 Industry, 1961 Advanced Industry, 452 Science,
+// 453 Research, 468 Metallurgy, 2660 Reactions.
+func skillLevel(attr int32, s Skills) (int64, bool) {
+	switch attr {
+	case 440:
+		return s.Industry, true
+	case 1961:
+		return s.AdvancedIndustry, true
+	case 452:
+		return s.Science, true
+	case 453:
+		return s.Research, true
+	case 468:
+		return s.Metallurgy, true
+	case 2660:
+		return s.Reactions, true
 	}
-	if activity == 1 {
-		return []int64{10000 - 400*s.Industry, 10000 - 300*s.AdvancedIndustry}
-	}
-	return []int64{10000 - 400*s.Industry}
+	return 0, false
 }
 
-// FacilityTerms builds the material and time modifiers of one product job.
-// Reactions ignore me and te. A rig that does not apply to the product
-// contributes nothing; a rig with no high-sec multiplier used in high sec
-// contributes nothing and adds the warning rig_disallowed_highsec. When
-// several rigs apply to one kind the strongest is used (stacking is not
-// modelled; warning rig_stacking_unmodeled).
+func hasActivity(acts []int8, a int8) bool {
+	for _, x := range acts {
+		if x == a {
+			return true
+		}
+	}
+	return false
+}
+
+// skillFactors returns the E4 time factor of each skill and implant that
+// applies to the activity, in pack order (skills by type id, then implants by
+// attribute), and the warning codes. A skill row's E4 is the per-level
+// percentage times 10000 (-40000 is -4 % per level), so the factor is
+// 10000 + E4*level/100. Which skills apply to which activity is the pack's
+// (SDE) Activities list, not code. Two implants of one slot (one attribute)
+// do not stack in the game: the stronger counts and the call warns.
+func (d *Data) skillFactors(activity int8, s Skills) ([]int64, []string) {
+	var out []int64
+	for _, sk := range d.pack.Skills {
+		if !hasActivity(sk.Activities, activity) {
+			continue
+		}
+		lvl, ok := skillLevel(sk.Attr, s)
+		if !ok {
+			continue
+		}
+		out = append(out, 10000+sk.E4*lvl/100)
+	}
+	warn := map[string]bool{}
+	slot := map[int32]int64{} // implant attribute -> strongest E4
+	ids := slices.Clone(s.Implants)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	for _, id := range ids {
+		idx := slices.IndexFunc(d.pack.Implants, func(im Implant) bool { return im.Type == id })
+		if idx < 0 {
+			warn[warnImplantUnknown] = true
+			continue
+		}
+		im := d.pack.Implants[idx]
+		if !hasActivity(im.Activities, activity) {
+			continue
+		}
+		if cur, dup := slot[im.Attr]; dup {
+			warn[warnImplantSlot] = true
+			if im.E4 >= cur {
+				continue
+			}
+		}
+		slot[im.Attr] = im.E4
+	}
+	attrs := make([]int32, 0, len(slot))
+	for a := range slot {
+		attrs = append(attrs, a)
+	}
+	slices.Sort(attrs)
+	for _, a := range attrs {
+		out = append(out, 10000+slot[a]/100)
+	}
+	return out, sortedKeys(warn)
+}
+
+func sortedKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// structureKnown reports whether the pack knows the structure type: a
+// Structures row or any modifier row of the type.
+func (d *Data) structureKnown(id int32) bool {
+	return slices.ContainsFunc(d.pack.Structures, func(s Structure) bool { return s.Type == id }) ||
+		len(d.modSourcesByType[id]) > 0
+}
+
+// rigAttr returns the size and security row of a structure rig.
+func (d *Data) rigAttr(id int32) (RigAttr, bool) {
+	i := slices.IndexFunc(d.pack.RigAttrs, func(r RigAttr) bool { return r.Type == id })
+	if i < 0 {
+		return RigAttr{}, false
+	}
+	return d.pack.RigAttrs[i], true
+}
+
+// structureRigSize is the rig size a structure takes (0 when unknown).
+func (d *Data) structureRigSize(id int32) int32 {
+	for _, s := range d.pack.Structures {
+		if s.Type == id {
+			return s.RigSize
+		}
+	}
+	return 0
+}
+
+// FacilityTerms is FacilityTermsOpt with the default options (rig overlap
+// sum).
 func (d *Data) FacilityTerms(productTypeID int32, activity int8, f Facility, me, te int64, s Skills) Terms {
+	return d.FacilityTermsOpt(productTypeID, activity, f, me, te, s, TermOptions{})
+}
+
+// FacilityTermsOpt builds the material and time modifiers of one product job.
+// Reactions ignore me and te.
+//
+// Facility checks come first: an unknown structure type adds
+// structure_unknown and its factors are 1.0; an installed rig the pack does
+// not know adds rig_unknown; a rig whose size differs from the structure's
+// rig size adds rig_size_mismatch; both are ignored. A rig that does not
+// apply to the product contributes nothing. A rig with no high-sec
+// multiplier used in high sec contributes nothing and adds
+// rig_disallowed_highsec. A rig with no security attributes at all (SDE rows
+// such as type 47883, which has a bonus attribute but no 2355-2357) has an
+// unknown security scale: it contributes nothing and adds rig_security_unknown.
+//
+// When several rigs apply to one kind, TermOptions.Overlap decides: "sum"
+// (default) adds the bonuses, 1 + sum(bonus x security multiplier); "strongest"
+// keeps the best one. Either way the call adds rig_overlap and lists the rigs
+// in Terms.Overlaps. Not modelled: effect 7099, which zeroes other rigs'
+// attributes 2593 and 2594 by location group (operation 7, constantZero
+// 2623); how it interacts with overlapping rigs is not known.
+func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, me, te int64, s Skills, o TermOptions) Terms {
 	if activity == 11 {
 		me, te = 0, 0
 	}
+	warn := map[string]bool{}
 	mm := NoBonus
 	mm.ME = me
-	mm.StructureE4 = d.structureE4(f.StructureTypeID, activity, "material")
-	tm := TimeModifier{TE: te, SkillsE4: skillFactors(activity, s),
-		StructureE4: d.structureE4(f.StructureTypeID, activity, "time"), SecurityE4: 10000}
-	warn := map[string]bool{}
-	used := map[int32]bool{}
+	sk, sw := d.skillFactors(activity, s)
+	for _, w := range sw {
+		warn[w] = true
+	}
+	tm := TimeModifier{TE: te, SkillsE4: sk, StructureE4: 10000, SecurityE4: 10000}
+	costE4 := int64(10000)
+	structSize := int32(0)
+	if f.StructureTypeID != 0 {
+		if d.structureKnown(f.StructureTypeID) {
+			mm.StructureE4 = d.structureE4(f.StructureTypeID, activity, "material")
+			tm.StructureE4 = d.structureE4(f.StructureTypeID, activity, "time")
+			costE4 = d.structureE4(f.StructureTypeID, activity, "cost")
+			structSize = d.structureRigSize(f.StructureTypeID)
+		} else {
+			warn[warnStructUnknown] = true
+		}
+	}
 
-	if _, ok := d.types[productTypeID]; !ok {
-		warn[warnProduct] = true
-	} else if len(f.RigTypeIDs) > 0 {
-		installed := map[int32]bool{}
-		for _, id := range f.RigTypeIDs {
+	// Installed rigs the engine can use.
+	installed := map[int32]bool{}
+	for _, id := range f.RigTypeIDs {
+		ra, hasAttr := d.rigAttr(id)
+		switch {
+		case !hasAttr && len(d.modSourcesByType[id]) == 0:
+			warn[warnRigUnknown] = true
+		case hasAttr && structSize != 0 && ra.Size != 0 && ra.Size != structSize:
+			warn[warnRigSize] = true
+		default:
 			installed[id] = true
 		}
-		type pick struct {
-			rig        int32
-			bonus, sec int64
-		}
-		best := map[string]*pick{}
-		count := map[string]map[int32]bool{}
+	}
+
+	type pick struct {
+		rig        int32
+		bonus, sec int64
+	}
+	chosen := map[string]map[int32]pick{} // kind -> rig -> its strongest row
+	if _, ok := d.types[productTypeID]; !ok {
+		warn[warnProduct] = true
+	} else if len(installed) > 0 {
 		secKnown := f.Security == "high" || f.Security == "low" || f.Security == "null"
 		if !secKnown {
 			warn[warnSecurity] = true
 		}
 		for _, m := range d.ApplicableRigs(productTypeID, activity) {
 			if !installed[m.RigTypeID] || !secKnown || (m.Kind != "material" && m.Kind != "time") {
+				continue
+			}
+			if m.HighE4 == 0 && m.LowE4 == 0 && m.NullE4 == 0 {
+				warn[warnRigNoSecurity] = true
 				continue
 			}
 			var sec int64
@@ -196,35 +389,85 @@ func (d *Data) FacilityTerms(productTypeID int32, activity int8, f Facility, me,
 			default:
 				sec = m.NullE4
 			}
-			if count[m.Kind] == nil {
-				count[m.Kind] = map[int32]bool{}
+			if chosen[m.Kind] == nil {
+				chosen[m.Kind] = map[int32]pick{}
 			}
-			count[m.Kind][m.RigTypeID] = true
-			cur := best[m.Kind]
-			if cur == nil || m.BonusE4*sec < cur.bonus*cur.sec {
-				best[m.Kind] = &pick{m.RigTypeID, m.BonusE4, sec}
-			}
-		}
-		for kind, p := range best {
-			used[p.rig] = true
-			if len(count[kind]) > 1 {
-				warn[warnRigStacking] = true
-			}
-			if kind == "material" {
-				mm.RigE4, mm.SecurityE4 = p.bonus, p.sec
-			} else {
-				tm.RigE4, tm.SecurityE4 = p.bonus, p.sec
+			if cur, ok := chosen[m.Kind][m.RigTypeID]; !ok || m.BonusE4*sec < cur.bonus*cur.sec {
+				chosen[m.Kind][m.RigTypeID] = pick{m.RigTypeID, m.BonusE4, sec}
 			}
 		}
 	}
-	t := Terms{Material: mm, Time: tm}
+
+	used := map[int32]bool{}
+	var overlaps []RigOverlapNote
+	for _, kind := range []string{"material", "time"} {
+		rigs := make([]pick, 0, len(chosen[kind]))
+		for _, p := range chosen[kind] {
+			rigs = append(rigs, p)
+		}
+		if len(rigs) == 0 {
+			continue
+		}
+		sort.Slice(rigs, func(i, j int) bool { return rigs[i].rig < rigs[j].rig })
+		if len(rigs) > 1 {
+			warn[warnRigOverlap] = true
+			note := RigOverlapNote{Kind: kind}
+			for _, p := range rigs {
+				note.RigTypeIDs = append(note.RigTypeIDs, p.rig)
+			}
+			overlaps = append(overlaps, note)
+		}
+		if o.Overlap == RigOverlapStrongest {
+			best := rigs[0]
+			for _, p := range rigs[1:] {
+				if p.bonus*p.sec < best.bonus*best.sec {
+					best = p
+				}
+			}
+			rigs = []pick{best}
+		}
+		rig, sec := combineRigs(func() (b, s []int64) {
+			for _, p := range rigs {
+				b, s = append(b, p.bonus), append(s, p.sec)
+			}
+			return
+		}())
+		for _, p := range rigs {
+			used[p.rig] = true
+		}
+		if kind == "material" {
+			mm.RigE4, mm.SecurityE4 = rig, sec
+		} else {
+			tm.RigE4, tm.SecurityE4 = rig, sec
+		}
+	}
+	t := Terms{Material: mm, Time: tm, CostE4: costE4, Overlaps: overlaps}
 	for id := range used {
 		t.RigTypeIDs = append(t.RigTypeIDs, id)
 	}
 	sort.Slice(t.RigTypeIDs, func(i, j int) bool { return t.RigTypeIDs[i] < t.RigTypeIDs[j] })
-	for w := range warn {
-		t.Warnings = append(t.Warnings, w)
-	}
-	sort.Strings(t.Warnings)
+	t.Warnings = sortedKeys(warn)
 	return t
+}
+
+// combineRigs folds rig bonuses into one (RigE4, SecurityE4) pair for the
+// modifier 1 + sum(bonus_i x sec_i). When every rig has the same multiplier
+// (the normal case: one security class) the sum of bonuses and that
+// multiplier are exact. Otherwise the products fold into RigE4 with
+// multiplier 10000, truncated toward zero at E-8 (below any shown value).
+func combineRigs(bonus, sec []int64) (rigE4, secE4 int64) {
+	same := true
+	for _, s := range sec[1:] {
+		same = same && s == sec[0]
+	}
+	if same {
+		for _, b := range bonus {
+			rigE4 += b
+		}
+		return rigE4, sec[0]
+	}
+	for i := range bonus {
+		rigE4 += bonus[i] * sec[i] / 10000
+	}
+	return rigE4, 10000
 }
