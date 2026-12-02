@@ -126,7 +126,8 @@ jobs:
 
       - name: go test -tags industrypack (industry, its WASM bridge and the pack builder)
         env:
-          EVE_CORE_SDE_PATH: data/sde/sde.sqlite
+          # Absolute: go test runs each package from its own directory.
+          EVE_CORE_SDE_PATH: ${{ github.workspace }}/data/sde/sde.sqlite
         run: |
           # -v so a "golden:" skip (the SDE build moved past the pinned one) is visible, and a
           # warning is raised for it. Invariant and behaviour tests never skip on a build move.
