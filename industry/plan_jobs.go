@@ -120,7 +120,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 		in.Invention.Encryption, 10000)
 	var attempts int64
 	if num > 0 {
-		attempts = Attempts(copies, num, den)
+		attempts, _ = Attempts(copies, num, den)
 	} else {
 		p.warns.add("invention_probability_zero", gn.TypeID, "", "success probability is zero; attempts left at 0")
 	}

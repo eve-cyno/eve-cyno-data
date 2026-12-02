@@ -101,12 +101,17 @@ const ThirtyDaySeconds = 2_592_000
 // ThirtyDayRule names the run-cap reading (UNVERIFIED, spec 6.1).
 const ThirtyDayRule = "oneRunMoreThanFits"
 
-// ThirtyDayCap is floor(2,592,000 / exact seconds per run) + 1.
-func ThirtyDayCap(baseTime int64, t TimeModifier) int64 {
+// ThirtyDayCap is floor(2,592,000 / exact seconds per run) + 1. ok is false
+// when the time per run is zero or negative (no finite cap) or the cap does
+// not fit int64.
+func ThirtyDayCap(baseTime int64, t TimeModifier) (int64, bool) {
 	n, d := timeFrac(1, baseTime, t)
+	if baseTime <= 0 || n.Sign() <= 0 {
+		return 0, false
+	}
 	q := new(big.Int).Mul(bi(ThirtyDaySeconds), d)
 	q.Div(q, n)
-	return q.Add(q, bi(1)).Int64()
+	return bigToInt64(q.Add(q, bi(1)))
 }
 
 // InventionProbability returns P = base*(1+(s1+s2)/30+enc/40)*decryptor as
@@ -125,7 +130,12 @@ func InventionProbability(baseE4, science1, science2, encryption, decryptorE4 in
 }
 
 // Attempts is ceil(copies*den/num): expected attempts for the copies
-// needed, rounded once (M0 reading of "1/P rounded up").
-func Attempts(copies, num, den int64) int64 {
-	return ceilDiv(mul(bi(copies), bi(den)), bi(num)).Int64()
+// needed, rounded once (M0 reading of "1/P rounded up"). ok is false when
+// the probability is zero or negative, the denominator is not positive, or
+// the result does not fit int64.
+func Attempts(copies, num, den int64) (int64, bool) {
+	if num <= 0 || den <= 0 || copies < 0 {
+		return 0, false
+	}
+	return bigToInt64(ceilDiv(mul(bi(copies), bi(den)), bi(num)))
 }
