@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"os"
@@ -105,6 +106,21 @@ func TestBuildDeterministic(t *testing.T) {
 	bb, err := os.ReadFile(b)
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(ba, bb))
+}
+
+// TestBuildJSONShaStable: the builder gives the same JSON sha twice, the property the pinned hash relies on.
+func TestBuildJSONShaStable(t *testing.T) {
+	sum := func() [32]byte {
+		db, err := sql.Open("sqlite", "file:"+fixtureSDE(t)+"?mode=ro")
+		require.NoError(t, err)
+		defer db.Close()
+		p, err := build(db, "test-build", true)
+		require.NoError(t, err)
+		raw, err := json.Marshal(p)
+		require.NoError(t, err)
+		return sha256.Sum256(raw)
+	}
+	require.Equal(t, sum(), sum())
 }
 
 func TestBuildFixtureCounts(t *testing.T) {

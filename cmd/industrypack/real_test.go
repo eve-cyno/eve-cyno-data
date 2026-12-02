@@ -5,11 +5,13 @@ package main
 import (
 	"database/sql"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"eve-cyno.dev/go/data/industry"
+	"eve-cyno.dev/go/data/industry/golden"
 )
 
 // realPack builds the pack from the real SDE; it skips when EVE_CORE_SDE_PATH is unset.
@@ -19,10 +21,14 @@ func realPack(t *testing.T) *industry.Pack {
 	if path == "" {
 		t.Skip("EVE_CORE_SDE_PATH unset: real-SDE builder test skipped")
 	}
+	b, err := os.ReadFile(path + ".build")
+	require.NoError(t, err)
+	version := strings.TrimSpace(string(b))
+	golden.SkipIfBuildMoved(t, version)
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	p, err := build(db, "real", true)
+	p, err := build(db, version, true)
 	require.NoError(t, err)
 	return p
 }

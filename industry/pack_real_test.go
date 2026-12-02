@@ -13,11 +13,13 @@ import (
 
 	"eve-cyno.dev/go/data/industry"
 	"eve-cyno.dev/go/data/industry/embedded"
+	"eve-cyno.dev/go/data/industry/golden"
 )
 
 func TestRealPackFacts(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
 	require.Equal(t, "3682781_20261110", d.SDEBuild())
 
 	zr, err := gzip.NewReader(bytes.NewReader(embedded.Pack))
@@ -107,9 +109,19 @@ func TestRealPackFacts(t *testing.T) {
 	require.False(t, ok)
 }
 
+// TestRealPackHashPinned: a pack that changes for the same SDE build fails here.
+func TestRealPackHashPinned(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	require.Equal(t, golden.PinnedPackSHA, d.SHA256(),
+		"the pack JSON changed for SDE build %s; if intended, update PinnedPackSHA", golden.PinnedSDEBuild)
+}
+
 func TestRealGraphCounts(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
 
 	type want struct {
 		name                       string
@@ -168,6 +180,7 @@ func TestRealGraphCounts(t *testing.T) {
 func TestRealRigApplicability(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
 	rigIDs := func(ms []industry.RigMatch, kind string) []int32 {
 		var out []int32
 		for _, m := range ms {
@@ -264,6 +277,7 @@ func inQty(j industry.PlanJob, typ int32) int64 {
 func TestRealPlanGoldens(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
 
 	npc := industry.Facility{Security: "high"}
 	t1Man := industry.Facility{StructureTypeID: 35827, RigTypeIDs: []int32{37180, 43704}, Security: "null"}

@@ -1,0 +1,22 @@
+// Package golden pins the SDE build and the pack hash that the real-pack
+// goldens were written for. A test that pins a value to the build calls
+// SkipIfBuildMoved first, so a new SDE build skips it visibly.
+package golden
+
+import "testing"
+
+// PinnedSDEBuild is the SDE build every real-pack golden was written for.
+const PinnedSDEBuild = "3682781_20261110"
+
+// PinnedPackSHA is the sha256 of the uncompressed JSON of the format 2 pack
+// built from PinnedSDEBuild (Data.SHA256).
+const PinnedPackSHA = "1c4c639ec7d630a3a6af83bd01912628df493740d8a97bfaeff96aaf7e13c0c0"
+
+// SkipIfBuildMoved skips the test with a visible line when got (the SDE build
+// of the pack under test) is not the pinned build.
+func SkipIfBuildMoved(t testing.TB, got string) {
+	t.Helper()
+	if got != PinnedSDEBuild {
+		t.Skipf("golden: SDE build %s != pinned %s; regenerate the goldens and update PinnedSDEBuild and PinnedPackSHA in industry/golden/golden.go", got, PinnedSDEBuild)
+	}
+}
