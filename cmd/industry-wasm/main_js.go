@@ -1,4 +1,6 @@
-//go:build js && wasm
+//go:build js && wasm && industrypack
+
+// An untagged js/wasm build has no main and fails: the module must embed the pack.
 
 package main
 

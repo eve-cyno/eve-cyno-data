@@ -51,6 +51,9 @@ func (h *handler) pack() (*industry.Data, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d == nil {
+		return nil, errors.New("industry: loader returned no pack")
+	}
 	h.data = d
 	return d, nil
 }

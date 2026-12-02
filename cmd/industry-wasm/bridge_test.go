@@ -55,8 +55,7 @@ func okPlan(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
 }
 
 func TestHandlerFramingAndErrors(t *testing.T) {
-	calls := 0
-	h := newHandler(miniLoad(t, &calls), okPlan)
+	h := newHandler(miniLoad(t, new(int)), okPlan)
 	r := call(t, h, []byte(infoLine))
 	require.True(t, r.OK)
 	require.Equal(t, "i1", r.ID)
@@ -76,7 +75,6 @@ func TestHandlerFramingAndErrors(t *testing.T) {
 }
 
 func TestHandlerMapsPlanErrors(t *testing.T) {
-	calls := 0
 	for _, c := range []struct {
 		err  error
 		code string
@@ -87,10 +85,12 @@ func TestHandlerMapsPlanErrors(t *testing.T) {
 		{errors.New("weird 0xc000123"), "internal"},
 	} {
 		err := c.err
+		calls := 0
 		h := newHandler(miniLoad(t, &calls), func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
 			return nil, err
 		})
 		r := call(t, h, []byte(planLine))
+		require.Equal(t, 1, calls)
 		require.False(t, r.OK)
 		require.Equal(t, c.code, r.Error.Code)
 		require.NotContains(t, r.Error.Message, "0xc0")
@@ -98,9 +98,8 @@ func TestHandlerMapsPlanErrors(t *testing.T) {
 }
 
 func TestHandlerRecoversPlanPanic(t *testing.T) {
-	calls := 0
 	boom := true
-	h := newHandler(miniLoad(t, &calls), func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
+	h := newHandler(miniLoad(t, new(int)), func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
 		if boom {
 			panic("boom")
 		}
@@ -163,7 +162,23 @@ func TestHandlerNoPackIsInternal(t *testing.T) {
 		t.Skip("real pack embedded; the stub case needs a build without -tags industrypack")
 	}
 	h := newHandler(defaultLoad, industry.Plan)
+	_, err := defaultLoad()
+	require.ErrorIs(t, err, errNoPack)
 	raw := h.handle([]byte(infoLine))
 	require.Contains(t, string(raw), `"ok":false`)
 	require.Contains(t, string(raw), `"code":"internal"`)
+}
+
+func TestHandlerNilPackIsInternalAndNotCached(t *testing.T) {
+	calls := 0
+	h := newHandler(func() (*industry.Data, error) {
+		calls++
+		return nil, nil
+	}, okPlan)
+	for i := 1; i <= 2; i++ {
+		r := call(t, h, []byte(infoLine))
+		require.False(t, r.OK)
+		require.Equal(t, "internal", r.Error.Code)
+		require.Equal(t, i, calls, "a nil pack is not cached")
+	}
 }
