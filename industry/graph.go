@@ -35,31 +35,79 @@ const (
 	KindReaction      NodeKind = "reaction"
 	KindSchematic     NodeKind = "schematic"
 	KindInvention     NodeKind = "invention"
+	KindCopy          NodeKind = "copy"
+	KindResearch      NodeKind = "research"
 	KindLeaf          NodeKind = "leaf"
 )
 
-// GraphNode is one type in the recipe graph. Producer aliases pack data and is
-// read-only. For KindInvention, TypeID is the invented blueprint's type id.
+// ActivityID is an SDE industry activity id. A leaf and a schematic have
+// activity 0.
+type ActivityID int8
+
+const (
+	ActManufacturing ActivityID = 1
+	ActResearchTE    ActivityID = 3
+	ActResearchME    ActivityID = 4
+	ActCopy          ActivityID = 5
+	ActInvention     ActivityID = 8
+	ActReaction      ActivityID = 11
+)
+
+// NodeKey is the identity of a graph node: (type id, activity), spec section
+// 7.2. A manufacturing, reaction, schematic or leaf node is keyed by its
+// product, an invention node by (T2 blueprint, 8), a copy node by
+// (T1 blueprint, 5) and a research node by (blueprint, 3 or 4).
+type NodeKey struct {
+	Type     int32
+	Activity ActivityID
+}
+
+func (k NodeKey) less(o NodeKey) bool {
+	if k.Type != o.Type {
+		return k.Type < o.Type
+	}
+	return k.Activity < o.Activity
+}
+
+// EdgeType says what an edge carries.
+type EdgeType uint8
+
+const (
+	// EdgeMaterial carries a material input. Depth and counts follow it.
+	EdgeMaterial EdgeType = iota
+	// EdgeBlueprint carries a blueprint requirement: a product to its
+	// invention node, an invention node to its copy node.
+	EdgeBlueprint
+)
+
+// GraphNode is one node of the recipe graph. Producer aliases pack data and is
+// read-only; it is nil for a copy node. For KindInvention and KindCopy, TypeID
+// is a blueprint type id (the T2 blueprint, the T1 blueprint).
 type GraphNode struct {
 	TypeID     int32
+	Activity   ActivityID
 	Kind       NodeKind
 	Depth      int
 	Producer   *Producer
 	MarketOnly bool
 
-	core bool // reachable from a target without passing through an invention
+	core bool // reachable from a target over material edges only
 }
 
+// Key is the node identity.
+func (n GraphNode) Key() NodeKey { return NodeKey{n.TypeID, n.Activity} }
+
 // Graph holds the nodes in processing order: every consumer comes before each
-// of its inputs; ties break by ascending type id.
+// of its inputs; ties break by ascending (type id, activity).
 type Graph struct {
 	Nodes []GraphNode
 }
 
-// Counts are the engine section 2.2 counts. Invention nodes and everything
-// reached only through them are left out; Invention counts them.
+// Counts are the engine section 2.2 counts. They follow material edges: invention
+// and copy nodes and everything reached only through them are left out;
+// Invention and Copies count those nodes.
 type Counts struct {
-	Manufacturing, Reactions, Schematics, Invention, Leaves, Types, Depth int
+	Manufacturing, Reactions, Schematics, Invention, Copies, Leaves, Types, Depth int
 }
 
 var (
@@ -67,55 +115,62 @@ var (
 	ErrCycle       = errors.New("recipe cycle")
 )
 
-// unsourced lists the ten commodities with no source in the SDE (engine 2.3).
-var unsourced = []int32{57442, 57443, 57444, 57445, 57446, 57447, 57448, 57449, 57451, 57452}
-
-func isUnsourced(id int32) bool {
-	for _, u := range unsourced {
-		if u == id {
-			return true
-		}
-	}
-	return false
+type gedge struct {
+	to  NodeKey
+	typ EdgeType
 }
 
 type gnode struct {
 	node  GraphNode
-	edges []int32 // distinct inputs, in recipe order
-	inv   int32   // blueprint id of the invention stub edge, 0 when none
+	edges []gedge // distinct inputs, in recipe order
+	inv   int32   // T2 blueprint whose invention node this node requires, 0 when none
 }
 
 // Expand builds the recipe graph of the targets.
 func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
-	nodes := map[int32]*gnode{}
-	isTarget := map[int32]bool{}
+	nodes := map[NodeKey]*gnode{}
 
-	build := func(id int32) *gnode {
-		gn := &gnode{node: GraphNode{TypeID: id, Kind: KindLeaf}}
-		p, ok := d.Producer(id)
-		if ok && p.Kind == ProducerSchematic && o.PI == PIBought {
-			ok = false
+	// choose is the recipe a type is built by, none when it is bought.
+	choose := func(id int32) (Producer, bool) {
+		for _, p := range d.Producers(id) {
+			if p.Kind == ProducerSchematic && o.PI == PIBought {
+				continue
+			}
+			return p, true
 		}
-		if !ok {
-			gn.node.MarketOnly = isUnsourced(id)
-			return gn
+		return Producer{}, false
+	}
+	keyOf := func(id int32) NodeKey {
+		if p, ok := choose(id); ok {
+			return NodeKey{id, ActivityID(p.Activity)}
 		}
-		pc := p
-		gn.node.Producer = &pc
-		gn.node.Kind = NodeKind(p.Kind)
-		seen := map[int32]bool{}
-		add := func(t int32) {
-			if !seen[t] {
-				seen[t] = true
-				gn.edges = append(gn.edges, t)
+		return NodeKey{id, 0}
+	}
+	addEdge := func(gn *gnode, k NodeKey, typ EdgeType) {
+		for _, e := range gn.edges {
+			if e.to == k {
+				return
 			}
 		}
+		gn.edges = append(gn.edges, gedge{k, typ})
+	}
+
+	buildProduct := func(id int32) *gnode {
+		gn := &gnode{node: GraphNode{TypeID: id, Kind: KindLeaf}}
+		p, ok := choose(id)
+		if !ok {
+			gn.node.MarketOnly = d.IsMarketOnly(id)
+			return gn
+		}
+		gn.node.Producer = &p
+		gn.node.Kind = NodeKind(p.Kind)
+		gn.node.Activity = ActivityID(p.Activity)
 		for _, in := range p.Inputs {
-			add(in.Type)
+			addEdge(gn, keyOf(in.Type), EdgeMaterial)
 		}
 		if o.Invention && p.Kind == ProducerManufacturing && !d.Seeded(p.BlueprintID) {
 			if _, ok := d.Inventor(p.BlueprintID); ok {
-				add(p.BlueprintID)
+				addEdge(gn, NodeKey{p.BlueprintID, ActInvention}, EdgeBlueprint)
 				gn.inv = p.BlueprintID
 			}
 		}
@@ -123,123 +178,137 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 	}
 	buildInvention := func(bp int32) *gnode {
 		inv, _ := d.Inventor(bp)
-		gn := &gnode{node: GraphNode{TypeID: bp, Kind: KindInvention, Producer: &inv}}
-		seen := map[int32]bool{}
+		gn := &gnode{node: GraphNode{TypeID: bp, Activity: ActInvention, Kind: KindInvention, Producer: &inv}}
+		direct := false
 		for _, in := range inv.Inputs {
-			if !seen[in.Type] {
-				seen[in.Type] = true
-				gn.edges = append(gn.edges, in.Type)
+			addEdge(gn, keyOf(in.Type), EdgeMaterial)
+			if in.Type == inv.BlueprintID {
+				direct = true
 			}
 		}
-		if !seen[inv.BlueprintID] {
-			gn.edges = append(gn.edges, inv.BlueprintID)
+		if !direct {
+			addEdge(gn, NodeKey{inv.BlueprintID, ActCopy}, EdgeBlueprint)
 		}
 		return gn
 	}
-	get := func(id int32, parent *gnode) *gnode {
-		if gn, ok := nodes[id]; ok {
+	get := func(k NodeKey) *gnode {
+		if gn, ok := nodes[k]; ok {
 			return gn
 		}
 		var gn *gnode
-		if parent != nil && parent.inv == id {
-			gn = buildInvention(id)
-		} else {
-			gn = build(id)
+		switch k.Activity {
+		case ActInvention:
+			gn = buildInvention(k.Type)
+		case ActCopy:
+			gn = &gnode{node: GraphNode{TypeID: k.Type, Activity: ActCopy, Kind: KindCopy}}
+		default:
+			gn = buildProduct(k.Type)
 		}
-		nodes[id] = gn
+		nodes[k] = gn
 		return gn
 	}
 
+	targetKeys := map[NodeKey]bool{}
 	for _, t := range targets {
 		if _, ok := d.Type(t.TypeID); !ok {
 			return nil, fmt.Errorf("%w: %d", ErrUnknownType, t.TypeID)
 		}
-		isTarget[t.TypeID] = true
+		targetKeys[keyOf(t.TypeID)] = true
 	}
 
-	// Iterative DFS with colour marks; roots in ascending id for determinism.
-	colour := map[int32]uint8{} // 1 grey, 2 black
+	// Iterative DFS with colour marks; roots in ascending key for determinism.
+	colour := map[NodeKey]uint8{} // 1 grey, 2 black
 	type frame struct {
 		gn  *gnode
 		idx int
 	}
-	roots := make([]int32, 0, len(isTarget))
-	for id := range isTarget {
-		roots = append(roots, id)
+	roots := make([]NodeKey, 0, len(targetKeys))
+	for k := range targetKeys {
+		roots = append(roots, k)
 	}
-	sort.Slice(roots, func(i, j int) bool { return roots[i] < roots[j] })
+	sort.Slice(roots, func(i, j int) bool { return roots[i].less(roots[j]) })
 	for _, r := range roots {
 		if colour[r] != 0 {
 			continue
 		}
-		root := get(r, nil)
+		root := get(r)
 		colour[r] = 1
 		stack := []frame{{root, 0}}
 		for len(stack) > 0 {
 			f := &stack[len(stack)-1]
 			if f.idx >= len(f.gn.edges) {
-				colour[f.gn.node.TypeID] = 2
+				colour[f.gn.node.Key()] = 2
 				stack = stack[:len(stack)-1]
 				continue
 			}
-			cid := f.gn.edges[f.idx]
+			ck := f.gn.edges[f.idx].to
 			f.idx++
-			switch colour[cid] {
+			switch colour[ck] {
 			case 1:
-				return nil, fmt.Errorf("%w: type %d", ErrCycle, cid)
+				return nil, fmt.Errorf("%w: type %d", ErrCycle, ck.Type)
 			case 2:
 				continue
 			}
-			child := get(cid, f.gn)
-			colour[cid] = 1
+			child := get(ck)
+			colour[ck] = 1
 			stack = append(stack, frame{child, 0})
 		}
 	}
 
-	// Kahn over consumer to input edges, min-heap on type id.
-	indeg := make(map[int32]int, len(nodes))
-	for id := range nodes {
-		indeg[id] += 0
+	// core: reachable from a target over material edges only.
+	var work []NodeKey
+	for k := range targetKeys {
+		nodes[k].node.core = true
+		work = append(work, k)
 	}
+	for len(work) > 0 {
+		k := work[len(work)-1]
+		work = work[:len(work)-1]
+		for _, e := range nodes[k].edges {
+			if cn := nodes[e.to]; e.typ == EdgeMaterial && !cn.node.core {
+				cn.node.core = true
+				work = append(work, e.to)
+			}
+		}
+	}
+
+	// Kahn over consumer to input edges, min-heap on the key. Depth follows
+	// material edges from core nodes; an invention or copy node is placed one
+	// below its consumer, and a core node takes nothing from outside the core.
+	indeg := make(map[NodeKey]int, len(nodes))
 	for _, gn := range nodes {
-		for _, c := range gn.edges {
-			indeg[c]++
+		for _, e := range gn.edges {
+			indeg[e.to]++
 		}
 	}
-	h := &idHeap{}
-	for id, n := range indeg {
-		if n == 0 {
-			heap.Push(h, id)
+	h := &keyHeap{}
+	for k := range nodes {
+		if indeg[k] == 0 {
+			heap.Push(h, k)
 		}
 	}
-	for id := range isTarget {
-		nodes[id].node.core = true
-	}
-	g := &Graph{Nodes: make([]GraphNode, 0, len(nodes))}
+	order := make([]NodeKey, 0, len(nodes))
 	for h.Len() > 0 {
-		id := heap.Pop(h).(int32)
-		gn := nodes[id]
-		g.Nodes = append(g.Nodes, gn.node)
-		for _, c := range gn.edges {
-			cn := nodes[c]
-			if gn.node.Depth+1 > cn.node.Depth {
+		k := heap.Pop(h).(NodeKey)
+		gn := nodes[k]
+		order = append(order, k)
+		for _, e := range gn.edges {
+			cn := nodes[e.to]
+			if (e.typ == EdgeBlueprint || gn.node.core || !cn.node.core) && gn.node.Depth+1 > cn.node.Depth {
 				cn.node.Depth = gn.node.Depth + 1
 			}
-			if gn.node.core && gn.node.Kind != KindInvention {
-				cn.node.core = true
-			}
-			indeg[c]--
-			if indeg[c] == 0 {
-				heap.Push(h, c)
+			indeg[e.to]--
+			if indeg[e.to] == 0 {
+				heap.Push(h, e.to)
 			}
 		}
 	}
-	// g.Nodes holds copies taken before Depth and core settled; refresh them.
-	for i := range g.Nodes {
-		g.Nodes[i] = nodes[g.Nodes[i].TypeID].node
-	}
-	if len(g.Nodes) != len(nodes) {
+	if len(order) != len(nodes) {
 		return nil, fmt.Errorf("%w: unordered nodes remain", ErrCycle)
+	}
+	g := &Graph{Nodes: make([]GraphNode, 0, len(nodes))}
+	for _, k := range order {
+		g.Nodes = append(g.Nodes, nodes[k].node)
 	}
 	return g, nil
 }
@@ -248,8 +317,12 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 func (g *Graph) Counts() Counts {
 	var c Counts
 	for _, n := range g.Nodes {
-		if n.Kind == KindInvention {
+		switch n.Kind {
+		case KindInvention:
 			c.Invention++
+			continue
+		case KindCopy:
+			c.Copies++
 			continue
 		}
 		if !n.core {
@@ -273,13 +346,13 @@ func (g *Graph) Counts() Counts {
 	return c
 }
 
-type idHeap []int32
+type keyHeap []NodeKey
 
-func (h idHeap) Len() int           { return len(h) }
-func (h idHeap) Less(i, j int) bool { return h[i] < h[j] }
-func (h idHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
-func (h *idHeap) Push(x any)        { *h = append(*h, x.(int32)) }
-func (h *idHeap) Pop() any {
+func (h keyHeap) Len() int           { return len(h) }
+func (h keyHeap) Less(i, j int) bool { return h[i].less(h[j]) }
+func (h keyHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *keyHeap) Push(x any)        { *h = append(*h, x.(NodeKey)) }
+func (h *keyHeap) Pop() any {
 	old := *h
 	n := len(old)
 	x := old[n-1]

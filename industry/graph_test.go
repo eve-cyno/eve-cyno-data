@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -94,7 +95,7 @@ func TestExpandInventionStub(t *testing.T) {
 	require.Contains(t, ids(g), int32(3005))
 	require.Contains(t, ids(g), int32(2001))
 	c := g.Counts()
-	require.Equal(t, Counts{Manufacturing: 1, Invention: 1, Leaves: 1, Types: 2, Depth: 1}, c)
+	require.Equal(t, Counts{Manufacturing: 1, Invention: 1, Copies: 1, Leaves: 1, Types: 2, Depth: 1}, c)
 
 	g, err = Expand(d, []Target{{1003, 1}}, ExpandOptions{})
 	require.NoError(t, err)
@@ -104,4 +105,159 @@ func TestExpandInventionStub(t *testing.T) {
 	g, err = Expand(d, []Target{{1001, 1}}, ExpandOptions{Invention: true})
 	require.NoError(t, err)
 	require.Equal(t, []int32{1001, 3001}, ids(g))
+}
+
+// patchedPack loads testdata/mini.json after mutate has changed its JSON tree.
+func patchedPack(t *testing.T, mutate func(pack map[string]any)) *Data {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/mini.json")
+	require.NoError(t, err)
+	var tree map[string]any
+	require.NoError(t, json.Unmarshal(raw, &tree))
+	mutate(tree)
+	out, err := json.Marshal(tree)
+	require.NoError(t, err)
+	d, err := LoadPack(gz(t, out))
+	require.NoError(t, err)
+	return d
+}
+
+func blueprintOf(tree map[string]any, id float64) map[string]any {
+	for _, b := range tree["Blueprints"].([]any) {
+		if bp := b.(map[string]any); bp["ID"] == id {
+			return bp
+		}
+	}
+	panic("no blueprint")
+}
+
+func activityOf(bp map[string]any, id float64) map[string]any {
+	for _, a := range bp["Acts"].([]any) {
+		if act := a.(map[string]any); act["ID"] == id {
+			return act
+		}
+	}
+	panic("no activity")
+}
+
+func nodeByKey(g *Graph, k NodeKey) *GraphNode {
+	for i := range g.Nodes {
+		if g.Nodes[i].Key() == k {
+			return &g.Nodes[i]
+		}
+	}
+	return nil
+}
+
+func TestCopyNodeForInvention(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	g, err := Expand(d, []Target{{1003, 1}}, ExpandOptions{Invention: true})
+	require.NoError(t, err)
+	// 1003 (d0) needs the invention of T2 blueprint 2003 (d1), which needs one
+	// copy run of the T1 blueprint 2001 (d2) and datacore 3005.
+	require.Equal(t, []NodeKey{{1003, 1}, {2003, 8}, {2001, 5}, {3005, 0}, {3006, 0}}, keys(g))
+	cp := nodeByKey(g, NodeKey{2001, 5})
+	require.NotNil(t, cp)
+	require.Equal(t, KindCopy, cp.Kind)
+	require.Nil(t, cp.Producer)
+	require.Equal(t, 2, cp.Depth)
+	require.Equal(t, 1, nodeByKey(g, NodeKey{2003, 8}).Depth)
+	// The T1 original is never a leaf (a buy line).
+	require.Nil(t, nodeByKey(g, NodeKey{2001, 0}))
+
+	// No invention, no copy node.
+	g, err = Expand(d, []Target{{1003, 1}}, ExpandOptions{})
+	require.NoError(t, err)
+	require.Equal(t, []NodeKey{{1003, 1}, {3006, 0}}, keys(g))
+}
+
+func keys(g *Graph) []NodeKey {
+	out := make([]NodeKey, len(g.Nodes))
+	for i, n := range g.Nodes {
+		out[i] = n.Key()
+	}
+	return out
+}
+
+func TestInventionNodeKeyIndependentOfConsumer(t *testing.T) {
+	// Blueprint 2003 makes 1003 and, in this pack, 1004; recipe 1005 also lists
+	// the T2 blueprint id 2003 as a plain material (a type id equal to the node).
+	d := patchedPack(t, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2003), 1)
+		act["Prods"] = []any{map[string]any{"Type": 1003, "N": 1}, map[string]any{"Type": 1004, "N": 1}}
+		tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": 1004, "Group": 100, "Category": 10, "Name": "Mini T2 Product B"})
+	})
+	for _, order := range [][]Target{{{1003, 1}, {1004, 1}}, {{1004, 1}, {1003, 1}}} {
+		g, err := Expand(d, order, ExpandOptions{Invention: true})
+		require.NoError(t, err)
+		n := 0
+		for _, gn := range g.Nodes {
+			if gn.Kind == KindInvention {
+				n++
+				require.Equal(t, NodeKey{2003, 8}, gn.Key())
+			}
+		}
+		require.Equal(t, 1, n, "one invention node for two consumers")
+		require.Equal(t, 1, g.Counts().Invention)
+		require.Equal(t, 1, g.Counts().Copies)
+	}
+
+	// The type 2003 is also a plain leaf when something lists it as an input:
+	// the leaf (2003, 0) and the invention node (2003, 8) are two nodes.
+	d = patchedPack(t, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2001), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 2003, "N": 1})
+	})
+	g, err := Expand(d, []Target{{1001, 1}, {1003, 1}}, ExpandOptions{Invention: true})
+	require.NoError(t, err)
+	leaf, inv := nodeByKey(g, NodeKey{2003, 0}), nodeByKey(g, NodeKey{2003, 8})
+	require.NotNil(t, leaf)
+	require.NotNil(t, inv)
+	require.Equal(t, KindLeaf, leaf.Kind)
+	require.Equal(t, KindInvention, inv.Kind)
+}
+
+func TestDepthIgnoresInventionEdges(t *testing.T) {
+	// Datacore 3006 is a direct input of 1003 (depth 1) and, in this pack, also
+	// an input of the invention (1003 d0, invention d1, 3006 d2 by that path).
+	d := patchedPack(t, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2001), 8)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 3006, "N": 2})
+	})
+	g, err := Expand(d, []Target{{1003, 1}}, ExpandOptions{Invention: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, nodeByKey(g, NodeKey{3006, 0}).Depth)
+	require.Equal(t, 1, g.Counts().Depth)
+	require.Equal(t, Counts{Manufacturing: 1, Invention: 1, Copies: 1, Leaves: 1, Types: 2, Depth: 1}, g.Counts())
+	// The invention subtree keeps its own placement below the invention node.
+	require.Equal(t, 1, nodeByKey(g, NodeKey{2003, 8}).Depth)
+	require.Equal(t, 2, nodeByKey(g, NodeKey{3005, 0}).Depth)
+}
+
+func TestMarketOnlyFromPack(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	g, err := Expand(d, []Target{{1002, 1}}, ExpandOptions{})
+	require.NoError(t, err)
+	require.True(t, nodeByKey(g, NodeKey{57442, 0}).MarketOnly)
+	require.False(t, nodeByKey(g, NodeKey{3001, 0}).MarketOnly)
+
+	// The list is the pack's, not a built-in one: with 57442 off and 3001 on it flips.
+	d = patchedPack(t, func(tree map[string]any) { tree["MarketOnly"] = []any{3001} })
+	g, err = Expand(d, []Target{{1002, 1}}, ExpandOptions{})
+	require.NoError(t, err)
+	require.False(t, nodeByKey(g, NodeKey{57442, 0}).MarketOnly)
+	require.True(t, nodeByKey(g, NodeKey{3001, 0}).MarketOnly)
+}
+
+func TestNodeKeyOfBuiltInputIsItsActivity(t *testing.T) {
+	// 1001 takes the built product 1002 as an input and 1002 is also a target:
+	// one node (1002, 1), not a target node plus an input node.
+	d := patchedPack(t, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2001), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 1002, "N": 2})
+	})
+	g, err := Expand(d, []Target{{1001, 1}, {1002, 1}}, ExpandOptions{})
+	require.NoError(t, err)
+	require.Equal(t, []NodeKey{{1001, 1}, {1002, 1}, {3001, 0}, {57442, 0}}, keys(g))
+	require.Equal(t, 1, nodeByKey(g, NodeKey{1002, 1}).Depth)
 }

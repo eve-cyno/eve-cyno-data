@@ -372,7 +372,7 @@ func TestFormat2RoundTrip(t *testing.T) {
 	require.Equal(t, Fee{Key: "research_scc", E4: 200, Patch: "2025-07-17", Source: "UNVERIFIED analysis 34"}, f)
 	_, ok = d.Fee("nope")
 	require.False(t, ok)
-	require.Equal(t, []int32{3004}, d.MarketOnly())
+	require.Equal(t, []int32{3004, 57442}, d.MarketOnly())
 	require.True(t, d.IsMarketOnly(3004))
 	require.False(t, d.IsMarketOnly(3001))
 	require.Equal(t, []int64{105, 250, 595}, d.ResearchTable().Levels)

@@ -42,7 +42,7 @@
 "Structures":[{"Type":6001,"Group":1404,"RigSize":2,"MaterialE4":9900,"CostE4":9700,"TimeE4":8500,"ReactionTimeE4":0}],
 "RigAttrs":[{"Type":5001,"Size":2,"HighE4":0,"LowE4":0,"NullE4":21000}],
 "Fees":[{"Key":"scc_surcharge","E4":400,"Patch":"21.06","Source":"spec s6"},{"Key":"research_scc","E4":200,"Patch":"2025-07-17","Source":"UNVERIFIED analysis 34"}],
-"MarketOnly":[3004],
+"MarketOnly":[3004,57442],
 "Research":{"Source":"UNVERIFIED test","Levels":[105,250,595]},
 "Names":[{"ID":2001,"Name":"Mini Blueprint"}],
 "Special":{"SupercapShipyard":35877,"CapShipyard":35881,"SovUpgrade":81623}}

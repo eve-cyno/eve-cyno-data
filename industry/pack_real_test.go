@@ -454,3 +454,23 @@ func TestRealPlanGoldens(t *testing.T) {
 	ish0 := realPlan(t, d, base(industry.PIPlanned, industry.Target{TypeID: 12005, Quantity: 1}))
 	cross("ishtar-me0-schematic-cycles", 681, ish0.Totals.SchematicCycles)
 }
+
+// TestRealIshtarCopyNode: the Ishtar T2 blueprint 12006 is invented from the T1
+// blueprint 971, so the graph holds the invention node (12006, 8) and the copy
+// node (971, 5), and 971 is never a leaf.
+func TestRealIshtarCopyNode(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	g, err := industry.Expand(d, []industry.Target{{TypeID: 12005, Quantity: 1}},
+		industry.ExpandOptions{PI: industry.PIPlanned, Invention: true})
+	require.NoError(t, err)
+	has := map[industry.NodeKey]industry.NodeKind{}
+	for _, n := range g.Nodes {
+		has[n.Key()] = n.Kind
+	}
+	require.Equal(t, industry.KindInvention, has[industry.NodeKey{Type: 12006, Activity: industry.ActInvention}])
+	require.Equal(t, industry.KindCopy, has[industry.NodeKey{Type: 971, Activity: industry.ActCopy}])
+	_, leaf := has[industry.NodeKey{Type: 971}]
+	require.False(t, leaf, "the T1 original is a blueprint requirement, not a buy line")
+}
