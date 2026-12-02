@@ -53,30 +53,6 @@ const (
 	warnSecurity    = "security_unknown"
 )
 
-// rigBonusAttr is the attribute that holds a rig's bonus for a kind:
-// 2594/2593/2595 (material/time/cost) on engineering rigs, 2714/2713 on
-// reactor rigs.
-func rigBonusAttr(activity int8, kind string) int32 {
-	if activity == 11 {
-		switch kind {
-		case "material":
-			return 2714
-		case "time":
-			return 2713
-		}
-		return 0
-	}
-	switch kind {
-	case "material":
-		return 2594
-	case "time":
-		return 2593
-	case "cost":
-		return 2595
-	}
-	return 0
-}
-
 // ApplicableRigs lists the rig bonus rows that apply to a product for an
 // activity, sorted by (RigTypeID, Kind, FilterID). A row applies when the
 // product's group is in the filter's Groups or its category is in the
@@ -101,8 +77,8 @@ func (d *Data) ApplicableRigs(productTypeID int32, activity int8) []RigMatch {
 			continue
 		}
 		m := RigMatch{RigTypeID: ms.Type, FilterID: ms.Filter, Kind: ms.Kind, StructAttr: ms.StructAttr}
-		if a := rigBonusAttr(activity, ms.Kind); a != 0 {
-			m.BonusE4, _ = d.AttrE4(ms.Type, a)
+		if ms.BonusAttr != 0 {
+			m.BonusE4, _ = d.AttrE4(ms.Type, ms.BonusAttr)
 		}
 		var hi bool
 		m.HighE4, hi = d.AttrE4(ms.Type, attrSecHigh)

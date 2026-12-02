@@ -10,7 +10,7 @@ const PinnedSDEBuild = "3682781_20261110"
 
 // PinnedPackSHA is the sha256 of the uncompressed JSON of the format 2 pack
 // built from PinnedSDEBuild (Data.SHA256).
-const PinnedPackSHA = "1c4c639ec7d630a3a6af83bd01912628df493740d8a97bfaeff96aaf7e13c0c0"
+const PinnedPackSHA = "7f7aaa566b5db314e112bf7dc586eadc5b6b6aca996d07e09ffbbadc7549a83b"
 
 // SkipIfBuildMoved skips the test with a visible line when got (the SDE build
 // of the pack under test) is not the pinned build.

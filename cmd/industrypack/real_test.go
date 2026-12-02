@@ -24,7 +24,6 @@ func realPack(t *testing.T) *industry.Pack {
 	b, err := os.ReadFile(path + ".build")
 	require.NoError(t, err)
 	version := strings.TrimSpace(string(b))
-	golden.SkipIfBuildMoved(t, version)
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
@@ -35,6 +34,7 @@ func realPack(t *testing.T) *industry.Pack {
 
 func TestBuilderMarketOnlyMatchesKnownTen(t *testing.T) {
 	p := realPack(t)
+	golden.SkipIfBuildMoved(t, p.SDEBuild)
 	// The plan names ten ids (57442-57449, 57451, 57452). The SDE rule gives
 	// eleven: 57450 Electro-Neural Signaller is unsourced too.
 	want := []int32{57442, 57443, 57444, 57445, 57446, 57447, 57448, 57449, 57450, 57451, 57452}
@@ -43,6 +43,7 @@ func TestBuilderMarketOnlyMatchesKnownTen(t *testing.T) {
 
 func TestBuilderDecryptorsReal(t *testing.T) {
 	p := realPack(t)
+	golden.SkipIfBuildMoved(t, p.SDEBuild)
 	want := []industry.Decryptor{
 		{Type: 34201, ProbE4: 12000, ME: 2, TE: 10, Runs: 1},
 		{Type: 34202, ProbE4: 18000, ME: -1, TE: 4, Runs: 4},
@@ -58,6 +59,7 @@ func TestBuilderDecryptorsReal(t *testing.T) {
 
 func TestBuilderSkillsReal(t *testing.T) {
 	p := realPack(t)
+	golden.SkipIfBuildMoved(t, p.SDEBuild)
 	skills := map[int32]industry.Skill{}
 	for _, s := range p.Skills {
 		skills[s.Type] = s
@@ -79,4 +81,78 @@ func TestBuilderSkillsReal(t *testing.T) {
 	require.Equal(t, industry.Implant{Type: 27180, Attr: 453, E4: -10000, Activities: []int8{3}}, imps[27180])
 	require.Equal(t, industry.Implant{Type: 27181, Attr: 468, E4: -50000, Activities: []int8{4}}, imps[27181])
 	require.NotContains(t, imps, int32(59797), "Serenity implants are left out")
+}
+
+// rigBonus returns the bonus attribute and value the pack records for a rig's
+// modifier row on a structure attribute.
+func rigBonus(t *testing.T, p *industry.Pack, rig, structAttr int32) (int32, int64) {
+	t.Helper()
+	var attr int32
+	n := 0
+	for _, ms := range p.ModSources {
+		if ms.Type == rig && ms.StructAttr == structAttr {
+			attr = ms.BonusAttr
+			n++
+		}
+	}
+	require.Positive(t, n, "rig %d has no modifier row on %d", rig, structAttr)
+	for _, a := range p.Attrs {
+		if a.Type == rig && a.Attr == attr {
+			return attr, a.E4
+		}
+	}
+	t.Fatalf("rig %d has no attribute %d", rig, attr)
+	return 0, 0
+}
+
+// TestBuilderRigBonusAttrsReal pins the Thukker rigs, which bonus structure
+// attributes through 2653 (-3.7) and not the 2593-2595 columns. Values are
+// from the SDE: effect 6887 on 45544 (2559 by 2653), effects 6824 and 6890 on
+// 45640 (2557 by 2594 = -2.0, 2658 by 2653 = -3.7), 6825 on 45640's sibling
+// 45641 (2558 by 2593 = -20.0).
+func TestBuilderRigBonusAttrsReal(t *testing.T) {
+	p := realPack(t)
+	golden.SkipIfBuildMoved(t, p.SDEBuild)
+	for _, w := range []struct {
+		rig, structAttr, attr int32
+		e4                    int64
+	}{
+		{45544, 2559, 2653, -37000},
+		{45546, 2559, 2653, -37000},
+		{45546, 2560, 2593, -200000},
+		{45640, 2557, 2594, -20000},
+		{45640, 2658, 2653, -37000},
+		{45641, 2558, 2593, -200000},
+		{45641, 2658, 2653, -37000},
+		{45548, 2559, 2653, -37000},
+		{45548, 2557, 2594, -20000},
+	} {
+		attr, e4 := rigBonus(t, p, w.rig, w.structAttr)
+		require.Equal(t, w.attr, attr, "rig %d on %d", w.rig, w.structAttr)
+		require.Equal(t, w.e4, e4, "rig %d on %d", w.rig, w.structAttr)
+	}
+}
+
+// TestBuilderRigBonusInvariantReal holds for any SDE build: every rig row
+// names a bonus attribute and the pack holds its value.
+func TestBuilderRigBonusInvariantReal(t *testing.T) {
+	p := realPack(t)
+	rigs := map[int32]bool{}
+	for _, r := range p.RigAttrs {
+		rigs[r.Type] = true
+	}
+	have := map[[2]int32]bool{}
+	for _, a := range p.Attrs {
+		have[[2]int32{a.Type, a.Attr}] = true
+	}
+	n := 0
+	for _, ms := range p.ModSources {
+		if !rigs[ms.Type] {
+			continue
+		}
+		n++
+		require.NotZero(t, ms.BonusAttr, "rig %d row on %d has no bonus attribute", ms.Type, ms.StructAttr)
+		require.True(t, have[[2]int32{ms.Type, ms.BonusAttr}], "rig %d lacks attribute %d", ms.Type, ms.BonusAttr)
+	}
+	require.Positive(t, n)
 }

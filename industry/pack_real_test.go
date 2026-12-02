@@ -177,6 +177,28 @@ func TestRealGraphCounts(t *testing.T) {
 	require.LessOrEqual(t, c.Types, 206+197+92)
 }
 
+// TestRealThukkerRigBonuses pins the engine's reading of the Thukker rigs, whose
+// bonus is attribute 2653 (-3.7) on 2559 and 2658, and 2594 (-2.0) on 2557.
+// Hand-derived from the SDE: effect 6887 on 45544, 6824 and 6890 on 45640.
+func TestRealThukkerRigBonuses(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	bonus := func(product, rig int32) []int64 {
+		var out []int64
+		for _, m := range d.ApplicableRigs(product, 1) {
+			if m.RigTypeID == rig && m.Kind == "material" {
+				out = append(out, m.BonusE4)
+			}
+		}
+		return out
+	}
+	require.Equal(t, []int64{-37000}, bonus(21017, 45544), "capital component, filter 13, 2559 by 2653")
+	require.Equal(t, []int64{-20000}, bonus(11457, 45640), "component, filter 14, 2557 by 2594")
+	require.Equal(t, []int64{-37000}, bonus(29039, 45640), "advanced capital component, filter 15, 2658 by 2653")
+	require.Empty(t, bonus(21017, 45640))
+}
+
 func TestRealRigApplicability(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)

@@ -42,10 +42,10 @@ func rigPack(t *testing.T) *Data {
 		Types:   []TypeRow{{ID: 1, Group: 10, Category: 6, Name: "Ship"}, {ID: 2, Group: 20, Category: 4, Name: "Mineral"}},
 		Filters: []Filter{{ID: 1, Categories: []int32{6}}, {ID: 2, Groups: []int32{20}}},
 		ModSources: []ModSource{
-			{Type: 100, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1},
-			{Type: 100, Activity: 1, Kind: "time", StructAttr: 2591, Filter: 1},
-			{Type: 200, Activity: 11, Kind: "material", StructAttr: 2716, Filter: 2},
-			{Type: 200, Activity: 11, Kind: "time", StructAttr: 2715, Filter: 2},
+			{Type: 100, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2594},
+			{Type: 100, Activity: 1, Kind: "time", StructAttr: 2591, Filter: 1, BonusAttr: 2593},
+			{Type: 200, Activity: 11, Kind: "material", StructAttr: 2716, Filter: 2, BonusAttr: 2714},
+			{Type: 200, Activity: 11, Kind: "time", StructAttr: 2715, Filter: 2, BonusAttr: 2713},
 			{Type: 300, Activity: 11, Kind: "time", StructAttr: 2721, Filter: 0},
 		},
 		Attrs: []Attr{
@@ -111,4 +111,25 @@ func TestFacilityTermsUnknownProductNoPanic(t *testing.T) {
 	tm := d.FacilityTerms(424242, 1, Facility{RigTypeIDs: []int32{100}, Security: "null"}, 0, 0, Skills{})
 	require.Equal(t, []string{"product_type_unknown"}, tm.Warnings)
 	require.Empty(t, tm.RigTypeIDs)
+}
+
+// A rig's bonus follows the row's BonusAttr: a Thukker-style rig bonuses 2559
+// through 2653 and 2557 through 2594, and the engine reads each as recorded.
+func TestApplicableRigsBonusFollowsRowAttr(t *testing.T) {
+	p := Pack{Format: 2, SDEBuild: "thukker",
+		Types:   []TypeRow{{ID: 1, Group: 10, Category: 6, Name: "A"}, {ID: 2, Group: 20, Category: 4, Name: "B"}},
+		Filters: []Filter{{ID: 1, Groups: []int32{10}}, {ID: 2, Groups: []int32{20}}},
+		ModSources: []ModSource{
+			{Type: 400, Activity: 1, Kind: "material", StructAttr: 2559, Filter: 1, BonusAttr: 2653},
+			{Type: 400, Activity: 1, Kind: "material", StructAttr: 2557, Filter: 2, BonusAttr: 2594},
+		},
+		Attrs: []Attr{{400, 2357, 10000}, {400, 2594, -20000}, {400, 2653, -37000}}}
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	d, err := LoadPack(gz(t, raw))
+	require.NoError(t, err)
+	require.Equal(t, int64(-37000), d.ApplicableRigs(1, 1)[0].BonusE4)
+	require.Equal(t, int64(-20000), d.ApplicableRigs(2, 1)[0].BonusE4)
+	tm := d.FacilityTerms(1, 1, Facility{RigTypeIDs: []int32{400}, Security: "null"}, 0, 0, Skills{})
+	require.Equal(t, int64(-37000), tm.Material.RigE4)
 }

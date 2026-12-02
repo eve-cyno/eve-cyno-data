@@ -68,12 +68,17 @@ type Filter struct {
 
 // ModSource is one industry modifier source (a rig or a structure).
 // Kind is material, time or cost; Filter is 0 when the SDE has none.
+// BonusAttr is, for a rig row, the rig attribute that bonuses StructAttr: the
+// modifyingAttributeID of the rig's structureID-domain effect on that
+// structure attribute (2593/2594/2595 on most rigs, 2653 on Thukker rigs,
+// 2713/2714 on reactor rigs). It is 0 on a structure's own row.
 type ModSource struct {
 	Type       int32
 	Activity   int8
 	Kind       string
 	StructAttr int32
 	Filter     int32
+	BonusAttr  int32
 }
 
 // Attr is a dogma attribute value times 10000.
@@ -150,20 +155,15 @@ type Structure struct {
 	ReactionTimeE4 int64
 }
 
-// RigAttr is the bonus attributes of one structure rig, times 10000: 2594,
-// 2593 and 2595 on engineering rigs, 2714 and 2713 on reactor rigs, and the
-// security multipliers 2355-2357.
+// RigAttr is the size and the security multipliers 2355-2357 of one structure
+// rig, times 10000. Its bonus values are in Pack.Attrs, found through
+// ModSource.BonusAttr.
 type RigAttr struct {
-	Type              int32
-	Size              int32
-	MaterialE4        int64
-	TimeE4            int64
-	CostE4            int64
-	ReactorMaterialE4 int64
-	ReactorTimeE4     int64
-	HighE4            int64
-	LowE4             int64
-	NullE4            int64
+	Type   int32
+	Size   int32
+	HighE4 int64
+	LowE4  int64
+	NullE4 int64
 }
 
 // Fee is a job fee constant, a fraction times 10000 (4 percent is 400), with

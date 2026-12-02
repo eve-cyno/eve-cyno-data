@@ -46,22 +46,28 @@ INSERT INTO invTypes VALUES
  (3388, 'Advanced Industry', 255, 1, NULL), (3403, 'Research', 255, 1, NULL),
  (27180, 'RR-601', 743, 1, NULL), (59797, 'Serenity RP-108', 743, 1, NULL), (28000, 'Booster', 303, 1, NULL),
  (35825, 'Raitaru', 1404, 1, NULL), (35836, 'Tatara', 1406, 1, NULL),
- (37000, 'Test Rig', 1816, 1, NULL),
+ (37000, 'Test Rig', 1816, 1, NULL), (37001, 'Test Thukker Rig', 1816, 1, NULL),
  (57442, 'Market Only', 526, 1, '100'), (57443, 'Seeded Commodity', 526, 1, '100'),
  (57444, 'Wrong Market Group', 526, 1, '101'), (57445, 'Unused', 526, 1, '100'),
  (35877, 'Supercap Shipyard', 25, 1, NULL), (35881, 'Cap Shipyard', 25, 1, NULL), (81623, 'Sov Upgrade', 25, 1, NULL);
 INSERT INTO dgmEffects VALUES
  (5903, '[{"domain": "charID", "func": "ItemModifier", "modifiedAttributeID": 219, "modifyingAttributeID": 1961, "operation": 6}]'),
  (5909, '[{"domain": "charID", "func": "ItemModifier", "modifiedAttributeID": 385, "modifyingAttributeID": 1961, "operation": 6}]'),
- (433, '[{"domain": "charID", "func": "ItemModifier", "modifiedAttributeID": 385, "modifyingAttributeID": 453, "operation": 6}]');
-INSERT INTO dgmTypeEffects VALUES (3388, 5903), (3388, 5909), (3403, 433), (27180, 433), (59797, 433), (28000, 433);
+ (433, '[{"domain": "charID", "func": "ItemModifier", "modifiedAttributeID": 385, "modifyingAttributeID": 453, "operation": 6}]'),
+ (6824, '[{"domain": "structureID", "func": "ItemModifier", "modifiedAttributeID": 2592, "modifyingAttributeID": 2594, "operation": 6}]'),
+ (6887, '[{"domain": "structureID", "func": "ItemModifier", "modifiedAttributeID": 2559, "modifyingAttributeID": 2653, "operation": 6}]'),
+ (6842, '[{"domain": "itemID", "func": "ItemModifier", "modifiedAttributeID": 2594, "modifyingAttributeID": 2358, "operation": 4}]');
+INSERT INTO dgmTypeEffects VALUES (3388, 5903), (3388, 5909), (3403, 433), (27180, 433), (59797, 433), (28000, 433),
+ (37000, 6824), (37000, 6842), (37001, 6887), (37001, 6824);
 INSERT INTO dgmTypeAttributes VALUES
  (34201, 1112, NULL, 1.2), (34201, 1113, 2, NULL), (34201, 1114, 10, NULL), (34201, 1124, 1, NULL),
  (3388, 1961, NULL, -3.0), (3403, 453, NULL, -5.0), (27180, 453, NULL, -1.0), (59797, 453, NULL, -8.0), (28000, 453, NULL, -1.0),
  (35825, 2600, NULL, 0.99), (35825, 2601, NULL, 0.97), (35825, 2602, NULL, 0.85), (35825, 1547, 2, NULL),
  (35836, 2721, NULL, 0.75), (35836, 1547, 3, NULL),
- (37000, 2594, NULL, -2.4), (37000, 1547, 2, NULL);
-INSERT INTO indModifierSources VALUES (37000, 'manufacturing', 'material', 2594, 1);
+ (37000, 2594, NULL, -2.4), (37000, 1547, 2, NULL),
+ (37001, 2653, NULL, -3.7), (37001, 2594, NULL, -2.0), (37001, 1547, 2, NULL);
+INSERT INTO indModifierSources VALUES (37000, 'manufacturing', 'material', 2592, 1),
+ (37001, 'manufacturing', 'material', 2559, 1), (37001, 'manufacturing', 'material', 2592, 1);
 INSERT INTO industryActivityMaterials VALUES (590, 1, 57442, 3), (590, 1, 57443, 4), (590, 1, 57444, 5);
 INSERT INTO industryBlueprints VALUES (590, 300);
 INSERT INTO industryActivity VALUES (590, 1, 6000), (590, 5, 480);
@@ -133,11 +139,11 @@ func TestBuildFixtureCounts(t *testing.T) {
 	var p industry.Pack
 	require.NoError(t, json.NewDecoder(zr).Decode(&p))
 	require.Equal(t, "test-build", p.SDEBuild)
-	require.Len(t, p.Types, 9) // referenced types only: the blueprint itself is not one
+	require.Len(t, p.Types, 10) // referenced types only: the blueprint itself is not one
 	require.Len(t, p.Blueprints, 1)
 	require.Len(t, p.Schematics, 1)
 	require.Len(t, p.Filters, 1)
-	require.Len(t, p.ModSources, 2)
+	require.Len(t, p.ModSources, 4)
 	require.Equal(t, []int32{590}, p.Seeded)
 
 	d, err := industry.LoadPack(raw)
@@ -171,7 +177,17 @@ func TestBuildFormat2Fixture(t *testing.T) {
 		{Type: 35825, Group: 1404, RigSize: 2, MaterialE4: 9900, CostE4: 9700, TimeE4: 8500},
 		{Type: 35836, Group: 1406, RigSize: 3, ReactionTimeE4: 7500},
 	}, p.Structures)
-	require.Equal(t, []industry.RigAttr{{Type: 37000, Size: 2, MaterialE4: -24000}}, p.RigAttrs)
+	require.Equal(t, []industry.RigAttr{{Type: 37000, Size: 2}, {Type: 37001, Size: 2}}, p.RigAttrs)
+	require.Contains(t, p.Attrs, industry.Attr{Type: 37001, Attr: 2653, E4: -37000}, "bonus value outside keptAttrs is added")
+	// The bonus attribute follows the rig's own effect per modified structure
+	// attribute: 2594 on 2592, 2653 on 2559 (Thukker), never a fixed column.
+	bonus := map[[2]int32]int32{}
+	for _, ms := range p.ModSources {
+		bonus[[2]int32{ms.Type, ms.StructAttr}] = ms.BonusAttr
+	}
+	require.Equal(t, map[[2]int32]int32{
+		{37000, 2592}: 2594, {37001, 2559}: 2653, {37001, 2592}: 2594, {35, 2594}: 0,
+	}, bonus)
 	require.Equal(t, []int32{57442}, p.MarketOnly)
 	require.Equal(t, []industry.NameRow{{ID: 590, Name: "Rifter Blueprint"}}, p.Names)
 	require.Equal(t, industry.Special{SupercapShipyard: 35877, CapShipyard: 35881, SovUpgrade: 81623}, p.Special)
@@ -192,4 +208,18 @@ func TestBuildFormat2Fixture(t *testing.T) {
 		{Key: "scc_surcharge", E4: 400, Patch: "21.06 (2024-02-01)", Source: "analysis 34 section 4.4 (FC patch notes)"},
 		{Key: "structure_tax_cap", E4: 1000, Patch: viridian, Source: "analysis 34 section 4.4 (FC Viridian notes)"},
 	}, p.Fees)
+}
+
+// A rig modifier row whose rig has no effect on that structure attribute is a
+// build error, not a silent zero bonus.
+func TestBuildRigRowWithoutEffectFails(t *testing.T) {
+	path := fixtureSDE(t)
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO indModifierSources VALUES (37000, 'manufacturing', 'time', 2591, 1)`)
+	require.NoError(t, err)
+	_, err = build(db, "test-build", true)
+	require.NoError(t, db.Close())
+	require.ErrorContains(t, err, "rig 37000")
+	require.ErrorContains(t, err, "2591")
 }

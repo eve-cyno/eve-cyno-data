@@ -325,6 +325,11 @@ func buildStructures(db *sql.DB, p *industry.Pack) error {
 	return nil
 }
 
+// buildRigAttrs records each industry rig's size and security multipliers and
+// sets ModSource.BonusAttr on the rig's modifier rows. The bonus attribute is
+// the modifyingAttributeID of the rig's own structureID-domain effect on the
+// row's structure attribute, not a fixed column: Thukker rigs use 2653 and
+// some rigs mix 2594 and 2653 across filters.
 func buildRigAttrs(db *sql.DB, p *industry.Pack) error {
 	ids, err := scanTypeIDs(db, `SELECT DISTINCT t.typeID FROM invTypes t JOIN invGroups g ON g.groupID = t.groupID
 		JOIN indModifierSources m ON CAST(m.typeID AS INTEGER) = t.typeID
@@ -332,18 +337,19 @@ func buildRigAttrs(db *sql.DB, p *industry.Pack) error {
 	if err != nil {
 		return err
 	}
-	at, err := typeAttrs(db, ids, []int32{2594, 2593, 2595, 2714, 2713, 2355, 2356, 2357, 1547})
+	at, err := typeAttrs(db, ids, []int32{2355, 2356, 2357, 1547})
 	if err != nil {
 		return err
 	}
+	isRig := make(map[int32]bool, len(ids))
 	for _, id := range ids {
+		isRig[id] = true
 		a := at[id]
 		r := industry.RigAttr{Type: id}
 		for _, f := range []struct {
 			dst  *int64
 			attr int32
-		}{{&r.MaterialE4, 2594}, {&r.TimeE4, 2593}, {&r.CostE4, 2595}, {&r.ReactorMaterialE4, 2714},
-			{&r.ReactorTimeE4, 2713}, {&r.HighE4, 2355}, {&r.LowE4, 2356}, {&r.NullE4, 2357}} {
+		}{{&r.HighE4, 2355}, {&r.LowE4, 2356}, {&r.NullE4, 2357}} {
 			if v, ok := a[f.attr]; ok {
 				if *f.dst, err = e4(v, fmt.Sprintf("rig %d attribute %d", id, f.attr)); err != nil {
 					return err
@@ -359,7 +365,115 @@ func buildRigAttrs(db *sql.DB, p *industry.Pack) error {
 		}
 		p.RigAttrs = append(p.RigAttrs, r)
 	}
+	bonus, err := rigBonusAttrs(db, ids)
+	if err != nil {
+		return err
+	}
+	for i := range p.ModSources {
+		ms := &p.ModSources[i]
+		if !isRig[ms.Type] {
+			continue
+		}
+		by, ok := bonus[[2]int32{ms.Type, ms.StructAttr}]
+		if !ok {
+			return fmt.Errorf("rig %d modifies structure attribute %d but has no effect on it", ms.Type, ms.StructAttr)
+		}
+		ms.BonusAttr = by
+	}
+	return addRigBonusValues(db, p, ids)
+}
+
+// addRigBonusValues makes sure Pack.Attrs holds the value of every bonus
+// attribute a rig row names (Thukker 2653, the 2773-2783 outpost rig family
+// and others are outside keptAttrs), then restores the (Type, Attr) order.
+func addRigBonusValues(db *sql.DB, p *industry.Pack, ids []int32) error {
+	have := make(map[[2]int32]bool, len(p.Attrs))
+	for _, a := range p.Attrs {
+		have[[2]int32{a.Type, a.Attr}] = true
+	}
+	need := map[[2]int32]bool{}
+	attrSet := map[int32]bool{}
+	for _, ms := range p.ModSources {
+		k := [2]int32{ms.Type, ms.BonusAttr}
+		if ms.BonusAttr != 0 && !have[k] {
+			need[k] = true
+			attrSet[ms.BonusAttr] = true
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	var attrs []int32
+	for a := range attrSet {
+		attrs = append(attrs, a)
+	}
+	at, err := typeAttrs(db, ids, attrs)
+	if err != nil {
+		return err
+	}
+	for k := range need {
+		v, ok := at[k[0]][k[1]]
+		if !ok {
+			return fmt.Errorf("rig %d has no value for bonus attribute %d", k[0], k[1])
+		}
+		e, err := e4(v, fmt.Sprintf("rig %d attribute %d", k[0], k[1]))
+		if err != nil {
+			return err
+		}
+		p.Attrs = append(p.Attrs, industry.Attr{Type: k[0], Attr: k[1], E4: e})
+	}
+	sort.Slice(p.Attrs, func(i, j int) bool {
+		a, b := p.Attrs[i], p.Attrs[j]
+		if a.Type != b.Type {
+			return a.Type < b.Type
+		}
+		return a.Attr < b.Attr
+	})
 	return nil
+}
+
+// rigBonusAttrs maps (rig type, structure attribute) to the attribute that
+// bonuses it, from the rig's structureID-domain dogma effects.
+func rigBonusAttrs(db *sql.DB, ids []int32) (map[[2]int32]int32, error) {
+	out := map[[2]int32]int32{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	want := make(map[int32]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	rows, err := db.Query(`SELECT te.typeID, e.modifierInfo FROM dgmTypeEffects te JOIN dgmEffects e ON e.effectID = te.effectID
+		WHERE e.modifierInfo IS NOT NULL AND e.modifierInfo != '' ORDER BY te.typeID, e.effectID`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int32
+		var info string
+		if err := rows.Scan(&id, &info); err != nil {
+			return nil, err
+		}
+		if !want[id] {
+			continue
+		}
+		var mods []modifier
+		if err := json.Unmarshal([]byte(info), &mods); err != nil {
+			return nil, fmt.Errorf("rig %d modifierInfo: %w", id, err)
+		}
+		for _, m := range mods {
+			if m.Domain != "structureID" || m.Op != 6 {
+				continue
+			}
+			k := [2]int32{id, m.Modified}
+			if prev, ok := out[k]; ok && prev != m.By {
+				return nil, fmt.Errorf("rig %d bonuses structure attribute %d through attributes %d and %d", id, m.Modified, prev, m.By)
+			}
+			out[k] = m.By
+		}
+	}
+	return out, rows.Err()
 }
 
 // buildMarketOnly lists the commodity materials that a manufacturing or
