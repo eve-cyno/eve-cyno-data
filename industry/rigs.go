@@ -144,7 +144,8 @@ func (d *Data) structureE4(structureTypeID int32, activity int8, kind string) in
 	if structureTypeID == 0 {
 		return 10000
 	}
-	for _, ms := range d.pack.ModSources {
+	for _, i := range d.modSourcesByType[structureTypeID] {
+		ms := d.pack.ModSources[i]
 		if ms.Type == structureTypeID && ms.Activity == activity && ms.Kind == kind && ms.Filter == 0 {
 			if v, ok := d.AttrE4(structureTypeID, ms.StructAttr); ok {
 				return v

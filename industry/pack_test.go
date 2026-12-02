@@ -5,7 +5,11 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/rand"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -85,7 +89,7 @@ func TestLoadPackMini(t *testing.T) {
 }
 
 func TestLoadPackDuplicateProducerWarns(t *testing.T) {
-	raw := []byte(`{"Format":1,"SDEBuild":"x","Blueprints":[` +
+	raw := []byte(`{"Format":1,"SDEBuild":"x","Types":[{"ID":5,"Group":1,"Category":1,"Name":"P"}],"Blueprints":[` +
 		`{"ID":20,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":5,"N":1}]}]},` +
 		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":5,"N":1}]}]}]}`)
 	d, err := LoadPack(gz(t, raw))
@@ -98,4 +102,206 @@ func TestLoadPackDuplicateProducerWarns(t *testing.T) {
 func TestLoadPackRejectsUnknownFields(t *testing.T) {
 	_, err := LoadPack(gz(t, []byte(`{"Format":1,"Bogus":1}`)))
 	require.Error(t, err)
+}
+
+func loadJSON(t *testing.T, raw string) (*Data, error) {
+	t.Helper()
+	return LoadPack(gz(t, []byte(raw)))
+}
+
+// packWith builds a small pack JSON with the given blueprints and schematics
+// over types 1..9.
+func packWith(bps, schematics string) string {
+	var ts []string
+	for i := 1; i <= 9; i++ {
+		ts = append(ts, fmt.Sprintf(`{"ID":%d,"Group":1,"Category":1,"Name":"t%d"}`, i, i))
+	}
+	return `{"Format":1,"SDEBuild":"x","Types":[` + strings.Join(ts, ",") + `],"Blueprints":[` + bps +
+		`],"Schematics":[` + schematics + `]}`
+}
+
+func TestLoadPackRejectsFormat(t *testing.T) {
+	_, err := loadJSON(t, `{"Format":99,"SDEBuild":"x"}`)
+	require.Error(t, err)
+	require.True(t, errors.Is(err, ErrPackFormat))
+	_, err = loadJSON(t, `{"SDEBuild":"x"}`)
+	require.True(t, errors.Is(err, ErrPackFormat))
+}
+
+func TestLoadPackRejectsTrailingBytes(t *testing.T) {
+	_, err := loadJSON(t, `{"Format":1,"SDEBuild":"x"}{}`)
+	require.Error(t, err)
+	_, err = loadJSON(t, `{"Format":1,"SDEBuild":"x"} garbage`)
+	require.Error(t, err)
+	_, err = loadJSON(t, `{"Format":1,"SDEBuild":"x"}`+"\n")
+	require.NoError(t, err)
+
+	// bytes after the gzip member are an error too
+	good := gz(t, []byte(`{"Format":1,"SDEBuild":"x"}`))
+	_, err = LoadPack(append(append([]byte{}, good...), 0, 1, 2, 3))
+	require.Error(t, err)
+}
+
+func TestLoadPackDropsZeroOutput(t *testing.T) {
+	d, err := loadJSON(t, packWith(
+		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[{"Type":2,"N":1}],"Prods":[{"Type":1,"N":0}]}]}`, ``))
+	require.NoError(t, err)
+	_, ok := d.Producer(1)
+	require.False(t, ok)
+	require.Equal(t, []LoadWarning{{Code: "row_dropped", TypeID: 1, Activity: 1, Detail: "zero_output"}}, d.DroppedRows())
+	require.Len(t, d.LoadWarnings(), 1)
+	require.Contains(t, d.LoadWarnings()[0], "row_dropped")
+}
+
+func TestLoadPackDropsZeroProbability(t *testing.T) {
+	d, err := loadJSON(t, packWith(
+		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":0}]},`+
+			`{"ID":11,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":2,"N":1}]}]},`+
+			`{"ID":12,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":3,"N":1}],"ProbE4":-5}]},`+
+			`{"ID":13,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":4,"N":1}],"ProbE4":2600}]}`, ``))
+	require.NoError(t, err)
+	require.Nil(t, d.Inventors(1))
+	require.Nil(t, d.Inventors(2))
+	require.Nil(t, d.Inventors(3))
+	require.Len(t, d.Inventors(4), 1)
+	require.Len(t, d.DroppedRows(), 3)
+	for _, w := range d.DroppedRows() {
+		require.Equal(t, "row_dropped", w.Code)
+		require.Equal(t, int8(8), w.Activity)
+		require.Equal(t, "zero_probability", w.Detail)
+	}
+}
+
+func TestLoadPackDropsUnknownInput(t *testing.T) {
+	d, err := loadJSON(t, packWith(
+		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[{"Type":777,"N":1}],"Prods":[{"Type":1,"N":1}]}]},`+
+			`{"ID":11,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[{"Type":2,"N":1}],"Prods":[{"Type":888,"N":1}]}]}`,
+		`{"ID":20,"CycleSeconds":1,"In":[{"Type":999,"N":1}],"Out":{"Type":3,"N":1}}`))
+	require.NoError(t, err)
+	for _, id := range []int32{1, 3, 888} {
+		_, ok := d.Producer(id)
+		require.False(t, ok, id)
+	}
+	require.Len(t, d.DroppedRows(), 3)
+	require.Equal(t, LoadWarning{Code: "row_dropped", TypeID: 1, Activity: 1, Detail: "unknown_input"}, d.DroppedRows()[0])
+	for _, w := range d.DroppedRows() {
+		require.Equal(t, "unknown_input", w.Detail)
+	}
+}
+
+func TestProducerKindsDoNotCollide(t *testing.T) {
+	// a blueprint and a schematic share id 10 and make type 1; a reaction
+	// with a lower id 5 makes it too
+	d, err := loadJSON(t, packWith(
+		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}]}]},`+
+			`{"ID":5,"MaxRuns":1,"Acts":[{"ID":11,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":2}]}]}`,
+		`{"ID":10,"CycleSeconds":1,"In":[],"Out":{"Type":1,"N":3}}`))
+	require.NoError(t, err)
+	all := d.Producers(1)
+	require.Len(t, all, 3)
+	require.Equal(t, ProducerManufacturing, all[0].Kind)
+	require.Equal(t, ProducerReaction, all[1].Kind)
+	require.Equal(t, ProducerSchematic, all[2].Kind)
+	p, ok := d.Producer(1)
+	require.True(t, ok)
+	require.Equal(t, ProducerManufacturing, p.Kind)
+	require.Empty(t, d.LoadWarnings())
+}
+
+func TestInventorsStable(t *testing.T) {
+	var rows []string
+	for _, bp := range []int{30, 10, 20, 40} {
+		for _, prod := range []int{3, 1, 2} {
+			rows = append(rows, fmt.Sprintf(
+				`{"ID":%d,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":%d,"N":1}],"ProbE4":100}]}`, bp, prod))
+		}
+	}
+	rng := rand.New(rand.NewSource(1))
+	var want []int32
+	for i := 0; i < 50; i++ {
+		rng.Shuffle(len(rows), func(a, b int) { rows[a], rows[b] = rows[b], rows[a] })
+		d, err := loadJSON(t, packWith(strings.Join(rows, ","), ``))
+		require.NoError(t, err)
+		var got []int32
+		for prod := int32(1); prod <= 3; prod++ {
+			for _, p := range d.Inventors(prod) {
+				got = append(got, p.BlueprintID)
+			}
+		}
+		if want == nil {
+			want = got
+		}
+		require.Equal(t, want, got)
+		require.Equal(t, []int32{10, 20, 30, 40}, want[:4])
+	}
+	// the same blueprint in two products keeps product order
+	d, err := loadJSON(t, packWith(
+		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":2,"N":1},{"Type":1,"N":1}],"ProbE4":100}]}`, ``))
+	require.NoError(t, err)
+	require.Len(t, d.Inventors(1), 1)
+	require.Len(t, d.Inventors(2), 1)
+}
+
+func TestAccessorsReturnCopies(t *testing.T) {
+	raw, err := os.ReadFile("testdata/mini.json")
+	require.NoError(t, err)
+	d, err := LoadPack(gz(t, raw))
+	require.NoError(t, err)
+
+	p, _ := d.Producer(1001)
+	p.Inputs[0].N = 999999
+	p.Inputs = append(p.Inputs, Qty{1, 1})
+	p2, _ := d.Producer(1001)
+	require.Equal(t, []Qty{{3001, 173}}, p2.Inputs)
+
+	for _, q := range d.Producers(1001) {
+		q.Inputs[0].N = 5
+	}
+	p3, _ := d.Producer(1001)
+	require.Equal(t, []Qty{{3001, 173}}, p3.Inputs)
+
+	inv := d.Inventors(2003)
+	inv[0].Inputs[0].N = 12345
+	inv[0], inv[1] = inv[1], inv[0]
+	again := d.Inventors(2003)
+	require.Equal(t, int32(2001), again[0].BlueprintID)
+	require.Equal(t, int64(8), again[0].Inputs[0].N)
+	one, _ := d.Inventor(2003)
+	one.Inputs[0].N = 1
+	one2, _ := d.Inventor(2003)
+	require.Equal(t, int64(8), one2.Inputs[0].N)
+
+	w := d.LoadWarnings()
+	w[0] = "changed"
+	require.NotEqual(t, "changed", d.LoadWarnings()[0])
+}
+
+func TestModSourceIndex(t *testing.T) {
+	raw, err := os.ReadFile("testdata/mini.json")
+	require.NoError(t, err)
+	d, err := LoadPack(gz(t, raw))
+	require.NoError(t, err)
+	scan := func(structure int32, activity int8, kind string) int64 {
+		if structure == 0 {
+			return 10000
+		}
+		for _, ms := range d.pack.ModSources {
+			if ms.Type == structure && ms.Activity == activity && ms.Kind == kind && ms.Filter == 0 {
+				if v, ok := d.AttrE4(structure, ms.StructAttr); ok {
+					return v
+				}
+			}
+		}
+		return 10000
+	}
+	for _, s := range []int32{0, 6001, 5001, 12345} {
+		for _, a := range []int8{1, 8, 11} {
+			for _, k := range []string{"material", "time", "cost", "nope"} {
+				require.Equal(t, scan(s, a, k), d.structureE4(s, a, k), "%d %d %s", s, a, k)
+			}
+		}
+	}
+	require.Equal(t, int64(9900), d.structureE4(6001, 1, "material"))
+	require.Equal(t, []int{0}, d.modSourcesByType[6001])
+	require.Equal(t, []int{1}, d.modSourcesByType[5001])
 }
