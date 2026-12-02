@@ -121,7 +121,7 @@ func TestRealPackHashPinned(t *testing.T) {
 func TestRealGraphCounts(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
-	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	pinned := golden.Pinned(d.SDEBuild())
 
 	type want struct {
 		name                       string
@@ -145,8 +145,12 @@ func TestRealGraphCounts(t *testing.T) {
 		require.NoError(t, err, w.name)
 		c := g.Counts()
 		t.Logf("%s: %+v", w.name, c)
+		// Invariants, any build: a target expands to a non-empty graph with at least one leaf.
+		require.Positive(t, c.Types, w.name)
+		require.Positive(t, c.Leaves, w.name)
+		require.Positive(t, c.Depth, w.name)
 		eq := func(field string, want, got int) {
-			if want >= 0 {
+			if pinned && want >= 0 {
 				require.Equal(t, want, got, "%s %s", w.name, field)
 			}
 		}
@@ -166,15 +170,21 @@ func TestRealGraphCounts(t *testing.T) {
 			market = append(market, n.TypeID)
 		}
 	}
-	require.ElementsMatch(t, []int32{57442, 57443, 57444, 57445, 57446, 57447, 57448, 57449, 57451, 57452}, market)
+	if pinned {
+		require.ElementsMatch(t, []int32{57442, 57443, 57444, 57445, 57446, 57447, 57448, 57449, 57451, 57452}, market)
+	}
 
 	g, err = industry.Expand(d, []industry.Target{{11567, 1}, {23913, 1}, {12005, 10}},
 		industry.ExpandOptions{PI: industry.PIPlanned, Invention: true})
 	require.NoError(t, err)
 	c := g.Counts()
 	t.Logf("three-target set with invention: %+v", c)
-	require.GreaterOrEqual(t, c.Types, 206)
-	require.LessOrEqual(t, c.Types, 206+197+92)
+	require.Positive(t, c.Types)
+	if pinned {
+		require.GreaterOrEqual(t, c.Types, 206)
+		require.LessOrEqual(t, c.Types, 206+197+92)
+	}
+	golden.SkipIfBuildMoved(t, d.SDEBuild()) // visible line when the pinned counts above were not checked
 }
 
 // TestRealThukkerRigBonuses pins the engine's reading of the Thukker rigs, whose
@@ -202,7 +212,7 @@ func TestRealThukkerRigBonuses(t *testing.T) {
 func TestRealRigApplicability(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
-	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	pinned := golden.Pinned(d.SDEBuild())
 	rigIDs := func(ms []industry.RigMatch, kind string) []int32 {
 		var out []int32
 		for _, m := range ms {
@@ -212,20 +222,26 @@ func TestRealRigApplicability(t *testing.T) {
 		}
 		return out
 	}
+	// Pinned: which rig ids apply to which products is a fact of one SDE build.
 	for _, id := range []int32{11567, 23913} {
+		if !pinned {
+			break
+		}
 		mats := rigIDs(d.ApplicableRigs(id, 1), "material")
 		require.Contains(t, mats, int32(37180), "type %d", id)
 		require.Contains(t, mats, int32(37181), "type %d", id)
 		require.NotContains(t, mats, int32(37173), "type %d", id)
 	}
-	require.Contains(t, rigIDs(d.ApplicableRigs(21017, 1), "material"), int32(43704))
+	if pinned {
+		require.Contains(t, rigIDs(d.ApplicableRigs(21017, 1), "material"), int32(43704))
+	}
 	for _, m := range d.ApplicableRigs(21017, 1) {
-		if m.RigTypeID == 43704 {
+		if pinned && m.RigTypeID == 43704 {
 			require.Equal(t, int32(13), m.FilterID)
 		}
 	}
 
-	noRig := 0
+	noRig, reactions := 0, 0
 	for _, tc := range []struct {
 		name   string
 		target int32
@@ -260,7 +276,9 @@ func TestRealRigApplicability(t *testing.T) {
 				}
 			}
 			t.Logf("RIGS %s %d %s %d %v", tc.name, n.TypeID, tr.Name, tr.Group, rigs)
+			// Invariant, any build: every reaction node has the reaction material rig.
 			if n.Kind == industry.KindReaction {
+				reactions++
 				require.True(t, has[46496], "reaction node %d %s lacks rig 46496", n.TypeID, tr.Name)
 			}
 			if !has[37180] && !has[37181] && !has[43704] && !has[43705] && !has[46496] {
@@ -268,7 +286,10 @@ func TestRealRigApplicability(t *testing.T) {
 			}
 		}
 	}
+	require.Positive(t, reactions, "the reaction invariant must not be vacuous")
+	t.Logf("reaction nodes checked: %d", reactions)
 	t.Logf("NORIG nodes with none of 37180 37181 43704 43705 46496: %d", noRig)
+	golden.SkipIfBuildMoved(t, d.SDEBuild()) // visible line when the pinned rig ids were not checked
 }
 
 func realPlan(t *testing.T, d *industry.Data, in industry.PlanInput) *industry.PlanResult {

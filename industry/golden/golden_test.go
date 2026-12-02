@@ -31,3 +31,9 @@ func TestSkipIfBuildMovedSkips(t *testing.T) {
 	require(run("other_build").skipped != "", "a moved build must call Skipf")
 	require(run(PinnedSDEBuild).skipped == "", "the pinned build must not skip")
 }
+
+func TestPinned(t *testing.T) {
+	if !Pinned(PinnedSDEBuild) || Pinned("other_build") || Pinned("") {
+		t.Fatal("Pinned must be true only for the pinned build")
+	}
+}

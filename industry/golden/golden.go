@@ -12,11 +12,16 @@ const PinnedSDEBuild = "3682781_20261110"
 // built from PinnedSDEBuild (Data.SHA256).
 const PinnedPackSHA = "7f7aaa566b5db314e112bf7dc586eadc5b6b6aca996d07e09ffbbadc7549a83b"
 
+// Pinned reports whether got is the pinned SDE build. A test that mixes
+// build-independent invariants with pinned values runs the invariants always
+// and guards only the pinned assertions with it.
+func Pinned(got string) bool { return got == PinnedSDEBuild }
+
 // SkipIfBuildMoved skips the test with a visible line when got (the SDE build
 // of the pack under test) is not the pinned build.
 func SkipIfBuildMoved(t testing.TB, got string) {
 	t.Helper()
-	if got != PinnedSDEBuild {
+	if !Pinned(got) {
 		t.Skipf("golden: SDE build %s != pinned %s; regenerate the goldens and update PinnedSDEBuild and PinnedPackSHA in industry/golden/golden.go", got, PinnedSDEBuild)
 	}
 }

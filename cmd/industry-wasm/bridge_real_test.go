@@ -14,7 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// skipIfBuildMoved skips a test pinned to the SDE build the embedded pack was made for.
+// skipIfBuildMoved skips a test whose assertions are pinned to the SDE build the embedded pack
+// was made for. Behaviour tests (error codes, panic recovery) never call it.
 func skipIfBuildMoved(t *testing.T) {
 	t.Helper()
 	d, err := defaultLoad()
@@ -46,7 +47,6 @@ func readLines(t *testing.T) map[string][]byte {
 }
 
 func TestRealHandleErrorsAndRecovers(t *testing.T) {
-	skipIfBuildMoved(t)
 	ls := readLines(t)
 	h := realHandler()
 	for _, c := range []struct{ id, code string }{
@@ -98,7 +98,6 @@ func TestRealHandleSuccessLines(t *testing.T) {
 }
 
 func TestRealHandleRecoversPanic(t *testing.T) {
-	skipIfBuildMoved(t)
 	ls := readLines(t)
 	boom := true
 	h := newHandler(defaultLoad, func(d *industry.Data, in industry.PlanInput) (*industry.PlanResult, error) {
@@ -117,7 +116,6 @@ func TestRealHandleRecoversPanic(t *testing.T) {
 }
 
 func TestRealHandleMapsErrors(t *testing.T) {
-	skipIfBuildMoved(t)
 	ls := readLines(t)
 	h := newHandler(defaultLoad, func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
 		return nil, errors.Join(industry.ErrCycle)

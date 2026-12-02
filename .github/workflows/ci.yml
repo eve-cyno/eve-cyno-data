@@ -124,8 +124,18 @@ jobs:
       - name: build the industry pack
         run: go run ./cmd/industrypack -sde data/sde/sde.sqlite -out industry/embedded/pack.json.gz
 
-      - name: go test -tags industrypack (industry and its WASM bridge)
-        run: go test -tags industrypack -timeout 300s ./industry/... ./cmd/industry-wasm/...
+      - name: go test -tags industrypack (industry, its WASM bridge and the pack builder)
+        env:
+          EVE_CORE_SDE_PATH: data/sde/sde.sqlite
+        run: |
+          # -v so a "golden:" skip (the SDE build moved past the pinned one) is visible, and a
+          # warning is raised for it. Invariant and behaviour tests never skip on a build move.
+          set -o pipefail
+          go test -v -tags industrypack -timeout 300s ./industry/... ./cmd/industry-wasm/... ./cmd/industrypack/... 2>&1 | tee tagged-test.log
+          if grep -q 'golden:' tagged-test.log; then
+            echo "::warning title=SDE build moved::tagged tests pinned to the SDE build were skipped; re-pin industry/golden (PinnedSDEBuild, PinnedPackSHA) and the pinned values"
+            grep 'golden:' tagged-test.log | sed 's/^/::notice::/'
+          fi
 
   # The heavy fit/solve and fit/gofa corpus tests skip (or shrink) themselves under -race, where
   # they cost 6-30x; they run here, once, in full and without it, in parallel with `test`.
