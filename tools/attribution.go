@@ -184,9 +184,11 @@ var toolAttribution = map[string][]Source{
 }
 
 // IsEmbeddedSource reports whether a source is data shipped with the binary (the SDE build,
-// the ice dataset): a tool with only such sources does not reach the outside world.
+// the ice dataset, the Pathfinder J-system statics): a tool with only such sources does not
+// reach the outside world.
 func IsEmbeddedSource(src Source) bool {
-	return src.Name == sourceSDE.Name || src.Name == sourceEVEUniversityIce.Name
+	return src.Name == sourceSDE.Name || src.Name == sourceEVEUniversityIce.Name ||
+		src.Name == sourcePathfinder.Name
 }
 
 // Attribution returns the upstreams a tool's result is derived from, or nil for a name
