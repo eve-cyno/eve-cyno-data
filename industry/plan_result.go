@@ -1,0 +1,166 @@
+package industry
+
+import "sort"
+
+// EngineVersion is the M0 engine version in every PlanResult.
+const EngineVersion = "0.0.0-m0"
+
+// PlanQty is a type id with a quantity.
+type PlanQty struct {
+	TypeID   int32 `json:"typeId"`
+	Quantity int64 `json:"quantity"`
+}
+
+// BuyItem is one buy-list line.
+type BuyItem struct {
+	TypeID     int32 `json:"typeId"`
+	Quantity   int64 `json:"quantity"`
+	MarketOnly bool  `json:"marketOnly,omitempty"`
+}
+
+// PlanInventionInfo is the invention block of an invention node.
+type PlanInventionInfo struct {
+	ProbNum  int64 `json:"probNum"`
+	ProbDen  int64 `json:"probDen"`
+	Copies   int64 `json:"copies"`
+	Attempts int64 `json:"attempts"`
+}
+
+// PlanNode is one type of the recipe graph with its demand.
+type PlanNode struct {
+	TypeID      int32              `json:"typeId"`
+	Kind        NodeKind           `json:"kind"`
+	Depth       int                `json:"depth"`
+	Demand      int64              `json:"demand"`
+	Runs        int64              `json:"runs"`
+	UnitsPerRun int64              `json:"unitsPerRun"`
+	Produced    int64              `json:"produced"`
+	Surplus     int64              `json:"surplus"`
+	JobIDs      []string           `json:"jobIds"`
+	MarketOnly  bool               `json:"marketOnly,omitempty"`
+	ME          *int64             `json:"me,omitempty"`
+	TE          *int64             `json:"te,omitempty"`
+	Invention   *PlanInventionInfo `json:"invention,omitempty"`
+}
+
+// PlanModifier is the modifier set a job ran with.
+type PlanModifier struct {
+	ME          int64   `json:"me"`
+	StructureE4 int64   `json:"structureE4"`
+	RigE4       int64   `json:"rigE4"`
+	SecurityE4  int64   `json:"securityE4"`
+	RigTypeIDs  []int32 `json:"rigTypeIds"`
+}
+
+// PlanFee is the filler fee block of a padded job (M0 has no fees).
+type PlanFee struct {
+	EIV     int64 `json:"eiv"`
+	Index   int64 `json:"index"`
+	Bonuses int64 `json:"bonuses"`
+	Tax     int64 `json:"tax"`
+	SCC     int64 `json:"scc"`
+	Alpha   int64 `json:"alpha"`
+	Total   int64 `json:"total"`
+}
+
+// PlanPad is the filler schedule and fee block that gives a padded plan the
+// size of the full shape.
+type PlanPad struct {
+	Fee           PlanFee `json:"fee"`
+	CharacterID   int64   `json:"characterId"`
+	EarliestStart int64   `json:"earliestStart"`
+	PlannedStart  int64   `json:"plannedStart"`
+	PlannedEnd    int64   `json:"plannedEnd"`
+	Slack         int64   `json:"slack"`
+}
+
+// PlanJob is one industry job.
+type PlanJob struct {
+	ID              string       `json:"id"`
+	TypeID          int32        `json:"typeId"`
+	Activity        int8         `json:"activity"`
+	BlueprintTypeID int32        `json:"blueprintTypeId"`
+	Runs            int64        `json:"runs"`
+	ME              int64        `json:"me"`
+	TE              int64        `json:"te"`
+	Inputs          []PlanQty    `json:"inputs"`
+	Outputs         []PlanQty    `json:"outputs"`
+	Modifier        PlanModifier `json:"modifier"`
+	Seconds         int64        `json:"seconds"`
+	DependsOn       []string     `json:"dependsOn"`
+	Pad             *PlanPad     `json:"pad,omitempty"`
+}
+
+// PlanTotals are the job counts of the plan.
+type PlanTotals struct {
+	Jobs              int   `json:"jobs"`
+	ManufacturingRuns int64 `json:"manufacturingRuns"`
+	ReactionRuns      int64 `json:"reactionRuns"`
+	SchematicCycles   int64 `json:"schematicCycles"`
+	InventionAttempts int64 `json:"inventionAttempts"`
+}
+
+// PlanWarning is one warning; typeId and jobId are left out when unset.
+type PlanWarning struct {
+	Code   string `json:"code"`
+	TypeID int32  `json:"typeId,omitempty"`
+	JobID  string `json:"jobId,omitempty"`
+	Detail string `json:"detail"`
+}
+
+// PlanRules names the rounding rules in use.
+type PlanRules struct {
+	Tie          string `json:"tie"`
+	TimeRounding string `json:"timeRounding"`
+	ThirtyDay    string `json:"thirtyDay"`
+}
+
+// PlanResult is the Plan JSON (engine section 6.3, cut to M0).
+type PlanResult struct {
+	EngineVersion string        `json:"engineVersion"`
+	SDEBuild      string        `json:"sdeBuild"`
+	PackSHA256    string        `json:"packSha256"`
+	Rules         PlanRules     `json:"rules"`
+	Targets       []Target      `json:"targets"`
+	Nodes         []PlanNode    `json:"nodes"`
+	Jobs          []PlanJob     `json:"jobs"`
+	BuyList       []BuyItem     `json:"buyList"`
+	Surplus       []PlanQty     `json:"surplus"`
+	Totals        PlanTotals    `json:"totals"`
+	Warnings      []PlanWarning `json:"warnings"`
+}
+
+type warnKey struct {
+	code   string
+	typeID int32
+	jobID  string
+	detail string
+}
+
+type warnSet map[warnKey]PlanWarning
+
+func (w warnSet) add(code string, typeID int32, jobID, detail string) {
+	k := warnKey{code, typeID, jobID, detail}
+	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail}
+}
+
+func (w warnSet) sorted() []PlanWarning {
+	out := make([]PlanWarning, 0, len(w))
+	for _, v := range w {
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Code != b.Code {
+			return a.Code < b.Code
+		}
+		if a.TypeID != b.TypeID {
+			return a.TypeID < b.TypeID
+		}
+		if a.JobID != b.JobID {
+			return a.JobID < b.JobID
+		}
+		return a.Detail < b.Detail
+	})
+	return out
+}
