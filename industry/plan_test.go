@@ -3,6 +3,8 @@ package industry
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -187,4 +189,34 @@ func TestPlanPad(t *testing.T) {
 	in.Pad = false
 	r, _ = Plan(d, in)
 	require.Nil(t, r.Jobs[0].Pad)
+}
+
+func TestPlanRejectsTooManyJobs(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 1_000_000_000_000})
+	in.Split = SplitPolicy{MaxProductionLimit: true}
+	_, err := Plan(d, in)
+	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
+}
+
+func TestPlanRejectsInt64Overflow(t *testing.T) {
+	// The mini pack with Mini Product needing 1e8 Material A per run: one job
+	// (no split cap) whose material quantity passes MaxInt64.
+	raw, err := os.ReadFile("testdata/mini.json")
+	require.NoError(t, err)
+	big := strings.Replace(string(raw), `"Mats":[{"Type":3001,"N":173}]`, `"Mats":[{"Type":3001,"N":100000000}]`, 1)
+	require.NotEqual(t, string(raw), big)
+	d, err := LoadPack(gz(t, []byte(big)))
+	require.NoError(t, err)
+	in := miniInput(Target{1001, 1_000_000_000_000})
+	_, err = Plan(d, in)
+	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
+}
+
+func TestRequiredMaterialCheckedOverflow(t *testing.T) {
+	_, ok := RequiredMaterialChecked(1<<62, 1<<10, NoBonus)
+	require.False(t, ok)
+	v, ok := RequiredMaterialChecked(7, 173, MaterialModifier{})
+	require.True(t, ok)
+	require.Equal(t, RequiredMaterial(7, 173, MaterialModifier{}), v)
 }

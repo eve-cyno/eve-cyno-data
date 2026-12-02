@@ -170,6 +170,13 @@ type PlanResult struct {
 
 const maxQuantity = 1_000_000_000_000
 
+// maxJobsPerNode bounds the PlanJobs one node may produce. The goldens and
+// real plans stay in the low thousands (a thirty-day cap on a short job is the
+// widest case seen); 100000 leaves two orders of magnitude of headroom while
+// keeping the plan in memory on a WASM or desktop host. Past it Plan refuses
+// instead of building 10^10 jobs.
+const maxJobsPerNode = 100_000
+
 func badf(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrBadInput, fmt.Sprintf(format, a...))
 }
@@ -393,6 +400,9 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 			if cap < 1 {
 				cap = 1
 			}
+			if n := ceilDiv64(runsTotal, cap); n > maxJobsPerNode {
+				return nil, badf("type %d would need %d jobs, limit %d", gn.TypeID, n, maxJobsPerNode)
+			}
 			mm := terms.Material
 			pn.Runs, pn.UnitsPerRun = runsTotal, p.OutQty
 			pn.Produced = runsTotal * p.OutQty
@@ -416,12 +426,18 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 				}
 				var ins []PlanQty
 				for _, q := range p.Inputs {
-					ins = append(ins, PlanQty{q.Type, RequiredMaterial(jr, q.N, mm)})
+					rq, ok := RequiredMaterialChecked(jr, q.N, mm)
+					if !ok {
+						return nil, badf("type %d input %d quantity leaves int64", gn.TypeID, q.Type)
+					}
+					ins = append(ins, PlanQty{q.Type, rq})
 				}
 				job.Inputs = mergeQty(ins)
 				rec := depRec{job: len(res.Jobs)}
 				for _, q := range job.Inputs {
-					demandAdd(demand, byType, q)
+					if err := demandAdd(demand, byType, q); err != nil {
+						return nil, err
+					}
 					rec.inputs = append(rec.inputs, q.TypeID)
 				}
 				if invented {
@@ -459,7 +475,9 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 			job.Inputs = mergeQty(ins)
 			rec := depRec{job: len(res.Jobs)}
 			for _, q := range job.Inputs {
-				demandAdd(demand, byType, q)
+				if err := demandAdd(demand, byType, q); err != nil {
+					return nil, err
+				}
 				rec.inputs = append(rec.inputs, q.TypeID)
 			}
 			deps = append(deps, rec)
@@ -497,7 +515,9 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 			job.Inputs = mergeQty(ins)
 			rec := depRec{job: len(res.Jobs)}
 			for _, q := range job.Inputs {
-				demandAdd(demand, byType, q)
+				if err := demandAdd(demand, byType, q); err != nil {
+					return nil, err
+				}
 				rec.inputs = append(rec.inputs, q.TypeID)
 			}
 			deps = append(deps, rec)
@@ -564,12 +584,13 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 
 // demandAdd adds a job input to the demand of its non-invention node. Types
 // outside the graph cannot occur: Expand gives every input a node.
-func demandAdd(demand []int64, byType map[int32]int, q PlanQty) {
+// It refuses a sum that leaves int64.
+func demandAdd(demand []int64, byType map[int32]int, q PlanQty) error {
 	if k, ok := byType[q.TypeID]; ok {
 		if demand[k] > math.MaxInt64-q.Quantity {
-			demand[k] = math.MaxInt64
-			return
+			return badf("demand for type %d leaves int64", q.TypeID)
 		}
 		demand[k] += q.Quantity
 	}
+	return nil
 }

@@ -43,6 +43,13 @@ func ceilDiv(n, d *big.Int) *big.Int {
 // RequiredMaterial is the per-job quantity (spec 6.1):
 // max(runs, ceil(round(runs*base*(1-ME/100)*S*(1+rig*sec), 2))).
 func RequiredMaterial(runs, base int64, m MaterialModifier) int64 {
+	v, _ := RequiredMaterialChecked(runs, base, m)
+	return v
+}
+
+// RequiredMaterialChecked is RequiredMaterial that reports false when the
+// exact result does not fit int64 (the returned value is then meaningless).
+func RequiredMaterialChecked(runs, base int64, m MaterialModifier) (int64, bool) {
 	e10 := bi(10_000_000_000)
 	rig := new(big.Int).Add(e10, mul(bi(m.RigE4), bi(m.SecurityE4)))
 	n := mul(bi(runs), bi(base), bi(100-m.ME), bi(m.StructureE4), rig)
@@ -55,7 +62,7 @@ func RequiredMaterial(runs, base int64, m MaterialModifier) int64 {
 	if c.Cmp(bi(runs)) < 0 {
 		c = bi(runs)
 	}
-	return c.Int64()
+	return c.Int64(), c.IsInt64()
 }
 
 // TimeModifier holds the inputs of the job time rule. SkillsE4 has one
