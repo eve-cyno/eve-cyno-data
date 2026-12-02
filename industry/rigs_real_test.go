@@ -41,8 +41,8 @@ func TestRealStructureGoldensNoRig(t *testing.T) {
 	prod := firstProduct(d, 1)
 	require.NotZero(t, prod)
 	for _, c := range []struct {
-		name                    string
-		id                      int32
+		name                   string
+		id                     int32
 		material, time, costE4 int64
 	}{
 		{"Raitaru", 35825, 9900, 8500, 9700},
