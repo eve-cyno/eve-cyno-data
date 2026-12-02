@@ -1,0 +1,124 @@
+package industry
+
+import "math/big"
+
+// TieRule names how an exact half is rounded. One rule, used everywhere.
+type TieRule string
+
+// HalfUp rounds an exact half away from zero (up for positive values).
+const HalfUp TieRule = "HalfUp"
+
+// MaterialTie is the rule for round(x, 2) in the material formula
+// (spec 6.1, UNVERIFIED until the in-game case).
+const MaterialTie = HalfUp
+
+// MaterialModifier holds the inputs of the material rule. Bonuses are E4
+// (ten-thousandths). RigE4 is the rig attribute times 10000, for example
+// -20000 for -2.0 %. SecurityE4 is 10000, 19000, 21000 or 11000.
+type MaterialModifier struct{ ME, StructureE4, RigE4, SecurityE4 int64 }
+
+// NoBonus is the neutral material modifier. Reactions pass ME 0 and
+// StructureE4 10000.
+var NoBonus = MaterialModifier{StructureE4: 10000, SecurityE4: 10000}
+
+func bi(v int64) *big.Int { return big.NewInt(v) }
+
+func mul(xs ...*big.Int) *big.Int {
+	r := big.NewInt(1)
+	for _, x := range xs {
+		r.Mul(r, x)
+	}
+	return r
+}
+
+// ceilDiv returns ceil(n/d) for n >= 0, d > 0.
+func ceilDiv(n, d *big.Int) *big.Int {
+	q, m := new(big.Int).DivMod(n, d, new(big.Int))
+	if m.Sign() > 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	return q
+}
+
+// RequiredMaterial is the per-job quantity (spec 6.1):
+// max(runs, ceil(round(runs*base*(1-ME/100)*S*(1+rig*sec), 2))).
+func RequiredMaterial(runs, base int64, m MaterialModifier) int64 {
+	e10 := bi(10_000_000_000)
+	rig := new(big.Int).Add(e10, mul(bi(m.RigE4), bi(m.SecurityE4)))
+	n := mul(bi(runs), bi(base), bi(100-m.ME), bi(m.StructureE4), rig)
+	d := mul(bi(100), bi(10_000), e10)
+	// r = floor((200N + D) / 2D) = round(N/D, 2) * 100, half up.
+	r := new(big.Int).Mul(n, bi(200))
+	r.Add(r, d)
+	r.Div(r, new(big.Int).Mul(d, bi(2)))
+	c := ceilDiv(r, bi(100))
+	if c.Cmp(bi(runs)) < 0 {
+		c = bi(runs)
+	}
+	return c.Int64()
+}
+
+// TimeModifier holds the inputs of the job time rule. SkillsE4 has one
+// factor per skill (8000 for Industry V, 8500 for Advanced Industry V).
+type TimeModifier struct {
+	TE                             int64
+	SkillsE4                       []int64
+	StructureE4, RigE4, SecurityE4 int64
+}
+
+// TimeRounding is the single rounding of job time (UNVERIFIED, spec 6.6).
+const TimeRounding = "ceil"
+
+// timeFrac returns the exact seconds of runs runs as num/den.
+func timeFrac(runs, baseTime int64, t TimeModifier) (num, den *big.Int) {
+	e10 := bi(10_000_000_000)
+	rig := new(big.Int).Add(e10, mul(bi(t.RigE4), bi(t.SecurityE4)))
+	num = mul(bi(runs), bi(baseTime), bi(100-t.TE), bi(t.StructureE4), rig)
+	den = mul(bi(100), bi(10_000), e10)
+	for _, s := range t.SkillsE4 {
+		num.Mul(num, bi(s))
+		den.Mul(den, bi(10_000))
+	}
+	return num, den
+}
+
+// JobSeconds is the exact job time, rounded up once.
+func JobSeconds(runs, baseTime int64, t TimeModifier) int64 {
+	n, d := timeFrac(runs, baseTime, t)
+	return ceilDiv(n, d).Int64()
+}
+
+// ThirtyDaySeconds is the longest job the game accepts.
+const ThirtyDaySeconds = 2_592_000
+
+// ThirtyDayRule names the run-cap reading (UNVERIFIED, spec 6.1).
+const ThirtyDayRule = "oneRunMoreThanFits"
+
+// ThirtyDayCap is floor(2,592,000 / exact seconds per run) + 1.
+func ThirtyDayCap(baseTime int64, t TimeModifier) int64 {
+	n, d := timeFrac(1, baseTime, t)
+	q := new(big.Int).Mul(bi(ThirtyDaySeconds), d)
+	q.Div(q, n)
+	return q.Add(q, bi(1)).Int64()
+}
+
+// InventionProbability returns P = base*(1+(s1+s2)/30+enc/40)*decryptor as
+// a reduced fraction. baseE4 and decryptorE4 are E4 (10000 means none).
+func InventionProbability(baseE4, science1, science2, encryption, decryptorE4 int64) (num, den int64) {
+	// 1 + (s1+s2)/30 + enc/40 = (120 + 4(s1+s2) + 3 enc) / 120
+	n := mul(bi(baseE4), bi(decryptorE4), bi(120+4*(science1+science2)+3*encryption))
+	d := mul(bi(10_000), bi(10_000), bi(120))
+	g := new(big.Int).GCD(nil, nil, n, d)
+	if g.Sign() == 0 {
+		return 0, 1
+	}
+	n.Div(n, g)
+	d.Div(d, g)
+	return n.Int64(), d.Int64()
+}
+
+// Attempts is ceil(copies*den/num): expected attempts for the copies
+// needed, rounded once (M0 reading of "1/P rounded up").
+func Attempts(copies, num, den int64) int64 {
+	return ceilDiv(mul(bi(copies), bi(den)), bi(num)).Int64()
+}
