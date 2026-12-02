@@ -106,3 +106,61 @@ func TestRealPackFacts(t *testing.T) {
 	_, ok = d.AttrE4(46496, 2355)
 	require.False(t, ok)
 }
+
+func TestRealGraphCounts(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+
+	type want struct {
+		name                       string
+		target                     int32
+		pi                         industry.PIPolicy
+		man, rea, sch, leaves, typ int // -1 = not asserted
+		depth                      int
+	}
+	cases := []want{
+		{"Avatar planned", 11567, industry.PIPlanned, 33, 33, 68, 72, 206, 9},
+		{"Avatar bought", 11567, industry.PIBought, 33, 33, 0, 81, 147, 6},
+		{"Nyx planned", 23913, industry.PIPlanned, 30, 33, 62, 72, 197, 9},
+		{"Nyx bought", 23913, industry.PIBought, -1, -1, 0, -1, 142, 6},
+		{"Ishtar planned", 12005, industry.PIPlanned, 14, 26, 13, 39, 92, 8},
+		{"Ishtar bought", 12005, industry.PIBought, -1, -1, 0, -1, 78, 5},
+		{"Fermionic planned", 17317, industry.PIPlanned, -1, -1, -1, -1, 38, 6},
+		{"Fermionic bought", 17317, industry.PIBought, -1, -1, -1, -1, 24, 3},
+	}
+	for _, w := range cases {
+		g, err := industry.Expand(d, []industry.Target{{TypeID: w.target, Quantity: 1}}, industry.ExpandOptions{PI: w.pi})
+		require.NoError(t, err, w.name)
+		c := g.Counts()
+		t.Logf("%s: %+v", w.name, c)
+		eq := func(field string, want, got int) {
+			if want >= 0 {
+				require.Equal(t, want, got, "%s %s", w.name, field)
+			}
+		}
+		eq("manufacturing", w.man, c.Manufacturing)
+		eq("reactions", w.rea, c.Reactions)
+		eq("schematics", w.sch, c.Schematics)
+		eq("leaves", w.leaves, c.Leaves)
+		eq("types", w.typ, c.Types)
+		eq("depth", w.depth, c.Depth)
+	}
+
+	g, err := industry.Expand(d, []industry.Target{{TypeID: 11567, Quantity: 1}}, industry.ExpandOptions{PI: industry.PIPlanned})
+	require.NoError(t, err)
+	var market []int32
+	for _, n := range g.Nodes {
+		if n.MarketOnly {
+			market = append(market, n.TypeID)
+		}
+	}
+	require.ElementsMatch(t, []int32{57442, 57443, 57444, 57445, 57446, 57447, 57448, 57449, 57451, 57452}, market)
+
+	g, err = industry.Expand(d, []industry.Target{{11567, 1}, {23913, 1}, {12005, 10}},
+		industry.ExpandOptions{PI: industry.PIPlanned, Invention: true})
+	require.NoError(t, err)
+	c := g.Counts()
+	t.Logf("three-target set with invention: %+v", c)
+	require.GreaterOrEqual(t, c.Types, 206)
+	require.LessOrEqual(t, c.Types, 206+197+92)
+}

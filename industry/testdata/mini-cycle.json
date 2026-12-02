@@ -1,0 +1,8 @@
+{"Format":1,"SDEBuild":"mini-cycle",
+"Types":[
+{"ID":1,"Group":1,"Category":10,"Name":"A"},
+{"ID":2,"Group":1,"Category":10,"Name":"B"}],
+"Blueprints":[
+{"ID":11,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[{"Type":2,"N":1}],"Prods":[{"Type":1,"N":1}],"ProbE4":0}]},
+{"ID":12,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[{"Type":1,"N":1}],"Prods":[{"Type":2,"N":1}],"ProbE4":0}]}],
+"Schematics":[],"Filters":[],"ModSources":[],"Attrs":[],"Seeded":[]}
