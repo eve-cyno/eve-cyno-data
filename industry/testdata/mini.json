@@ -1,0 +1,37 @@
+{"Format":1,"SDEBuild":"mini",
+"Types":[
+{"ID":1001,"Group":100,"Category":10,"Name":"Mini Product"},
+{"ID":1002,"Group":101,"Category":10,"Name":"Mini Product B"},
+{"ID":1003,"Group":100,"Category":10,"Name":"Mini T2 Product"},
+{"ID":1101,"Group":102,"Category":4,"Name":"Mini Reaction Product"},
+{"ID":1201,"Group":103,"Category":43,"Name":"Mini PI Product"},
+{"ID":2003,"Group":104,"Category":9,"Name":"Mini T2 Blueprint"},
+{"ID":3001,"Group":200,"Category":4,"Name":"Material A"},
+{"ID":3002,"Group":200,"Category":4,"Name":"Material B"},
+{"ID":3003,"Group":200,"Category":4,"Name":"Material C"},
+{"ID":3004,"Group":200,"Category":4,"Name":"Material D"},
+{"ID":3005,"Group":200,"Category":4,"Name":"Material E"},
+{"ID":3006,"Group":200,"Category":4,"Name":"Material F"},
+{"ID":57442,"Group":201,"Category":4,"Name":"Mini Unsourced"},
+{"ID":5001,"Group":400,"Category":66,"Name":"Mini Rig"},
+{"ID":6001,"Group":401,"Category":65,"Name":"Mini Engineering Complex"}],
+"Blueprints":[
+{"ID":2001,"MaxRuns":40,"Acts":[
+{"ID":1,"Time":600,"Mats":[{"Type":3001,"N":173}],"Prods":[{"Type":1001,"N":1}],"ProbE4":0},
+{"ID":8,"Time":3600,"Mats":[{"Type":3005,"N":8}],"Prods":[{"Type":2003,"N":1}],"ProbE4":2600}]},
+{"ID":2002,"MaxRuns":100,"Acts":[
+{"ID":1,"Time":600,"Mats":[{"Type":3001,"N":50},{"Type":57442,"N":3}],"Prods":[{"Type":1002,"N":1}],"ProbE4":0}]},
+{"ID":2003,"MaxRuns":10,"Acts":[
+{"ID":1,"Time":1200,"Mats":[{"Type":3006,"N":4}],"Prods":[{"Type":1003,"N":1}],"ProbE4":0}]},
+{"ID":2101,"MaxRuns":100,"Acts":[
+{"ID":11,"Time":10800,"Mats":[{"Type":3002,"N":100},{"Type":3003,"N":5}],"Prods":[{"Type":1101,"N":200}],"ProbE4":0}]}],
+"Schematics":[{"ID":4001,"CycleSeconds":3600,"In":[{"Type":3004,"N":40}],"Out":{"Type":1201,"N":5}}],
+"Filters":[{"ID":7,"Name":"Mini G1","Groups":[100],"Categories":[]}],
+"ModSources":[
+{"Type":6001,"Activity":1,"Kind":"material","StructAttr":2600,"Filter":0},
+{"Type":5001,"Activity":1,"Kind":"material","StructAttr":2592,"Filter":7}],
+"Attrs":[
+{"Type":6001,"Attr":2600,"E4":9900},
+{"Type":5001,"Attr":2594,"E4":-20000},
+{"Type":5001,"Attr":2357,"E4":21000}],
+"Seeded":[2001,2002]}
