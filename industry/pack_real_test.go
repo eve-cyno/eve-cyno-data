@@ -164,3 +164,74 @@ func TestRealGraphCounts(t *testing.T) {
 	require.GreaterOrEqual(t, c.Types, 206)
 	require.LessOrEqual(t, c.Types, 206+197+92)
 }
+
+func TestRealRigApplicability(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	rigIDs := func(ms []industry.RigMatch, kind string) []int32 {
+		var out []int32
+		for _, m := range ms {
+			if m.Kind == kind {
+				out = append(out, m.RigTypeID)
+			}
+		}
+		return out
+	}
+	for _, id := range []int32{11567, 23913} {
+		mats := rigIDs(d.ApplicableRigs(id, 1), "material")
+		require.Contains(t, mats, int32(37180), "type %d", id)
+		require.Contains(t, mats, int32(37181), "type %d", id)
+		require.NotContains(t, mats, int32(37173), "type %d", id)
+	}
+	require.Contains(t, rigIDs(d.ApplicableRigs(21017, 1), "material"), int32(43704))
+	for _, m := range d.ApplicableRigs(21017, 1) {
+		if m.RigTypeID == 43704 {
+			require.Equal(t, int32(13), m.FilterID)
+		}
+	}
+
+	noRig := 0
+	for _, tc := range []struct {
+		name   string
+		target int32
+	}{{"Avatar", 11567}, {"Nyx", 23913}} {
+		g, err := industry.Expand(d, []industry.Target{{TypeID: tc.target, Quantity: 1}}, industry.ExpandOptions{PI: industry.PIPlanned})
+		require.NoError(t, err)
+		type key struct {
+			t int32
+			k industry.NodeKind
+		}
+		seen := map[key]bool{}
+		for _, n := range g.Nodes {
+			if n.Kind != industry.KindManufacturing && n.Kind != industry.KindReaction {
+				continue
+			}
+			if seen[key{n.TypeID, n.Kind}] {
+				continue
+			}
+			seen[key{n.TypeID, n.Kind}] = true
+			act := int8(1)
+			if n.Kind == industry.KindReaction {
+				act = 11
+			}
+			tr, ok := d.Type(n.TypeID)
+			require.True(t, ok, "type row %d", n.TypeID)
+			var rigs []int32
+			has := map[int32]bool{}
+			for _, m := range d.ApplicableRigs(n.TypeID, act) {
+				if m.Kind == "material" && !has[m.RigTypeID] {
+					has[m.RigTypeID] = true
+					rigs = append(rigs, m.RigTypeID)
+				}
+			}
+			t.Logf("RIGS %s %d %s %d %v", tc.name, n.TypeID, tr.Name, tr.Group, rigs)
+			if n.Kind == industry.KindReaction {
+				require.True(t, has[46496], "reaction node %d %s lacks rig 46496", n.TypeID, tr.Name)
+			}
+			if !has[37180] && !has[37181] && !has[43704] && !has[43705] && !has[46496] {
+				noRig++
+			}
+		}
+	}
+	t.Logf("NORIG nodes with none of 37180 37181 43704 43705 46496: %d", noRig)
+}
