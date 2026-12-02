@@ -115,6 +115,14 @@ jobs:
             go test -race -timeout 300s -run 'Concurrent|Shared|Race|Parallel' $PLAIN
           fi
 
+      # The steps above build and test without the pack (the stub path). Here the real pack is
+      # built from the cached SDE and the tagged industry tests run against it.
+      - name: build the industry pack
+        run: go run ./cmd/industrypack -sde data/sde/sde.sqlite -out industry/embedded/pack.json.gz
+
+      - name: go test -tags industrypack (industry and its WASM bridge)
+        run: go test -tags industrypack -timeout 300s ./industry/... ./cmd/industry-wasm/...
+
   # The heavy fit/solve and fit/gofa corpus tests skip (or shrink) themselves under -race, where
   # they cost 6-30x; they run here, once, in full and without it, in parallel with `test`.
   # TestCI_NonRaceStepRunsEveryHeavyTest (both packages) keeps the -run lists in step with the code.
