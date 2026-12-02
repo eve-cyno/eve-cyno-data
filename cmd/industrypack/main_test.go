@@ -162,8 +162,18 @@ func TestBuildFormat2Fixture(t *testing.T) {
 	require.Equal(t, []int64{105, 250, 595, 1414, 3360, 8000, 19000, 45255, 107700, 256000}, p.Research.Levels)
 	require.Contains(t, p.Research.Source, "UNVERIFIED")
 	require.Len(t, p.Fees, 8)
-	for _, f := range p.Fees {
-		require.NotEmpty(t, f.Patch, f.Key)
-		require.Contains(t, f.Source, "UNVERIFIED", f.Key)
-	}
+	const (
+		viridian = "Viridian expansion notes, 2023-06-09"
+		evref    = "EVE Ref JOB_COST_BASE_RATE, UNVERIFIED"
+	)
+	require.Equal(t, []industry.Fee{
+		{Key: "alpha_tax", E4: 25, Patch: viridian, Source: "analysis 34 section 4.4 (FC Viridian notes)"},
+		{Key: "copy_base", E4: 200, Patch: "", Source: evref},
+		{Key: "invention_base", E4: 200, Patch: "", Source: evref},
+		{Key: "npc_tax", E4: 25, Patch: viridian, Source: "analysis 34 section 4.4 (FC Viridian notes)"},
+		{Key: "research_base", E4: 200, Patch: "", Source: evref},
+		{Key: "research_scc", E4: 200, Patch: "2025-07-17, halved, temporary", Source: "analysis 34 section 4.4, UNVERIFIED (still holds?)"},
+		{Key: "scc_surcharge", E4: 400, Patch: "21.06 (2024-02-01)", Source: "analysis 34 section 4.4 (FC patch notes)"},
+		{Key: "structure_tax_cap", E4: 1000, Patch: viridian, Source: "analysis 34 section 4.4 (FC Viridian notes)"},
+	}, p.Fees)
 }

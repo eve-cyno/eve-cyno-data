@@ -34,18 +34,19 @@ var charActivity = map[int32]int8{219: 1, 387: 5, 1959: 8, 385: 3, 398: 4, 2662:
 
 func fees() []industry.Fee {
 	const (
-		scc = "analysis 34 / spec section 6"
-		unv = "UNVERIFIED, analysis 34 / spec section 6"
+		viridian = "Viridian expansion notes, 2023-06-09"
+		fc       = "analysis 34 section 4.4 (FC Viridian notes)"
+		evref    = "EVE Ref JOB_COST_BASE_RATE, UNVERIFIED"
 	)
 	return []industry.Fee{
-		{Key: "alpha_tax", E4: 25, Patch: "UNVERIFIED", Source: unv},
-		{Key: "copy_base", E4: 200, Patch: "UNVERIFIED", Source: unv},
-		{Key: "invention_base", E4: 200, Patch: "UNVERIFIED", Source: unv},
-		{Key: "npc_tax", E4: 25, Patch: "UNVERIFIED", Source: unv},
-		{Key: "research_base", E4: 200, Patch: "UNVERIFIED", Source: unv},
-		{Key: "research_scc", E4: 200, Patch: "2025-07-17 (halved, temporary)", Source: unv},
-		{Key: "scc_surcharge", E4: 400, Patch: "21.06 (2024-02-01)", Source: "UNVERIFIED, " + scc},
-		{Key: "structure_tax_cap", E4: 1000, Patch: "UNVERIFIED", Source: unv},
+		{Key: "alpha_tax", E4: 25, Patch: viridian, Source: fc},
+		{Key: "copy_base", E4: 200, Patch: "", Source: evref},
+		{Key: "invention_base", E4: 200, Patch: "", Source: evref},
+		{Key: "npc_tax", E4: 25, Patch: viridian, Source: fc},
+		{Key: "research_base", E4: 200, Patch: "", Source: evref},
+		{Key: "research_scc", E4: 200, Patch: "2025-07-17, halved, temporary", Source: "analysis 34 section 4.4, UNVERIFIED (still holds?)"},
+		{Key: "scc_surcharge", E4: 400, Patch: "21.06 (2024-02-01)", Source: "analysis 34 section 4.4 (FC patch notes)"},
+		{Key: "structure_tax_cap", E4: 1000, Patch: viridian, Source: fc},
 	}
 }
 

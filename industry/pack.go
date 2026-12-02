@@ -227,9 +227,9 @@ var ErrPackFormat = errors.New("industry pack: unsupported format")
 
 type attrKey struct{ t, a int32 }
 
-// LoadWarning is one load-time row drop: Code is "row_dropped", TypeID the
+// LoadWarning is one load-time row drop: Code is "row_dropped" or "duplicate_row", TypeID the
 // type the row would have made, Activity its activity (0 for a schematic) and
-// Detail the reason: zero_output, zero_probability or unknown_input (an
+// Detail the reason (Code duplicate_row: a same-kind same-id row repeated): zero_output, zero_probability or unknown_input (an
 // output or input type missing from Types).
 type LoadWarning struct {
 	Code     string
@@ -270,6 +270,13 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 	if err != nil {
 		return nil, fmt.Errorf("industry pack: gunzip: %w", err)
 	}
+	var head struct{ Format int }
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&head); err != nil {
+		return nil, fmt.Errorf("industry pack: decode: %w", err)
+	}
+	if head.Format != PackFormat {
+		return nil, fmt.Errorf("%w: got %d, want %d", ErrPackFormat, head.Format, PackFormat)
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	var p Pack
@@ -282,9 +289,6 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 	var extra json.RawMessage
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, errors.New("industry pack: decode: trailing data after the pack")
-	}
-	if p.Format != PackFormat {
-		return nil, fmt.Errorf("%w: got %d, want %d", ErrPackFormat, p.Format, PackFormat)
 	}
 	sum := sha256.Sum256(raw)
 	d := &Data{
@@ -352,6 +356,18 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 			return list[i].BlueprintID < list[j].BlueprintID
 		})
 	}
+	typeIDs := make([]int32, 0, len(d.producers))
+	for id := range d.producers {
+		typeIDs = append(typeIDs, id)
+	}
+	slices.Sort(typeIDs)
+	for _, id := range typeIDs {
+		list := d.producers[id]
+		if list[0].Kind != list[len(list)-1].Kind {
+			d.warnings = append(d.warnings, fmt.Sprintf(
+				"type %d has producers of several kinds; %s preferred", id, list[0].Kind))
+		}
+	}
 	multi := 0
 	for _, list := range d.inventors {
 		slices.SortStableFunc(list, func(a, b Producer) int { return cmp.Compare(a.BlueprintID, b.BlueprintID) })
@@ -415,6 +431,8 @@ func (d *Data) addProducer(typeID int32, np Producer) {
 			continue
 		}
 		if cur.BlueprintID == np.BlueprintID {
+			d.dropped = append(d.dropped, LoadWarning{Code: "duplicate_row", TypeID: typeID, Activity: np.Activity,
+				Detail: fmt.Sprintf("blueprint %d repeated", np.BlueprintID)})
 			return
 		}
 		keep, drop := cur, np

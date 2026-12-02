@@ -128,6 +128,15 @@ func TestLoadPackRejectsFormat(t *testing.T) {
 	require.True(t, errors.Is(err, ErrPackFormat))
 }
 
+func TestLoadPackNewerFormatWithUnknownFieldIsFormatError(t *testing.T) {
+	_, err := loadJSON(t, `{"Format":3,"Decryptors":[],"Zzz":1}`)
+	require.Error(t, err)
+	require.True(t, errors.Is(err, ErrPackFormat), "got %v", err)
+	_, err = loadJSON(t, `{"Format":2,"Zzz":1}`)
+	require.Error(t, err)
+	require.False(t, errors.Is(err, ErrPackFormat))
+}
+
 func TestLoadPackRejectsTrailingBytes(t *testing.T) {
 	_, err := loadJSON(t, `{"Format":2,"SDEBuild":"x"}{}`)
 	require.Error(t, err)
@@ -193,9 +202,9 @@ func TestProducerKindsDoNotCollide(t *testing.T) {
 	// a blueprint and a schematic share id 10 and make type 1; a reaction
 	// with a lower id 5 makes it too
 	d, err := loadJSON(t, packWith(
-		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}]}]},`+
-			`{"ID":5,"MaxRuns":1,"Acts":[{"ID":11,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":2}]}]}`,
-		`{"ID":10,"CycleSeconds":1,"In":[],"Out":{"Type":1,"N":3}}`))
+		`{"ID":5,"MaxRuns":1,"Acts":[{"ID":11,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":2}]}]},`+
+			`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}]}]}`,
+		`{"ID":3,"CycleSeconds":1,"In":[],"Out":{"Type":1,"N":3}}`))
 	require.NoError(t, err)
 	all := d.Producers(1)
 	require.Len(t, all, 3)
@@ -205,7 +214,16 @@ func TestProducerKindsDoNotCollide(t *testing.T) {
 	p, ok := d.Producer(1)
 	require.True(t, ok)
 	require.Equal(t, ProducerManufacturing, p.Kind)
-	require.Empty(t, d.LoadWarnings())
+	require.Equal(t, []string{"type 1 has producers of several kinds; manufacturing preferred"}, d.LoadWarnings())
+}
+
+func TestDuplicateRowWarns(t *testing.T) {
+	row := `{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}]}]}`
+	d, err := loadJSON(t, packWith(row+","+row, ``))
+	require.NoError(t, err)
+	require.Equal(t, []LoadWarning{{Code: "duplicate_row", TypeID: 1, Activity: 1, Detail: "blueprint 10 repeated"}},
+		d.DroppedRows())
+	require.Equal(t, []string{"duplicate_row: type 1 activity 1: blueprint 10 repeated"}, d.LoadWarnings())
 }
 
 func TestInventorsStable(t *testing.T) {
@@ -234,6 +252,40 @@ func TestInventorsStable(t *testing.T) {
 		require.Equal(t, want, got)
 		require.Equal(t, []int32{10, 20, 30, 40}, want[:4])
 	}
+	// same blueprint id, different ProbE4: pack order is kept
+	d2, err := loadJSON(t, packWith(
+		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":300}]},`+
+			`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":200}]},`+
+			`{"ID":5,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":100}]}`, ``))
+	require.NoError(t, err)
+	var ids, probs []int64
+	for _, p := range d2.Inventors(1) {
+		ids = append(ids, int64(p.BlueprintID))
+		probs = append(probs, p.ProbE4)
+	}
+	require.Equal(t, []int64{5, 10, 10}, ids)
+	require.Equal(t, []int64{100, 300, 200}, probs)
+	// 60 rows over 3 blueprint ids, interleaved (past the insertion-sort
+	// size): within one id the pack order is kept
+	var many []string
+	wantBy := map[int32][]int64{}
+	for i := 0; i < 60; i++ {
+		id := int32(10 * (3 - i%3))
+		pr := int64(1000 + i)
+		wantBy[id] = append(wantBy[id], pr)
+		many = append(many, fmt.Sprintf(
+			`{"ID":%d,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":%d}]}`, id, pr))
+	}
+	d3, err := loadJSON(t, packWith(strings.Join(many, ","), ``))
+	require.NoError(t, err)
+	var wantAll, gotAll []int64
+	for _, id := range []int32{10, 20, 30} {
+		wantAll = append(wantAll, wantBy[id]...)
+	}
+	for _, p := range d3.Inventors(1) {
+		gotAll = append(gotAll, p.ProbE4)
+	}
+	require.Equal(t, wantAll, gotAll)
 	// the same blueprint in two products keeps product order
 	d, err := loadJSON(t, packWith(
 		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":2,"N":1},{"Type":1,"N":1}],"ProbE4":100}]}`, ``))
