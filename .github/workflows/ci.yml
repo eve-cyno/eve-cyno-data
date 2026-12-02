@@ -42,13 +42,15 @@ jobs:
             build="week-$(date -u +%G-W%V)"
             echo "::warning::could not read the Fuzzwork build id; keying the SDE cache by ISO week ($build)"
           fi
-          echo "key=sde-${{ runner.os }}-${build}-${{ hashFiles('sde/build/*.go', 'sde/required.go', '!**/*_test.go') }}" >> "$GITHUB_OUTPUT"
+          echo "key=sde-v2-${{ runner.os }}-${build}-${{ hashFiles('sde/build/*.go', 'sde/required.go', '!**/*_test.go') }}" >> "$GITHUB_OUTPUT"
 
       - name: restore SDE cache
         id: cache
         uses: actions/cache@v6
         with:
-          path: data/sde/sde.sqlite
+          path: |
+            data/sde/sde.sqlite
+            data/sde/sde.sqlite.build
           key: ${{ steps.key.outputs.key }}
 
       - uses: ./.github/actions/go
@@ -90,7 +92,9 @@ jobs:
       - name: restore SDE (built by the sde job)
         uses: actions/cache/restore@v6
         with:
-          path: data/sde/sde.sqlite
+          path: |
+            data/sde/sde.sqlite
+            data/sde/sde.sqlite.build
           key: ${{ needs.sde.outputs.key }}
           fail-on-cache-miss: true
 
@@ -142,7 +146,9 @@ jobs:
       - name: restore SDE (built by the sde job)
         uses: actions/cache/restore@v6
         with:
-          path: data/sde/sde.sqlite
+          path: |
+            data/sde/sde.sqlite
+            data/sde/sde.sqlite.build
           key: ${{ needs.sde.outputs.key }}
           fail-on-cache-miss: true
 
