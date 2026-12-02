@@ -49,6 +49,13 @@ func TestLoadPackMini(t *testing.T) {
 	require.Equal(t, int64(2600), inv.ProbE4)
 	_, ok = d.Inventor(2001)
 	require.False(t, ok)
+	invs := d.Inventors(2003)
+	require.Len(t, invs, 2)
+	require.Equal(t, int32(2001), invs[0].BlueprintID)
+	require.Equal(t, int64(2600), invs[0].ProbE4)
+	require.Equal(t, int32(2002), invs[1].BlueprintID)
+	require.Equal(t, int64(2100), invs[1].ProbE4)
+	require.Nil(t, d.Inventors(2001))
 
 	require.True(t, d.Seeded(2001))
 	require.False(t, d.Seeded(2003))
@@ -70,7 +77,8 @@ func TestLoadPackMini(t *testing.T) {
 	require.Equal(t, "mini", d.SDEBuild())
 	require.Equal(t, 1, d.Format())
 	require.NotNil(t, d.LoadWarnings())
-	require.Empty(t, d.LoadWarnings())
+	require.Equal(t, []string{"1 invented blueprints have several inventors; lowest blueprint id used by Inventor"},
+		d.LoadWarnings())
 
 	_, err = LoadPack([]byte("x"))
 	require.Error(t, err)

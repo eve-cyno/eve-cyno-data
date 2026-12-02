@@ -20,7 +20,8 @@
 {"ID":1,"Time":600,"Mats":[{"Type":3001,"N":173}],"Prods":[{"Type":1001,"N":1}],"ProbE4":0},
 {"ID":8,"Time":3600,"Mats":[{"Type":3005,"N":8}],"Prods":[{"Type":2003,"N":1}],"ProbE4":2600}]},
 {"ID":2002,"MaxRuns":100,"Acts":[
-{"ID":1,"Time":600,"Mats":[{"Type":3001,"N":50},{"Type":57442,"N":3}],"Prods":[{"Type":1002,"N":1}],"ProbE4":0}]},
+{"ID":1,"Time":600,"Mats":[{"Type":3001,"N":50},{"Type":57442,"N":3}],"Prods":[{"Type":1002,"N":1}],"ProbE4":0},
+{"ID":8,"Time":3600,"Mats":[{"Type":3005,"N":9}],"Prods":[{"Type":2003,"N":1}],"ProbE4":2100}]},
 {"ID":2003,"MaxRuns":10,"Acts":[
 {"ID":1,"Time":1200,"Mats":[{"Type":3006,"N":4}],"Prods":[{"Type":1003,"N":1}],"ProbE4":0}]},
 {"ID":2101,"MaxRuns":100,"Acts":[

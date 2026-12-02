@@ -119,7 +119,7 @@ type Data struct {
 	sha       string
 	types     map[int32]TypeRow
 	producers map[int32]Producer
-	inventors map[int32]Producer
+	inventors map[int32][]Producer
 	seeded    map[int32]bool
 	attrs     map[attrKey]int64
 	warnings  []string
@@ -148,7 +148,7 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		sha:       hex.EncodeToString(sum[:]),
 		types:     make(map[int32]TypeRow, len(p.Types)),
 		producers: map[int32]Producer{},
-		inventors: map[int32]Producer{},
+		inventors: map[int32][]Producer{},
 		seeded:    make(map[int32]bool, len(p.Seeded)),
 		attrs:     make(map[attrKey]int64, len(p.Attrs)),
 		warnings:  []string{},
@@ -176,13 +176,9 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 				}
 			case 8:
 				for _, pr := range act.Prods {
-					// Several inventors per blueprint are normal SDE data (T3 and
-					// faction blueprints): the lowest blueprint id wins, silently.
-					if cur, ok := d.inventors[pr.Type]; ok && cur.BlueprintID < bp.ID {
-						continue
-					}
-					d.inventors[pr.Type] = Producer{Kind: ProducerInvention, BlueprintID: bp.ID, Activity: 8,
-						OutQty: pr.N, Inputs: act.Mats, Time: act.Time, MaxRuns: bp.MaxRuns, ProbE4: act.ProbE4}
+					d.inventors[pr.Type] = append(d.inventors[pr.Type], Producer{Kind: ProducerInvention,
+						BlueprintID: bp.ID, Activity: 8, OutQty: pr.N, Inputs: act.Mats, Time: act.Time,
+						MaxRuns: bp.MaxRuns, ProbE4: act.ProbE4})
 				}
 			}
 		}
@@ -190,6 +186,17 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 	for _, s := range p.Schematics {
 		d.addProducer(s.Out.Type, Producer{Kind: ProducerSchematic, BlueprintID: s.ID,
 			OutQty: s.Out.N, Inputs: s.In, Time: s.CycleSeconds})
+	}
+	multi := 0
+	for _, list := range d.inventors {
+		sort.Slice(list, func(i, j int) bool { return list[i].BlueprintID < list[j].BlueprintID })
+		if len(list) > 1 {
+			multi++
+		}
+	}
+	if multi > 0 {
+		d.warnings = append(d.warnings, fmt.Sprintf(
+			"%d invented blueprints have several inventors; lowest blueprint id used by Inventor", multi))
 	}
 	sort.Strings(d.warnings)
 	return d, nil
@@ -239,8 +246,16 @@ func (d *Data) Producer(typeID int32) (Producer, bool) { p, ok := d.producers[ty
 // Seeded reports whether an NPC corporation sells the blueprint.
 func (d *Data) Seeded(blueprintID int32) bool { return d.seeded[blueprintID] }
 
-// Inventor returns the invention recipe that makes a blueprint.
+// Inventor returns the invention recipe with the lowest blueprint id that
+// makes a blueprint; Inventors lists all of them.
 func (d *Data) Inventor(blueprintID int32) (Producer, bool) {
-	p, ok := d.inventors[blueprintID]
-	return p, ok
+	l := d.inventors[blueprintID]
+	if len(l) == 0 {
+		return Producer{}, false
+	}
+	return l[0], true
 }
+
+// Inventors returns every invention recipe that makes a blueprint, sorted by
+// blueprint id; nil when none.
+func (d *Data) Inventors(blueprintID int32) []Producer { return d.inventors[blueprintID] }
