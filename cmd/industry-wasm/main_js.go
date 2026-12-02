@@ -18,7 +18,8 @@ func main() {
 		var executor js.Func
 		executor = js.FuncOf(func(_ js.Value, pa []js.Value) any {
 			resolve := pa[0]
-			// The callback returns at once; the work runs in a goroutine.
+			// A Go callback that blocks on a channel or a Promise deadlocks the JS event loop, so the
+			// executor returns at once and the work runs in a goroutine that resolves the Promise.
 			go func() {
 				defer executor.Release()
 				resolve.Invoke(string(h.handle([]byte(line))))
