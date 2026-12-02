@@ -2,9 +2,14 @@
 
 package main
 
-import "syscall/js"
+import (
+	"syscall/js"
+
+	"eve-cyno.dev/go/data/industry"
+)
 
 func main() {
+	h := newHandler(defaultLoad, industry.Plan)
 	fn := js.FuncOf(func(this js.Value, args []js.Value) any {
 		line := ""
 		if len(args) > 0 {
@@ -16,7 +21,7 @@ func main() {
 			// The callback returns at once; the work runs in a goroutine.
 			go func() {
 				defer executor.Release()
-				resolve.Invoke(string(handle([]byte(line))))
+				resolve.Invoke(string(h.handle([]byte(line))))
 			}()
 			return nil
 		})

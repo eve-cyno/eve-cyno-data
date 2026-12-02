@@ -13,18 +13,46 @@ import (
 	"eve-cyno.dev/go/data/industry/embedded"
 )
 
-// planFn is swapped by tests to force a panic.
-var planFn = industry.Plan
+// errNoPack is returned by the default loader when the pack is not embedded.
+var errNoPack = errors.New("industry: pack not embedded; build with -tags industrypack")
 
-var (
-	packOnce sync.Once
-	packData *industry.Data
-	packErr  error
-)
+// defaultLoad loads the embedded pack.
+func defaultLoad() (*industry.Data, error) {
+	if len(embedded.Pack) == 0 {
+		return nil, errNoPack
+	}
+	return industry.LoadPack(embedded.Pack)
+}
 
-func pack() (*industry.Data, error) {
-	packOnce.Do(func() { packData, packErr = industry.LoadPack(embedded.Pack) })
-	return packData, packErr
+// handler answers request lines. The pack loader and the plan function are
+// injected; a failed or panicking load is not cached, so the next call retries.
+type handler struct {
+	load func() (*industry.Data, error)
+	plan func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error)
+
+	mu   sync.Mutex
+	data *industry.Data
+}
+
+func newHandler(load func() (*industry.Data, error),
+	plan func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error)) *handler {
+	return &handler{load: load, plan: plan}
+}
+
+// pack returns the loaded pack, loading it under the mutex on first use. The
+// deferred unlock also runs when load panics.
+func (h *handler) pack() (*industry.Data, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.data != nil {
+		return h.data, nil
+	}
+	d, err := h.load()
+	if err != nil {
+		return nil, err
+	}
+	h.data = d
+	return d, nil
 }
 
 type request struct {
@@ -71,7 +99,7 @@ func succeed(id string, result any) []byte {
 
 // handle answers one request line with one response line (no newline). It
 // never panics.
-func handle(line []byte) (out []byte) {
+func (h *handler) handle(line []byte) (out []byte) {
 	id := ""
 	defer func() {
 		if recover() != nil {
@@ -83,7 +111,7 @@ func handle(line []byte) (out []byte) {
 		return fail("", "bad_request", "request is not valid JSON")
 	}
 	id = req.ID
-	d, err := pack()
+	d, err := h.pack()
 	if err != nil {
 		return fail(id, "internal", "pack load failed")
 	}
@@ -103,7 +131,7 @@ func handle(line []byte) (out []byte) {
 		if err := strict(req.Params, &in); err != nil {
 			return fail(id, "bad_request", "plan params are invalid")
 		}
-		res, err := planFn(d, in)
+		res, err := h.plan(d, in)
 		if err != nil {
 			return mapErr(id, err)
 		}

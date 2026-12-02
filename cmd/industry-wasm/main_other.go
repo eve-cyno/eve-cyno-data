@@ -10,6 +10,8 @@ import (
 	"os"
 	"sort"
 	"time"
+
+	"eve-cyno.dev/go/data/industry"
 )
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
@@ -30,7 +32,8 @@ func main() {
 	bench := flag.Int("bench", 0, "run each request N more times and report timings on stderr")
 	flag.Parse()
 	t0 := time.Now()
-	if _, err := pack(); err != nil {
+	h := newHandler(defaultLoad, industry.Plan)
+	if _, err := h.pack(); err != nil {
 		fmt.Fprintln(os.Stderr, "pack load failed:", err)
 		os.Exit(1)
 	}
@@ -46,7 +49,7 @@ func main() {
 			continue
 		}
 		t := time.Now()
-		resp := handle(line)
+		resp := h.handle(line)
 		first := time.Since(t)
 		w.Write(resp)
 		w.WriteByte('\n')
@@ -54,7 +57,7 @@ func main() {
 			runs := make([]float64, *bench)
 			for i := range runs {
 				s := time.Now()
-				handle(line)
+				h.handle(line)
 				runs[i] = ms(time.Since(s))
 			}
 			sort.Float64s(runs)
