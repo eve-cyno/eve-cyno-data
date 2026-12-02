@@ -212,7 +212,10 @@ func buildBonusTypes(db *sql.DB, p *industry.Pack) error {
 			return err
 		}
 		if cat == categoryImplant && len(name) >= 8 && name[:8] == "Serenity" {
-			continue // Chinese-server implants
+			// Serenity (Chinese server) implants are not for the Tranquility game. The SDE has no
+			// flag for it: invTypes has no server column, and their empty marketGroupID is shared by
+			// 227 other published category-20 types, so the name prefix is the only marker there is.
+			continue
 		}
 		var mods []modifier
 		if err := json.Unmarshal([]byte(info), &mods); err != nil {

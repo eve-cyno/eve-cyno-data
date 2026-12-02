@@ -32,7 +32,7 @@ func realPack(t *testing.T) *industry.Pack {
 	return p
 }
 
-func TestBuilderMarketOnlyMatchesKnownTen(t *testing.T) {
+func TestBuilderMarketOnlyIsTheElevenUnsourcedIDs(t *testing.T) {
 	p := realPack(t)
 	golden.SkipIfBuildMoved(t, p.SDEBuild)
 	// The plan names ten ids (57442-57449, 57451, 57452). The SDE rule gives

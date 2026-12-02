@@ -144,7 +144,10 @@ type Skill struct {
 }
 
 // Structure is an Upwell industry structure. The E4 fields are multipliers
-// times 10000 (0.99 is 9900); ReactionTimeE4 is attribute 2721.
+// times 10000 (0.99 is 9900); ReactionTimeE4 is attribute 2721. There is no
+// security-class field: the SDE has no per-structure sec-class attribute, the
+// security multipliers live on the rigs (RigAttr) and the class of the system
+// is the caller's input.
 type Structure struct {
 	Type           int32
 	Group          int32
@@ -176,8 +179,8 @@ type Fee struct {
 	Source string
 }
 
-// Research is the research level table: Levels[i] is the multiplier for
-// research level i+1. Source says where it comes from; "UNVERIFIED" until an
+// Research is the research level table: Levels[i] is the raw multiplier for
+// research level i+1, as the game states it (105 is 1.05), not times 10000 like E4 values. Source says where it comes from; "UNVERIFIED" until an
 // in-game job confirms it.
 type Research struct {
 	Source string
@@ -227,10 +230,12 @@ var ErrPackFormat = errors.New("industry pack: unsupported format")
 
 type attrKey struct{ t, a int32 }
 
-// LoadWarning is one load-time row drop: Code is "row_dropped" or "duplicate_row", TypeID the
-// type the row would have made, Activity its activity (0 for a schematic) and
-// Detail the reason (Code duplicate_row: a same-kind same-id row repeated): zero_output, zero_probability or unknown_input (an
-// output or input type missing from Types).
+// LoadWarning is one load-time row drop. Code is "row_dropped" (a row the Data
+// does not hold) or "duplicate_row" (a same-kind row with the same blueprint id
+// repeated for one type; the first is kept). TypeID is the type the row would have
+// made and Activity its activity (0 for a schematic). Detail is the reason: for
+// row_dropped zero_output, zero_probability or unknown_input (an output or input type
+// missing from Types); for duplicate_row "blueprint N repeated".
 type LoadWarning struct {
 	Code     string
 	TypeID   int32
@@ -290,6 +295,12 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, errors.New("industry pack: decode: trailing data after the pack")
 	}
+	if !slices.IsSorted(p.MarketOnly) {
+		return nil, errors.New("industry pack: MarketOnly is not sorted by type id")
+	}
+	if !slices.IsSortedFunc(p.Names, func(a, b NameRow) int { return cmp.Compare(a.ID, b.ID) }) {
+		return nil, errors.New("industry pack: Names is not sorted by id")
+	}
 	sum := sha256.Sum256(raw)
 	d := &Data{
 		pack:             p,
@@ -333,7 +344,7 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 					d.addProducer(pr.Type, Producer{Kind: kind, BlueprintID: bp.ID, Activity: act.ID,
 						OutQty: pr.N, Inputs: act.Mats, Time: act.Time, MaxRuns: bp.MaxRuns})
 				case 8:
-					d.inventors[pr.Type] = append(d.inventors[pr.Type], Producer{Kind: ProducerInvention,
+					d.addInventor(pr.Type, Producer{Kind: ProducerInvention,
 						BlueprintID: bp.ID, Activity: 8, OutQty: pr.N, Inputs: act.Mats, Time: act.Time,
 						MaxRuns: bp.MaxRuns, ProbE4: act.ProbE4})
 				}
@@ -419,6 +430,20 @@ func kindRank(k ProducerKind) int {
 		return 2
 	}
 	return 3
+}
+
+// addInventor records an invention recipe for an invented blueprint. A blueprint id
+// repeated for one product is a duplicate row: the first is kept and a duplicate_row
+// warning is recorded, as addProducer does.
+func (d *Data) addInventor(typeID int32, np Producer) {
+	for _, cur := range d.inventors[typeID] {
+		if cur.BlueprintID == np.BlueprintID {
+			d.dropped = append(d.dropped, LoadWarning{Code: "duplicate_row", TypeID: typeID, Activity: np.Activity,
+				Detail: fmt.Sprintf("blueprint %d repeated", np.BlueprintID)})
+			return
+		}
+	}
+	d.inventors[typeID] = append(d.inventors[typeID], np)
 }
 
 // addProducer records a producer. Producers of different kinds are all kept

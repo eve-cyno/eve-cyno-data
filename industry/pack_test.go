@@ -252,7 +252,7 @@ func TestInventorsStable(t *testing.T) {
 		require.Equal(t, want, got)
 		require.Equal(t, []int32{10, 20, 30, 40}, want[:4])
 	}
-	// same blueprint id, different ProbE4: pack order is kept
+	// the same blueprint id twice for one product is a duplicate row: the first is kept, as in addProducer
 	d2, err := loadJSON(t, packWith(
 		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":300}]},`+
 			`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":200}]},`+
@@ -263,29 +263,26 @@ func TestInventorsStable(t *testing.T) {
 		ids = append(ids, int64(p.BlueprintID))
 		probs = append(probs, p.ProbE4)
 	}
-	require.Equal(t, []int64{5, 10, 10}, ids)
-	require.Equal(t, []int64{100, 300, 200}, probs)
-	// 60 rows over 3 blueprint ids, interleaved (past the insertion-sort
-	// size): within one id the pack order is kept
+	require.Equal(t, []int64{5, 10}, ids)
+	require.Equal(t, []int64{100, 300}, probs)
+	require.Equal(t, []LoadWarning{{Code: "duplicate_row", TypeID: 1, Activity: 8, Detail: "blueprint 10 repeated"}},
+		d2.DroppedRows())
+	require.Contains(t, d2.LoadWarnings(), "duplicate_row: type 1 activity 8: blueprint 10 repeated")
+	// 60 distinct blueprints in shuffled order (past the insertion-sort size) come out sorted by id
 	var many []string
-	wantBy := map[int32][]int64{}
 	for i := 0; i < 60; i++ {
-		id := int32(10 * (3 - i%3))
-		pr := int64(1000 + i)
-		wantBy[id] = append(wantBy[id], pr)
 		many = append(many, fmt.Sprintf(
-			`{"ID":%d,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":%d}]}`, id, pr))
+			`{"ID":%d,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":1,"N":1}],"ProbE4":%d}]}`, 1000-17*i%61*3-i, 1000+i))
 	}
 	d3, err := loadJSON(t, packWith(strings.Join(many, ","), ``))
 	require.NoError(t, err)
-	var wantAll, gotAll []int64
-	for _, id := range []int32{10, 20, 30} {
-		wantAll = append(wantAll, wantBy[id]...)
-	}
+	require.Len(t, d3.Inventors(1), 60)
+	require.Empty(t, d3.DroppedRows())
+	last := int32(-1)
 	for _, p := range d3.Inventors(1) {
-		gotAll = append(gotAll, p.ProbE4)
+		require.Greater(t, p.BlueprintID, last)
+		last = p.BlueprintID
 	}
-	require.Equal(t, wantAll, gotAll)
 	// the same blueprint in two products keeps product order
 	d, err := loadJSON(t, packWith(
 		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":8,"Time":1,"Mats":[],"Prods":[{"Type":2,"N":1},{"Type":1,"N":1}],"ProbE4":100}]}`, ``))
@@ -390,4 +387,26 @@ func TestFormat2RoundTrip(t *testing.T) {
 	require.Equal(t, int8(1), d.Skills()[0].Activities[0])
 	d.MarketOnly()[0] = 1
 	require.True(t, d.IsMarketOnly(3004))
+}
+
+func TestLoadPackRejectsUnsortedLookups(t *testing.T) {
+	_, err := loadJSON(t, strings.Replace(packWith(``, ``), `"Format":2,`, `"Format":2,"MarketOnly":[5,3],`, 1))
+	require.ErrorContains(t, err, "MarketOnly is not sorted")
+	_, err = loadJSON(t, strings.Replace(packWith(``, ``), `"Format":2,`, `"Format":2,"Names":[{"ID":9,"Name":"B"},{"ID":2,"Name":"A"}],`, 1))
+	require.ErrorContains(t, err, "Names is not sorted")
+}
+
+func TestImplantsIsolated(t *testing.T) {
+	raw, err := os.ReadFile("testdata/mini.json")
+	require.NoError(t, err)
+	d, err := LoadPack(gz(t, raw))
+	require.NoError(t, err)
+	imps := d.Implants()
+	require.NotEmpty(t, imps)
+	wantAct, wantType := imps[0].Activities[0], imps[0].Type
+	imps[0].Activities[0] = 99
+	imps[0].Type = -1
+	again := d.Implants()
+	require.Equal(t, wantAct, again[0].Activities[0])
+	require.Equal(t, wantType, again[0].Type)
 }
