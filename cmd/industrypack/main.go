@@ -96,8 +96,9 @@ func run(sdePath, out string, names bool, version string) error {
 	if err := os.Rename(tmp.Name(), out); err != nil {
 		return err
 	}
-	fmt.Printf("pack: %d types, %d blueprints, %d schematics, %d filters, %d modsources, %d attrs, %d seeded; %d bytes json, %d bytes gz\n",
-		len(p.Types), len(p.Blueprints), len(p.Schematics), len(p.Filters), len(p.ModSources), len(p.Attrs), len(p.Seeded), len(raw), buf.Len())
+	fmt.Printf("pack: %d types, %d blueprints, %d schematics, %d filters, %d modsources, %d attrs, %d seeded; %d decryptors, %d implants, %d skills, %d structures, %d rigs, %d market-only; %d bytes json, %d bytes gz\n",
+		len(p.Types), len(p.Blueprints), len(p.Schematics), len(p.Filters), len(p.ModSources), len(p.Attrs), len(p.Seeded),
+		len(p.Decryptors), len(p.Implants), len(p.Skills), len(p.Structures), len(p.RigAttrs), len(p.MarketOnly), len(raw), buf.Len())
 	return nil
 }
 
@@ -111,9 +112,12 @@ func e4(f float64, what string) (int64, error) {
 }
 
 func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
-	p := &industry.Pack{Format: 1, SDEBuild: version,
+	p := &industry.Pack{Format: industry.PackFormat, SDEBuild: version,
 		Types: []industry.TypeRow{}, Blueprints: []industry.Blueprint{}, Schematics: []industry.Schematic{},
-		Filters: []industry.Filter{}, ModSources: []industry.ModSource{}, Attrs: []industry.Attr{}, Seeded: []int32{}}
+		Filters: []industry.Filter{}, ModSources: []industry.ModSource{}, Attrs: []industry.Attr{}, Seeded: []int32{},
+		Decryptors: []industry.Decryptor{}, Implants: []industry.Implant{}, Skills: []industry.Skill{},
+		Structures: []industry.Structure{}, RigAttrs: []industry.RigAttr{}, Fees: fees(), MarketOnly: []int32{},
+		Research: researchTable(), Names: []industry.NameRow{}}
 	need := map[int32]bool{}
 
 	// Published blueprints and their activities.
@@ -460,6 +464,9 @@ func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
 		}
 	}
 	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := buildFormat2(db, p, names); err != nil {
 		return nil, err
 	}
 	return p, nil

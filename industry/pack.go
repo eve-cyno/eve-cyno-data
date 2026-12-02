@@ -93,6 +93,108 @@ type Pack struct {
 	ModSources []ModSource
 	Attrs      []Attr
 	Seeded     []int32
+
+	// Format 2 sections. A zero E4 field means the SDE has no such value.
+	Decryptors []Decryptor
+	Implants   []Implant
+	Skills     []Skill
+	Structures []Structure
+	RigAttrs   []RigAttr
+	Fees       []Fee
+	MarketOnly []int32
+	Research   Research
+	Names      []NameRow
+	Special    Special
+}
+
+// Decryptor is an invention decryptor: probability multiplier times 10000,
+// and the ME, TE and max-run changes in whole units (percentage points for
+// ME and TE).
+type Decryptor struct {
+	Type   int32
+	ProbE4 int64
+	ME     int64
+	TE     int64
+	Runs   int64
+}
+
+// Implant is a character implant that changes job time. Attr is the implant's
+// own bonus attribute and E4 its value times 10000 (-1 percent is -10000).
+// Activities lists the activity ids the bonus applies to.
+type Implant struct {
+	Type       int32
+	Attr       int32
+	E4         int64
+	Activities []int8
+}
+
+// Skill is a skill whose per-level bonus changes job time. Attr is the
+// skill's bonus attribute and E4 the value per level times 10000.
+// Activities lists the activity ids the bonus applies to.
+type Skill struct {
+	Type       int32
+	Attr       int32
+	E4         int64
+	Activities []int8
+}
+
+// Structure is an Upwell industry structure. The E4 fields are multipliers
+// times 10000 (0.99 is 9900); ReactionTimeE4 is attribute 2721.
+type Structure struct {
+	Type           int32
+	Group          int32
+	RigSize        int32
+	MaterialE4     int64
+	CostE4         int64
+	TimeE4         int64
+	ReactionTimeE4 int64
+}
+
+// RigAttr is the bonus attributes of one structure rig, times 10000: 2594,
+// 2593 and 2595 on engineering rigs, 2714 and 2713 on reactor rigs, and the
+// security multipliers 2355-2357.
+type RigAttr struct {
+	Type              int32
+	Size              int32
+	MaterialE4        int64
+	TimeE4            int64
+	CostE4            int64
+	ReactorMaterialE4 int64
+	ReactorTimeE4     int64
+	HighE4            int64
+	LowE4             int64
+	NullE4            int64
+}
+
+// Fee is a job fee constant, a fraction times 10000 (4 percent is 400), with
+// the game patch it comes from and its source. Source holds "UNVERIFIED"
+// where the value is not confirmed.
+type Fee struct {
+	Key    string
+	E4     int64
+	Patch  string
+	Source string
+}
+
+// Research is the research level table: Levels[i] is the multiplier for
+// research level i+1. Source says where it comes from; "UNVERIFIED" until an
+// in-game job confirms it.
+type Research struct {
+	Source string
+	Levels []int64
+}
+
+// NameRow is a type name that is not in Types (a blueprint).
+type NameRow struct {
+	ID   int32
+	Name string
+}
+
+// Special holds the ids of the types the capital and supercapital rules name.
+type Special struct {
+	SupercapShipyard int32
+	CapShipyard      int32
+	SovUpgrade       int32
 }
 
 // ProducerKind says how a type is produced.
@@ -118,7 +220,7 @@ type Producer struct {
 }
 
 // PackFormat is the pack format this loader reads.
-const PackFormat = 1
+const PackFormat = 2
 
 // ErrPackFormat is wrapped by LoadPack when the pack has another format.
 var ErrPackFormat = errors.New("industry pack: unsupported format")
@@ -398,4 +500,75 @@ func (d *Data) Inventor(blueprintID int32) (Producer, bool) {
 // blueprint id (then by input order, stable); nil when none.
 func (d *Data) Inventors(blueprintID int32) []Producer {
 	return cloneProducers(d.inventors[blueprintID])
+}
+
+// Decryptors lists the invention decryptors, sorted by type id.
+func (d *Data) Decryptors() []Decryptor { return slices.Clone(d.pack.Decryptors) }
+
+// Implants lists the job-time implants, sorted by type id.
+func (d *Data) Implants() []Implant {
+	return cloneActs(d.pack.Implants, func(i Implant) []int8 { return i.Activities }, func(i *Implant, a []int8) { i.Activities = a })
+}
+
+// Skills lists the job-time skills, sorted by type id.
+func (d *Data) Skills() []Skill {
+	return cloneActs(d.pack.Skills, func(s Skill) []int8 { return s.Activities }, func(s *Skill, a []int8) { s.Activities = a })
+}
+
+func cloneActs[T any](in []T, get func(T) []int8, set func(*T, []int8)) []T {
+	out := slices.Clone(in)
+	for i := range out {
+		set(&out[i], slices.Clone(get(out[i])))
+	}
+	return out
+}
+
+// Structures lists the Upwell industry structures, sorted by type id.
+func (d *Data) Structures() []Structure { return slices.Clone(d.pack.Structures) }
+
+// RigAttrs lists the structure rig attributes, sorted by type id.
+func (d *Data) RigAttrs() []RigAttr { return slices.Clone(d.pack.RigAttrs) }
+
+// Fees lists the fee constants, sorted by key.
+func (d *Data) Fees() []Fee { return slices.Clone(d.pack.Fees) }
+
+// Fee returns the fee constant with the key.
+func (d *Data) Fee(key string) (Fee, bool) {
+	for _, f := range d.pack.Fees {
+		if f.Key == key {
+			return f, true
+		}
+	}
+	return Fee{}, false
+}
+
+// ResearchTable returns the research level table.
+func (d *Data) ResearchTable() Research {
+	r := d.pack.Research
+	r.Levels = slices.Clone(r.Levels)
+	return r
+}
+
+// MarketOnly lists the types that have no producer and no seeding, sorted.
+func (d *Data) MarketOnly() []int32 { return slices.Clone(d.pack.MarketOnly) }
+
+// IsMarketOnly reports whether a type has no producer and no seeding.
+func (d *Data) IsMarketOnly(id int32) bool {
+	_, ok := slices.BinarySearch(d.pack.MarketOnly, id)
+	return ok
+}
+
+// Special returns the ids of the capital-rule types.
+func (d *Data) Special() Special { return d.pack.Special }
+
+// Name returns the name of a type or a blueprint, empty when unknown.
+func (d *Data) Name(id int32) string {
+	if t, ok := d.types[id]; ok && t.Name != "" {
+		return t.Name
+	}
+	i, ok := slices.BinarySearchFunc(d.pack.Names, id, func(n NameRow, id int32) int { return cmp.Compare(n.ID, id) })
+	if ok {
+		return d.pack.Names[i].Name
+	}
+	return ""
 }

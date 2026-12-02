@@ -38,7 +38,7 @@ func TestFacilityTermsMini(t *testing.T) {
 // null-only reactor rig and a reactor structure, applying to categories.
 func rigPack(t *testing.T) *Data {
 	t.Helper()
-	p := Pack{Format: 1, SDEBuild: "rigs",
+	p := Pack{Format: 2, SDEBuild: "rigs",
 		Types:   []TypeRow{{ID: 1, Group: 10, Category: 6, Name: "Ship"}, {ID: 2, Group: 20, Category: 4, Name: "Mineral"}},
 		Filters: []Filter{{ID: 1, Categories: []int32{6}}, {ID: 2, Groups: []int32{20}}},
 		ModSources: []ModSource{

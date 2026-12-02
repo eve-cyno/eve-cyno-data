@@ -1,4 +1,4 @@
-{"Format":1,"SDEBuild":"mini",
+{"Format":2,"SDEBuild":"mini",
 "Types":[
 {"ID":1001,"Group":100,"Category":10,"Name":"Mini Product"},
 {"ID":1002,"Group":101,"Category":10,"Name":"Mini Product B"},
@@ -35,4 +35,14 @@
 {"Type":6001,"Attr":2600,"E4":9900},
 {"Type":5001,"Attr":2594,"E4":-20000},
 {"Type":5001,"Attr":2357,"E4":21000}],
-"Seeded":[2001,2002]}
+"Seeded":[2001,2002],
+"Decryptors":[{"Type":7001,"ProbE4":12000,"ME":2,"TE":10,"Runs":1}],
+"Implants":[{"Type":7101,"Attr":440,"E4":-10000,"Activities":[1]}],
+"Skills":[{"Type":7201,"Attr":1961,"E4":-30000,"Activities":[1,5,8,3,4]}],
+"Structures":[{"Type":6001,"Group":1404,"RigSize":2,"MaterialE4":9900,"CostE4":9700,"TimeE4":8500,"ReactionTimeE4":0}],
+"RigAttrs":[{"Type":5001,"Size":2,"MaterialE4":-20000,"TimeE4":0,"CostE4":0,"ReactorMaterialE4":0,"ReactorTimeE4":0,"HighE4":0,"LowE4":0,"NullE4":21000}],
+"Fees":[{"Key":"scc_surcharge","E4":400,"Patch":"21.06","Source":"spec s6"},{"Key":"research_scc","E4":200,"Patch":"2025-07-17","Source":"UNVERIFIED analysis 34"}],
+"MarketOnly":[3004],
+"Research":{"Source":"UNVERIFIED test","Levels":[105,250,595]},
+"Names":[{"ID":2001,"Name":"Mini Blueprint"}],
+"Special":{"SupercapShipyard":35877,"CapShipyard":35881,"SovUpgrade":81623}}

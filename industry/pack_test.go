@@ -79,7 +79,7 @@ func TestLoadPackMini(t *testing.T) {
 	sum := sha256.Sum256(raw)
 	require.Equal(t, hex.EncodeToString(sum[:]), d.SHA256())
 	require.Equal(t, "mini", d.SDEBuild())
-	require.Equal(t, 1, d.Format())
+	require.Equal(t, 2, d.Format())
 	require.NotNil(t, d.LoadWarnings())
 	require.Equal(t, []string{"1 invented blueprints have several inventors; lowest blueprint id used by Inventor"},
 		d.LoadWarnings())
@@ -89,7 +89,7 @@ func TestLoadPackMini(t *testing.T) {
 }
 
 func TestLoadPackDuplicateProducerWarns(t *testing.T) {
-	raw := []byte(`{"Format":1,"SDEBuild":"x","Types":[{"ID":5,"Group":1,"Category":1,"Name":"P"}],"Blueprints":[` +
+	raw := []byte(`{"Format":2,"SDEBuild":"x","Types":[{"ID":5,"Group":1,"Category":1,"Name":"P"}],"Blueprints":[` +
 		`{"ID":20,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":5,"N":1}]}]},` +
 		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":5,"N":1}]}]}]}`)
 	d, err := LoadPack(gz(t, raw))
@@ -100,7 +100,7 @@ func TestLoadPackDuplicateProducerWarns(t *testing.T) {
 }
 
 func TestLoadPackRejectsUnknownFields(t *testing.T) {
-	_, err := LoadPack(gz(t, []byte(`{"Format":1,"Bogus":1}`)))
+	_, err := LoadPack(gz(t, []byte(`{"Format":2,"Bogus":1}`)))
 	require.Error(t, err)
 }
 
@@ -116,7 +116,7 @@ func packWith(bps, schematics string) string {
 	for i := 1; i <= 9; i++ {
 		ts = append(ts, fmt.Sprintf(`{"ID":%d,"Group":1,"Category":1,"Name":"t%d"}`, i, i))
 	}
-	return `{"Format":1,"SDEBuild":"x","Types":[` + strings.Join(ts, ",") + `],"Blueprints":[` + bps +
+	return `{"Format":2,"SDEBuild":"x","Types":[` + strings.Join(ts, ",") + `],"Blueprints":[` + bps +
 		`],"Schematics":[` + schematics + `]}`
 }
 
@@ -129,15 +129,15 @@ func TestLoadPackRejectsFormat(t *testing.T) {
 }
 
 func TestLoadPackRejectsTrailingBytes(t *testing.T) {
-	_, err := loadJSON(t, `{"Format":1,"SDEBuild":"x"}{}`)
+	_, err := loadJSON(t, `{"Format":2,"SDEBuild":"x"}{}`)
 	require.Error(t, err)
-	_, err = loadJSON(t, `{"Format":1,"SDEBuild":"x"} garbage`)
+	_, err = loadJSON(t, `{"Format":2,"SDEBuild":"x"} garbage`)
 	require.Error(t, err)
-	_, err = loadJSON(t, `{"Format":1,"SDEBuild":"x"}`+"\n")
+	_, err = loadJSON(t, `{"Format":2,"SDEBuild":"x"}`+"\n")
 	require.NoError(t, err)
 
 	// bytes after the gzip member are an error too
-	good := gz(t, []byte(`{"Format":1,"SDEBuild":"x"}`))
+	good := gz(t, []byte(`{"Format":2,"SDEBuild":"x"}`))
 	_, err = LoadPack(append(append([]byte{}, good...), 0, 1, 2, 3))
 	require.Error(t, err)
 }
@@ -304,4 +304,38 @@ func TestModSourceIndex(t *testing.T) {
 	require.Equal(t, int64(9900), d.structureE4(6001, 1, "material"))
 	require.Equal(t, []int{0}, d.modSourcesByType[6001])
 	require.Equal(t, []int{1}, d.modSourcesByType[5001])
+}
+
+func TestFormat2RoundTrip(t *testing.T) {
+	raw, err := os.ReadFile("testdata/mini.json")
+	require.NoError(t, err)
+	d, err := LoadPack(gz(t, raw))
+	require.NoError(t, err)
+
+	require.Equal(t, []Decryptor{{Type: 7001, ProbE4: 12000, ME: 2, TE: 10, Runs: 1}}, d.Decryptors())
+	require.Equal(t, []Implant{{Type: 7101, Attr: 440, E4: -10000, Activities: []int8{1}}}, d.Implants())
+	require.Equal(t, []int8{1, 5, 8, 3, 4}, d.Skills()[0].Activities)
+	require.Equal(t, int64(-30000), d.Skills()[0].E4)
+	require.Equal(t, int64(9700), d.Structures()[0].CostE4)
+	require.Equal(t, int64(21000), d.RigAttrs()[0].NullE4)
+	f, ok := d.Fee("research_scc")
+	require.True(t, ok)
+	require.Equal(t, Fee{Key: "research_scc", E4: 200, Patch: "2025-07-17", Source: "UNVERIFIED analysis 34"}, f)
+	_, ok = d.Fee("nope")
+	require.False(t, ok)
+	require.Equal(t, []int32{3004}, d.MarketOnly())
+	require.True(t, d.IsMarketOnly(3004))
+	require.False(t, d.IsMarketOnly(3001))
+	require.Equal(t, []int64{105, 250, 595}, d.ResearchTable().Levels)
+	require.Equal(t, "UNVERIFIED test", d.ResearchTable().Source)
+	require.Equal(t, "Mini Blueprint", d.Name(2001))
+	require.Equal(t, "Mini Product", d.Name(1001))
+	require.Equal(t, "", d.Name(424242))
+	require.Equal(t, Special{SupercapShipyard: 35877, CapShipyard: 35881, SovUpgrade: 81623}, d.Special())
+
+	// accessors return copies
+	d.Skills()[0].Activities[0] = 99
+	require.Equal(t, int8(1), d.Skills()[0].Activities[0])
+	d.MarketOnly()[0] = 1
+	require.True(t, d.IsMarketOnly(3004))
 }
