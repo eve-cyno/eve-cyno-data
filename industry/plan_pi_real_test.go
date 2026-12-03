@@ -36,7 +36,7 @@ func TestRealAvatarPICycles(t *testing.T) {
 	in.Decisions = map[industry.NodeKey]industry.NodeDecision{}
 	for _, n := range r.Nodes {
 		if n.Kind == industry.KindSchematic {
-			in.Decisions[industry.NodeKey{Type: n.TypeID}] = industry.NodeDecision{PI: industry.PIPlanned}
+			in.Decisions[industry.NodeKey{Type: n.TypeID}] = industry.NodeDecision{Choice: industry.ChoiceBuild}
 		}
 	}
 	r2 := realPlan(t, d, in)
@@ -53,7 +53,7 @@ func TestRealAvatarPICycles(t *testing.T) {
 	}
 	require.NotZero(t, top)
 	in.PI = industry.PIPlanned
-	in.Decisions = map[industry.NodeKey]industry.NodeDecision{{Type: top}: {PI: industry.PIBought}}
+	in.Decisions = map[industry.NodeKey]industry.NodeDecision{{Type: top}: {Choice: industry.ChoiceBuy}}
 	r3 := realPlan(t, d, in)
 	require.Less(t, r3.Totals.SchematicCycles, int64(1817861))
 }

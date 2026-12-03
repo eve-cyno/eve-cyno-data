@@ -1,41 +1,32 @@
 package industry
 
-// Decision sources, in the order they are tried.
-const (
-	sourcePin      = "pin"
-	sourceDecision = "decision"
-	sourcePolicy   = "policy"
-)
-
 // resolution is how one node was decided. Fallback is set when the default
 // policy was cheapest and the engine had no price to compare, so it built.
 type resolution struct {
 	Choice   Choice
-	Source   string
 	Fallback bool
 }
 
 // resolveChoice decides a node: the user's pin first, then the node's
-// decision, then the default policy. A decision with no choice (a PI-only
-// override, or an empty pin) names nothing and falls through. A target is
-// built under the default policy, whatever it says.
+// decision, then the default policy. A decision with no choice (an empty pin)
+// names nothing and falls through. A target is built under the default
+// policy, whatever it says.
 func resolveChoice(dec NodeDecision, has bool, policy Policy, target bool) resolution {
-	if has && dec.Pinned && dec.Choice != "" {
-		return resolution{Choice: dec.Choice, Source: sourcePin}
-	}
 	if has && dec.Choice != "" {
-		return resolution{Choice: dec.Choice, Source: sourceDecision}
+		// A pin and a plain decision both hold their choice: a node has one
+		// decision, so the pin only marks it for the plugin.
+		return resolution{Choice: dec.Choice}
 	}
 	if target {
-		return resolution{Choice: ChoiceBuild, Source: sourcePolicy}
+		return resolution{Choice: ChoiceBuild}
 	}
 	switch policy {
 	case PolicyBuy:
-		return resolution{Choice: ChoiceBuy, Source: sourcePolicy}
+		return resolution{Choice: ChoiceBuy}
 	case PolicyCheapest:
-		return resolution{Choice: ChoiceBuild, Source: sourcePolicy, Fallback: true}
+		return resolution{Choice: ChoiceBuild, Fallback: true}
 	}
-	return resolution{Choice: ChoiceBuild, Source: sourcePolicy}
+	return resolution{Choice: ChoiceBuild}
 }
 
 // decider holds the decisions of a plan.
@@ -63,12 +54,8 @@ func (c *decider) resolve(k NodeKey) resolution {
 func (c *decider) leaf(k NodeKey) bool { return c.resolve(k).Choice != ChoiceBuild }
 
 // piPolicy is the planetary policy the decision of one product sets, empty
-// for none: the PI field wins, then a choice (build plans it, buy and stock
-// buy it).
+// for none: build plans it, buy and stock buy it.
 func piPolicy(dec NodeDecision) PIPolicy {
-	if dec.PI != "" {
-		return dec.PI
-	}
 	switch dec.Choice {
 	case ChoiceBuild:
 		return PIPlanned
@@ -105,7 +92,7 @@ func (p *planner) decideNodes() error {
 	for i, gn := range p.g.Nodes {
 		dem := p.demand[i]
 		pn := PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
-			JobIDs: []string{}, MarketOnly: gn.MarketOnly}
+			JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild}
 		switch gn.Kind {
 		case KindLeaf:
 			if dem > 0 {

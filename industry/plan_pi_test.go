@@ -78,7 +78,7 @@ func TestPIPerNodeOverride(t *testing.T) {
 
 	// Global bought, the node planned: the override wins.
 	in := piInput(PIBought, 7)
-	in.Decisions = map[NodeKey]NodeDecision{key: {PI: PIPlanned}}
+	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuild}}
 	r, err := Plan(d, in)
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1201), 1)
@@ -88,7 +88,7 @@ func TestPIPerNodeOverride(t *testing.T) {
 
 	// Global planned, the node bought: it is a leaf.
 	in = piInput(PIPlanned, 7)
-	in.Decisions = map[NodeKey]NodeDecision{key: {PI: PIBought}}
+	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuy}}
 	r, err = Plan(d, in)
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
@@ -103,21 +103,21 @@ func TestPIPerNodeOverride(t *testing.T) {
 
 	// A decision on another node leaves this one on the global policy.
 	in = piInput(PIBought, 7)
-	in.Decisions = map[NodeKey]NodeDecision{other: {PI: PIPlanned}}
+	in.Decisions = map[NodeKey]NodeDecision{other: {Choice: ChoiceBuild}}
 	r, err = Plan(d, in)
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 
 	// A decision whose key has another activity is not this node.
 	in = piInput(PIBought, 7)
-	in.Decisions = map[NodeKey]NodeDecision{{1201, 1}: {PI: PIPlanned}}
+	in.Decisions = map[NodeKey]NodeDecision{{1201, 1}: {Choice: ChoiceBuild}}
 	r, err = Plan(d, in)
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 
 	// A decision with a bad policy is bad input.
 	in = piInput(PIPlanned, 7)
-	in.Decisions = map[NodeKey]NodeDecision{key: {PI: "maybe"}}
+	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: "maybe"}}
 	_, err = Plan(d, in)
 	require.ErrorIs(t, err, ErrBadInput)
 }
@@ -134,7 +134,7 @@ func TestPIOverrideBothPoliciesOneRun(t *testing.T) {
 	})
 	in := miniInput(Target{1201, 5}, Target{1202, 5})
 	in.PI = PIBought
-	in.Decisions = map[NodeKey]NodeDecision{{1201, 0}: {PI: PIPlanned}}
+	in.Decisions = map[NodeKey]NodeDecision{{1201, 0}: {Choice: ChoiceBuild}}
 	r, err := Plan(d, in)
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1201), 1)
@@ -153,7 +153,7 @@ func TestPIMarketOnlyStaysLeaf(t *testing.T) {
 	})
 	in := miniInput(Target{3004, 7})
 	in.PI = PIPlanned
-	in.Decisions = map[NodeKey]NodeDecision{{3004, 0}: {PI: PIPlanned}}
+	in.Decisions = map[NodeKey]NodeDecision{{3004, 0}: {Choice: ChoiceBuild}}
 	r, err := Plan(d, in)
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 3004))

@@ -39,21 +39,25 @@ type PlanBlueprint struct {
 
 // PlanNode is one type of the recipe graph with its demand.
 type PlanNode struct {
-	TypeID      int32              `json:"typeId"`
-	Kind        NodeKind           `json:"kind"`
-	Depth       int                `json:"depth"`
-	Demand      int64              `json:"demand"`
-	Runs        int64              `json:"runs"`
-	UnitsPerRun int64              `json:"unitsPerRun"`
-	Produced    int64              `json:"produced"`
-	Surplus     int64              `json:"surplus"`
-	JobIDs      []string           `json:"jobIds"`
-	MarketOnly  bool               `json:"marketOnly,omitempty"`
-	ME          *int64             `json:"me,omitempty"`
-	TE          *int64             `json:"te,omitempty"`
-	Invention   *PlanInventionInfo `json:"invention,omitempty"`
-	Blueprint   *PlanBlueprint     `json:"blueprint,omitempty"`
-	Research    *PlanResearchInfo  `json:"research,omitempty"`
+	TypeID      int32    `json:"typeId"`
+	Kind        NodeKind `json:"kind"`
+	Depth       int      `json:"depth"`
+	Demand      int64    `json:"demand"`
+	Runs        int64    `json:"runs"`
+	UnitsPerRun int64    `json:"unitsPerRun"`
+	Produced    int64    `json:"produced"`
+	Surplus     int64    `json:"surplus"`
+	JobIDs      []string `json:"jobIds"`
+	MarketOnly  bool     `json:"marketOnly,omitempty"`
+	// Key is the node key a decision uses to build a leaf the plan bought:
+	// "<typeId>:1" for a manufactured type, "<typeId>:0" for a planetary
+	// product. Set only on such leaves.
+	Key       *NodeKey           `json:"key,omitempty"`
+	ME        *int64             `json:"me,omitempty"`
+	TE        *int64             `json:"te,omitempty"`
+	Invention *PlanInventionInfo `json:"invention,omitempty"`
+	Blueprint *PlanBlueprint     `json:"blueprint,omitempty"`
+	Research  *PlanResearchInfo  `json:"research,omitempty"`
 }
 
 // PlanResearchInfo is the research block of a research node: the activity (3

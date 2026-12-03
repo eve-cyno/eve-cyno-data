@@ -90,17 +90,15 @@ const (
 //
 // Choice builds, buys or stocks the node; it holds for a manufacturing or
 // reaction node (activity 1 or 11) and, as build or buy, for a planetary
-// product (activity 0). Pinned marks a user pin: a pinned choice outranks an
-// unpinned one (see resolveChoice); with an empty Choice a pin names nothing
-// and the node falls through. DecidedBy ("user", "default" or "assist") is
-// carried for the plugin and does not change the plan. PI is the older
-// planetary-only override, "planned" or "bought"; it wins over Choice for a
-// planetary product, and an empty PI keeps the global pi policy.
+// product (activity 0): build plans it, buy and stock buy it, and no decision
+// keeps the global pi policy. Pinned marks a user pin for the plugin; with an
+// empty Choice a pin names nothing and the node falls through (see
+// resolveChoice). DecidedBy ("user", "default" or "assist") is carried for the
+// plugin and does not change the plan.
 type NodeDecision struct {
-	Choice    Choice   `json:"choice,omitempty"`
-	DecidedBy string   `json:"decidedBy,omitempty"`
-	Pinned    bool     `json:"pinned,omitempty"`
-	PI        PIPolicy `json:"pi,omitempty"`
+	Choice    Choice `json:"choice,omitempty"`
+	DecidedBy string `json:"decidedBy,omitempty"`
+	Pinned    bool   `json:"pinned,omitempty"`
 }
 
 // BlueprintInput is the ME, TE and runs the plan assumes for a blueprint the
@@ -188,6 +186,11 @@ func carriedFields(in PlanInput) []string {
 	add(len(in.AssistPins) > 0, "assistPins")
 	add(in.PriceBasis != "", "priceBasis")
 	add(in.RigOverlap != "", "rigOverlap")
+	keep := false
+	for _, t := range in.Targets {
+		keep = keep || t.Goal == GoalKeep
+	}
+	add(keep, "targets[].goal keep (planned as build)")
 	return out
 }
 
@@ -243,9 +246,6 @@ func validate(in PlanInput) error {
 		case "", "user", "default", "assist":
 		default:
 			return badf("decisions[%d:%d].decidedBy is none of user, default, assist", k.Type, k.Activity)
-		}
-		if dc.PI != "" && dc.PI != PIPlanned && dc.PI != PIBought {
-			return badf("decisions[%d:%d].pi is neither planned nor bought", k.Type, k.Activity)
 		}
 	}
 	if in.ME < 0 || in.ME > 10 {

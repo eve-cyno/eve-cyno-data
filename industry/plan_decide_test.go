@@ -51,22 +51,22 @@ func TestDecideOrder(t *testing.T) {
 		target bool
 		want   resolution
 	}{
-		{"no input builds", NodeDecision{}, false, "", false, resolution{ChoiceBuild, sourcePolicy, false}},
-		{"policy buy", NodeDecision{}, false, PolicyBuy, false, resolution{ChoiceBuy, sourcePolicy, false}},
-		{"policy build", NodeDecision{}, false, PolicyBuild, false, resolution{ChoiceBuild, sourcePolicy, false}},
-		{"policy cheapest falls back", NodeDecision{}, false, PolicyCheapest, false, resolution{ChoiceBuild, sourcePolicy, true}},
-		{"decision beats policy", NodeDecision{Choice: ChoiceBuild}, true, PolicyBuy, false, resolution{ChoiceBuild, sourceDecision, false}},
-		{"decision buy beats build policy", NodeDecision{Choice: ChoiceBuy}, true, PolicyBuild, false, resolution{ChoiceBuy, sourceDecision, false}},
-		{"decision beats cheapest", NodeDecision{Choice: ChoiceStock}, true, PolicyCheapest, false, resolution{ChoiceStock, sourceDecision, false}},
-		{"pin beats decision source", NodeDecision{Choice: ChoiceBuy, Pinned: true}, true, PolicyBuild, false, resolution{ChoiceBuy, sourcePin, false}},
-		{"pin beats policy", NodeDecision{Choice: ChoiceBuild, Pinned: true}, true, PolicyBuy, false, resolution{ChoiceBuild, sourcePin, false}},
-		{"pin without choice falls through", NodeDecision{Pinned: true}, true, PolicyBuy, false, resolution{ChoiceBuy, sourcePolicy, false}},
-		{"pi-only decision falls through", NodeDecision{PI: PIBought}, true, PolicyBuy, false, resolution{ChoiceBuy, sourcePolicy, false}},
-		{"target ignores policy buy", NodeDecision{}, false, PolicyBuy, true, resolution{ChoiceBuild, sourcePolicy, false}},
-		{"target ignores cheapest", NodeDecision{}, false, PolicyCheapest, true, resolution{ChoiceBuild, sourcePolicy, false}},
-		{"target obeys its decision", NodeDecision{Choice: ChoiceBuy}, true, PolicyBuild, true, resolution{ChoiceBuy, sourceDecision, false}},
-		{"target obeys its pin", NodeDecision{Choice: ChoiceBuy, Pinned: true}, true, "", true, resolution{ChoiceBuy, sourcePin, false}},
-		{"unpinned flag without a decision entry", NodeDecision{Choice: ChoiceBuy, Pinned: true}, false, "", false, resolution{ChoiceBuild, sourcePolicy, false}},
+		{"no input builds", NodeDecision{}, false, "", false, resolution{ChoiceBuild, false}},
+		{"policy buy", NodeDecision{}, false, PolicyBuy, false, resolution{ChoiceBuy, false}},
+		{"policy build", NodeDecision{}, false, PolicyBuild, false, resolution{ChoiceBuild, false}},
+		{"policy cheapest falls back", NodeDecision{}, false, PolicyCheapest, false, resolution{ChoiceBuild, true}},
+		{"decision beats policy", NodeDecision{Choice: ChoiceBuild}, true, PolicyBuy, false, resolution{ChoiceBuild, false}},
+		{"decision buy beats build policy", NodeDecision{Choice: ChoiceBuy}, true, PolicyBuild, false, resolution{ChoiceBuy, false}},
+		{"decision beats cheapest", NodeDecision{Choice: ChoiceStock}, true, PolicyCheapest, false, resolution{ChoiceStock, false}},
+		{"pin beats decision", NodeDecision{Choice: ChoiceBuy, Pinned: true}, true, PolicyBuild, false, resolution{ChoiceBuy, false}},
+		{"pin beats policy", NodeDecision{Choice: ChoiceBuild, Pinned: true}, true, PolicyBuy, false, resolution{ChoiceBuild, false}},
+		{"pin without choice falls through", NodeDecision{Pinned: true}, true, PolicyBuy, false, resolution{ChoiceBuy, false}},
+		{"empty decision falls through", NodeDecision{}, true, PolicyBuy, false, resolution{ChoiceBuy, false}},
+		{"target ignores policy buy", NodeDecision{}, false, PolicyBuy, true, resolution{ChoiceBuild, false}},
+		{"target ignores cheapest", NodeDecision{}, false, PolicyCheapest, true, resolution{ChoiceBuild, false}},
+		{"target obeys its decision", NodeDecision{Choice: ChoiceBuy}, true, PolicyBuild, true, resolution{ChoiceBuy, false}},
+		{"target obeys its pin", NodeDecision{Choice: ChoiceBuy, Pinned: true}, true, "", true, resolution{ChoiceBuy, false}},
+		{"unpinned flag without a decision entry", NodeDecision{Choice: ChoiceBuy, Pinned: true}, false, "", false, resolution{ChoiceBuild, false}},
 	}
 	for _, c := range cases {
 		require.Equal(t, c.want, resolveChoice(c.dec, c.has, c.policy, c.target), c.name)
@@ -103,6 +103,133 @@ func TestDecideOrderInPlan(t *testing.T) {
 	})
 	require.Empty(t, jobsOf(r, 1002))
 	require.Equal(t, int64(1), buyOf(r.BuyList, 1002))
+}
+
+func nodeOf(t *testing.T, r *PlanResult, typ int32) PlanNode {
+	t.Helper()
+	for _, n := range r.Nodes {
+		if n.TypeID == typ {
+			return n
+		}
+	}
+	t.Fatalf("no node for type %d", typ)
+	return PlanNode{}
+}
+
+// A node the decider bought keeps the key a decision to build would use, so the
+// plugin can flip it from the key the result shows.
+func TestDecidedLeafKeepsItsKey(t *testing.T) {
+	// Policy buy: 1001 is a leaf, yet it names 1001:1.
+	r := chainPlan(t, func(in *PlanInput) { in.DefaultPolicy = PolicyBuy })
+	n := nodeOf(t, r, 1001)
+	require.Equal(t, KindLeaf, n.Kind)
+	require.NotNil(t, n.Key)
+	require.Equal(t, key1001, *n.Key)
+	b, err := json.Marshal(n)
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"key":"1001:1"`)
+
+	// A raw material and a built node carry no key.
+	require.Nil(t, nodeOf(t, r, 3001).Key)
+	require.Nil(t, nodeOf(t, r, 1002).Key)
+
+	// A decision to buy gives the same key.
+	r = chainPlan(t, func(in *PlanInput) {
+		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceBuy}}
+	})
+	require.Equal(t, key1001, *nodeOf(t, r, 1001).Key)
+
+	// Flipping with the key from the result builds the node.
+	flipped := chainPlan(t, func(in *PlanInput) {
+		in.DefaultPolicy = PolicyBuy
+		in.Decisions = map[NodeKey]NodeDecision{*n.Key: {Choice: ChoiceBuild}}
+	})
+	require.Len(t, jobsOf(flipped, 1001), 1)
+	require.Equal(t, KindManufacturing, nodeOf(t, flipped, 1001).Kind)
+	require.Nil(t, nodeOf(t, flipped, 1001).Key)
+
+	// A bought planetary product names its activity-0 key, and a build on it
+	// plans it.
+	d := piPack(t, 4, 3)
+	in := piInput(PIBought, 7)
+	r2, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Equal(t, NodeKey{1201, 0}, *nodeOf(t, r2, 1201).Key)
+	in.Decisions = map[NodeKey]NodeDecision{*nodeOf(t, r2, 1201).Key: {Choice: ChoiceBuild}}
+	r2, err = Plan(d, in)
+	require.NoError(t, err)
+	require.Len(t, jobsOf(r2, 1201), 1)
+}
+
+// piChain makes the planetary product 1201 an input of Mini Product (1001).
+func piChain(t *testing.T) *Data {
+	t.Helper()
+	return patchedPack(t, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2001), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 1201, "N": 1})
+	})
+}
+
+// The default policy never touches a planetary product: it follows the pi
+// policy, so a buy policy with pi planned still plans it.
+func TestPolicyBuyKeepsPlannedPI(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.DefaultPolicy = PolicyBuy
+	in.PI = PIPlanned
+	r, err := Plan(piChain(t), in)
+	require.NoError(t, err)
+	require.Len(t, jobsOf(r, 1201), 1)
+
+	in.PI = PIBought
+	r, err = Plan(piChain(t), in)
+	require.NoError(t, err)
+	require.Empty(t, jobsOf(r, 1201))
+}
+
+// A choice on an activity-0 key sets the planetary policy of that product at
+// plan level: build plans it over a bought global policy, buy buys it over a
+// planned one.
+func TestChoiceOnPIKeyBeatsGlobalPI(t *testing.T) {
+	key := NodeKey{1201, 0}
+	in := miniInput(Target{1001, 1})
+	in.PI = PIBought
+	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuild}}
+	r, err := Plan(piChain(t), in)
+	require.NoError(t, err)
+	require.Len(t, jobsOf(r, 1201), 1)
+
+	in.PI = PIPlanned
+	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuy}}
+	r, err = Plan(piChain(t), in)
+	require.NoError(t, err)
+	require.Empty(t, jobsOf(r, 1201))
+
+	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceStock}}
+	r, err = Plan(piChain(t), in)
+	require.NoError(t, err)
+	require.Empty(t, jobsOf(r, 1201))
+}
+
+func TestGoalKeepWarnsNotUsed(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 1})
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Empty(t, warnCodes(r, "input_not_used"))
+
+	in.Targets[0].Goal = GoalKeep
+	r, err = Plan(d, in)
+	require.NoError(t, err)
+	ws := warnCodes(r, "input_not_used")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "goal")
+	require.NotEqual(t, "blocking", ws[0].Severity)
+	require.Len(t, jobsOf(r, 1001), 1, "keep plans as build")
+
+	in.Targets[0].Goal = GoalBuild
+	r, err = Plan(d, in)
+	require.NoError(t, err)
+	require.Empty(t, warnCodes(r, "input_not_used"))
 }
 
 func TestCheapestWithoutPriceWarns(t *testing.T) {
@@ -188,7 +315,6 @@ func TestValidateDoesNotEchoStrings(t *testing.T) {
 	add(func(in *PlanInput) { in.Targets[0].Goal = evil })
 	add(func(in *PlanInput) { in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: evil}} })
 	add(func(in *PlanInput) { in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {DecidedBy: evil}} })
-	add(func(in *PlanInput) { in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {PI: evil}} })
 	for i, in := range bad {
 		err := validate(in)
 		require.Error(t, err, i)
@@ -213,7 +339,7 @@ func TestValidateAcceptsTheNewFields(t *testing.T) {
 	in.DefaultPolicy = PolicyCheapest
 	in.RigOverlap = RigOverlapStrongest
 	in.Targets[0].Goal = GoalKeep
-	in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: ChoiceStock, DecidedBy: "assist", Pinned: true, PI: PIBought}}
+	in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: ChoiceStock, DecidedBy: "assist", Pinned: true}}
 	require.NoError(t, validate(in))
 	for _, p := range []Policy{PolicyBuild, PolicyBuy, ""} {
 		in.DefaultPolicy = p
@@ -233,7 +359,6 @@ func TestValidateAcceptsTheNewFields(t *testing.T) {
 	}
 	for _, p := range []PIPolicy{PIPlanned, PIBought, ""} {
 		in.PI = p
-		in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {PI: p}}
 		require.NoError(t, validate(in), p)
 	}
 	for _, q := range []int64{1, maxQuantity} {
@@ -246,8 +371,7 @@ func TestValidateAcceptsTheNewFields(t *testing.T) {
 	}
 }
 
-// An empty pi means bought and stays valid, and the per-node PI override still
-// reaches the engine.
+// An empty pi means bought and stays valid.
 func TestEmptyPIIsValidAndBought(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1001, 1})
@@ -262,8 +386,6 @@ func TestPIPolicyOfDecision(t *testing.T) {
 	require.Equal(t, PIPlanned, piPolicy(NodeDecision{Choice: ChoiceBuild}))
 	require.Equal(t, PIBought, piPolicy(NodeDecision{Choice: ChoiceBuy}))
 	require.Equal(t, PIBought, piPolicy(NodeDecision{Choice: ChoiceStock}))
-	require.Equal(t, PIPlanned, piPolicy(NodeDecision{Choice: ChoiceBuy, PI: PIPlanned}))
-	require.Equal(t, PIBought, piPolicy(NodeDecision{Choice: ChoiceBuild, PI: PIBought}))
 }
 
 func TestUnknownTargetTypeIsBadInputAndUnknownType(t *testing.T) {
@@ -303,7 +425,7 @@ func TestNodeKeyJSON(t *testing.T) {
 	// A whole input round-trips through JSON.
 	in := validInput()
 	in.DefaultPolicy = PolicyBuy
-	in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: ChoiceBuild, DecidedBy: "user", Pinned: true, PI: PIBought}}
+	in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: ChoiceBuild, DecidedBy: "user", Pinned: true}}
 	in.Splits = map[NodeKey]SplitPolicy{{1, 1}: {ThirtyDays: true}}
 	raw, err := json.Marshal(in)
 	require.NoError(t, err)

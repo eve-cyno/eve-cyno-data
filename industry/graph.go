@@ -131,6 +131,10 @@ type GraphNode struct {
 	Depth      int
 	Producer   *Producer
 	MarketOnly bool
+	// Rebuild is the key of the recipe a leaf would be built by when a
+	// decision says build; nil for a leaf with no recipe, and for every
+	// other node.
+	Rebuild *NodeKey
 
 	core bool // reachable from a target over material edges only
 }
@@ -170,8 +174,10 @@ type gnode struct {
 func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 	nodes := map[NodeKey]*gnode{}
 
-	// choose is the recipe a type is built by, none when it is bought.
-	choose := func(id int32) (Producer, bool) {
+	// pick is the recipe a type is built by, none when it is bought.
+	// asPlanned false ignores the leaf decisions and the pi policy: the recipe
+	// the type would have if the plan built it.
+	pick := func(id int32, asPlanned bool) (Producer, bool) {
 		pi := o.PI
 		if v := o.PINodes[id]; v != "" {
 			pi = v
@@ -179,16 +185,17 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		for _, p := range d.Producers(id) {
 			// PI is a leaf unless planned. A market-only type is a leaf
 			// under any policy: it has no SDE source worth planning.
-			if p.Kind == ProducerSchematic && (pi != PIPlanned || d.IsMarketOnly(id)) {
+			if p.Kind == ProducerSchematic && (asPlanned && pi != PIPlanned || d.IsMarketOnly(id)) {
 				continue
 			}
-			if o.Leaf != nil && p.Kind != ProducerSchematic && o.Leaf(NodeKey{id, ActivityID(p.Activity)}) {
+			if asPlanned && o.Leaf != nil && p.Kind != ProducerSchematic && o.Leaf(NodeKey{id, ActivityID(p.Activity)}) {
 				return Producer{}, false
 			}
 			return p, true
 		}
 		return Producer{}, false
 	}
+	choose := func(id int32) (Producer, bool) { return pick(id, true) }
 	keyOf := func(id int32) NodeKey {
 		if p, ok := choose(id); ok {
 			return NodeKey{id, ActivityID(p.Activity)}
@@ -209,6 +216,17 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		p, ok := choose(id)
 		if !ok {
 			gn.node.MarketOnly = d.IsMarketOnly(id)
+			// A leaf the policy or a decision bought still has a key a
+			// decision to build can use.
+			if !gn.node.MarketOnly {
+				if rp, ok := pick(id, false); ok {
+					k := NodeKey{id, 0}
+					if rp.Kind != ProducerSchematic {
+						k.Activity = ActivityID(rp.Activity)
+					}
+					gn.node.Rebuild = &k
+				}
+			}
 			return gn
 		}
 		gn.node.Producer = &p
