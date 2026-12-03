@@ -40,6 +40,7 @@ func TestLayer4RealPackRows(t *testing.T) {
 		}
 		ran++
 		t.Run(row.ID, func(t *testing.T) {
+			require.NotEmpty(t, row.Why, "a layer 4 row names its derivation")
 			var got []int64
 			switch row.Kind {
 			case "datacores":
