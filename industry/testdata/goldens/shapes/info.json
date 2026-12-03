@@ -2,8 +2,8 @@
   "mini": {
     "engineVersion": "1.0.0",
     "sdeBuild": "mini",
-    "packSha256": "65181d253317b75ec59cbcecadd7a66e5b81c2189ce565e97c49424188a6fc88",
-    "packFormat": 2,
+    "packSha256": "058087482299f24e83367d36b3aa8cc79f7a19eb37d5cc9949d1c21675709611",
+    "packFormat": 3,
     "rules": {
       "tie": "HalfUp",
       "timeRounding": "ceil",

@@ -4,7 +4,9 @@ package main
 
 import (
 	"database/sql"
+	"math"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -155,4 +157,38 @@ func TestBuilderRigBonusInvariantReal(t *testing.T) {
 		require.True(t, have[[2]int32{ms.Type, ms.BonusAttr}], "rig %d lacks attribute %d", ms.Type, ms.BonusAttr)
 	}
 	require.Positive(t, n)
+}
+
+// TestBuilderTypeVolumeReal: every type in the pack carries the SDE's
+// packaged volume where it is set and above zero, else its volume, as exact E4.
+func TestBuilderTypeVolumeReal(t *testing.T) {
+	p := realPack(t)
+	db, err := sql.Open("sqlite", "file:"+os.Getenv("EVE_CORE_SDE_PATH")+"?mode=ro")
+	require.NoError(t, err)
+	defer db.Close()
+	nonzero := 0
+	for _, tr := range p.Types {
+		var volume float64
+		var packaged sql.NullString
+		require.NoError(t, db.QueryRow(`SELECT volume, packagedVolume FROM invTypes WHERE typeID = ?`, tr.ID).Scan(&volume, &packaged))
+		want := volume
+		if packaged.Valid {
+			pv, err := strconv.ParseFloat(packaged.String, 64)
+			require.NoError(t, err)
+			if pv > 0 {
+				want = pv
+			}
+		}
+		require.Equal(t, int64(math.Round(want*10000)), tr.VolumeE4, "type %d", tr.ID)
+		if tr.VolumeE4 > 0 {
+			nonzero++
+		}
+	}
+	require.Positive(t, nonzero)
+	for _, tr := range p.Types {
+		if tr.ID == 89607 {
+			require.Equal(t, int64(500000000), tr.VolumeE4)
+			return
+		}
+	}
 }

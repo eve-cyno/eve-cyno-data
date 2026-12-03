@@ -116,10 +116,13 @@ type Schematic struct {
 }
 
 // TypeRow is a type with its group and category. Name is empty when the pack
-// was built without names.
+// was built without names. VolumeE4 is the volume in m3 times 10000: the
+// SDE's packaged volume where it is set and above zero, otherwise its volume;
+// zero means the SDE has none.
 type TypeRow struct {
 	ID, Group, Category int32
 	Name                string
+	VolumeE4            int64
 }
 
 // Filter is a target filter: the group set and the category set it matches.
@@ -287,7 +290,7 @@ type Producer struct {
 }
 
 // PackFormat is the pack format this loader reads.
-const PackFormat = 2
+const PackFormat = 3
 
 // ErrPackFormat is wrapped by LoadPack when the pack has another format.
 var ErrPackFormat = errors.New("industry pack: unsupported format")

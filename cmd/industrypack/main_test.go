@@ -51,6 +51,12 @@ INSERT INTO invTypes VALUES
  (57442, 'Market Only', 526, 1, '100'), (57443, 'Seeded Commodity', 526, 1, '100'),
  (57444, 'Wrong Market Group', 526, 1, '101'), (57445, 'Unused', 526, 1, '100'),
  (35877, 'Supercap Shipyard', 25, 1, NULL), (35881, 'Cap Shipyard', 25, 1, NULL), (81623, 'Sov Upgrade', 25, 1, NULL);
+ALTER TABLE invTypes ADD COLUMN volume REAL;
+ALTER TABLE invTypes ADD COLUMN packagedVolume TEXT;
+UPDATE invTypes SET volume = 0.01, packagedVolume = '0.01' WHERE typeID = 34;
+UPDATE invTypes SET volume = 0.07 WHERE typeID = 35;
+UPDATE invTypes SET volume = 27289.0, packagedVolume = '2500.0' WHERE typeID = 587;
+UPDATE invTypes SET volume = 5.0, packagedVolume = '0' WHERE typeID = 2393;
 INSERT INTO dgmEffects VALUES
  (5903, '[{"domain": "charID", "func": "ItemModifier", "modifiedAttributeID": 219, "modifyingAttributeID": 1961, "operation": 6}]'),
  (5909, '[{"domain": "charID", "func": "ItemModifier", "modifiedAttributeID": 385, "modifyingAttributeID": 1961, "operation": 6}]'),
@@ -166,9 +172,24 @@ func buildFixture(t *testing.T) *industry.Pack {
 	return p
 }
 
+// TestBuildTypeVolumeFixture: packaged volume where set and above zero, else volume, as exact E4
+// (0.07 is 700.0000000000001 after the float multiply, so it is rounded, not truncated).
+func TestBuildTypeVolumeFixture(t *testing.T) {
+	p := buildFixture(t)
+	got := map[int32]int64{}
+	for _, tr := range p.Types {
+		got[tr.ID] = tr.VolumeE4
+	}
+	require.Equal(t, int64(100), got[34])
+	require.Equal(t, int64(700), got[35])
+	require.Equal(t, int64(25000000), got[587], "packaged volume wins")
+	require.Equal(t, int64(50000), got[2393], "packaged volume 0 falls back to volume")
+	require.Zero(t, got[2395], "no volume in the SDE")
+}
+
 func TestBuildFormat2Fixture(t *testing.T) {
 	p := buildFixture(t)
-	require.Equal(t, 2, p.Format)
+	require.Equal(t, 3, p.Format)
 	require.Equal(t, []industry.Decryptor{{Type: 34201, ProbE4: 12000, ME: 2, TE: 10, Runs: 1}}, p.Decryptors)
 	// Serenity and booster-group implants are left out.
 	require.Equal(t, []industry.Implant{{Type: 27180, Attr: 453, E4: -10000, Activities: []int8{3}}}, p.Implants)

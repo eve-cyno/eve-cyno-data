@@ -19,7 +19,7 @@ func timeSkillPack(t *testing.T) *Data {
 	act := func(prod int32, time int64, ts []TimeSkill) []Activity {
 		return []Activity{{ID: 1, Time: time, Mats: []Qty{{2, 100}}, Prods: []Qty{{prod, 1}}, TimeSkills: ts}}
 	}
-	p := Pack{Format: 2, SDEBuild: "ts",
+	p := Pack{Format: 3, SDEBuild: "ts",
 		Types: []TypeRow{{ID: 2, Group: 18, Category: 4, Name: "Mineral"}, {ID: 10, Group: 25, Category: 6, Name: "T1"},
 			{ID: 20, Group: 358, Category: 6, Name: "T2"}, {ID: 30, Group: 25, Category: 6, Name: "Mutated"}},
 		Blueprints: []Blueprint{
@@ -136,7 +136,7 @@ func TestTimeSkillsTwoProducers(t *testing.T) {
 			{ID: 2500, MaxRuns: 1, Acts: act([]TimeSkill{{Type: 3397, E4: -10000}})},
 		}, []int64{10000, 10000}, 2000},
 	} {
-		p := Pack{Format: 2, SDEBuild: "ts",
+		p := Pack{Format: 3, SDEBuild: "ts",
 			Types:      []TypeRow{{ID: 2, Group: 18, Category: 4, Name: "Mineral"}, {ID: 20, Group: 358, Category: 6, Name: "T2"}},
 			Blueprints: c.bps, Skills: testSkills}
 		raw, err := json.Marshal(p)

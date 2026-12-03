@@ -40,7 +40,7 @@ func TestFacilityTermsMini(t *testing.T) {
 // null-only reactor rig and a reactor structure, applying to categories.
 func rigPack(t *testing.T) *Data {
 	t.Helper()
-	p := Pack{Format: 2, SDEBuild: "rigs",
+	p := Pack{Format: 3, SDEBuild: "rigs",
 		Types:   []TypeRow{{ID: 1, Group: 10, Category: 6, Name: "Ship"}, {ID: 2, Group: 20, Category: 4, Name: "Mineral"}},
 		Filters: []Filter{{ID: 1, Categories: []int32{6}}, {ID: 2, Groups: []int32{20}}},
 		ModSources: []ModSource{
@@ -119,7 +119,7 @@ func TestFacilityTermsUnknownProductNoPanic(t *testing.T) {
 // A rig's bonus follows the row's BonusAttr: a Thukker-style rig bonuses 2559
 // through 2653 and 2557 through 2594, and the engine reads each as recorded.
 func TestApplicableRigsBonusFollowsRowAttr(t *testing.T) {
-	p := Pack{Format: 2, SDEBuild: "thukker",
+	p := Pack{Format: 3, SDEBuild: "thukker",
 		Types:   []TypeRow{{ID: 1, Group: 10, Category: 6, Name: "A"}, {ID: 2, Group: 20, Category: 4, Name: "B"}},
 		Filters: []Filter{{ID: 1, Groups: []int32{10}}, {ID: 2, Groups: []int32{20}}},
 		ModSources: []ModSource{
@@ -213,7 +213,7 @@ func facPack(t *testing.T) *Data {
 	attrs = append(attrs, rig(101, -20000)...)
 	attrs = append(attrs, rig(102, -20000)...)
 	attrs = append(attrs, rig(103, -10000)...)
-	p := Pack{Format: 2, SDEBuild: "fac",
+	p := Pack{Format: 3, SDEBuild: "fac",
 		Types:      []TypeRow{{ID: 1, Group: 10, Category: 6, Name: "Ship"}, {ID: 2, Group: 20, Category: 4, Name: "Mineral"}},
 		Filters:    []Filter{{ID: 1, Categories: []int32{6}}, {ID: 2, Groups: []int32{20}}, {ID: 3, Groups: []int32{10}}},
 		ModSources: ms, Attrs: attrs,

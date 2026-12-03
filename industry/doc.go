@@ -197,7 +197,7 @@
 //
 // # Pack
 //
-// PackFormat is 2. LoadPack refuses another format with ErrPackFormat. Info
+// PackFormat is 3. LoadPack refuses another format with ErrPackFormat. Info
 // reports packFormat, packSha256 (the sha256 of the unzipped pack JSON) and
 // sdeBuild.
 //

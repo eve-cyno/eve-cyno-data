@@ -14,7 +14,7 @@ func TestInfoFields(t *testing.T) {
 	require.Equal(t, EngineVersion, got.EngineVersion)
 	require.Equal(t, "mini", got.SDEBuild)
 	require.Equal(t, d.SHA256(), got.PackSHA256)
-	require.Equal(t, 2, got.PackFormat)
+	require.Equal(t, 3, got.PackFormat)
 	require.Equal(t, Rules(), got.Rules)
 	require.NotNil(t, got.LoadWarnings)
 	// Fees come in pack order with the patch and source of each.
@@ -24,7 +24,7 @@ func TestInfoFields(t *testing.T) {
 	}, got.Fees)
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
-	require.Contains(t, string(raw), `"packFormat":2`)
+	require.Contains(t, string(raw), `"packFormat":3`)
 	require.Contains(t, string(raw), `"fees":[{"key":"scc_surcharge","e4":400,"patch":"21.06","source":"spec s6"}`)
 }
 
@@ -67,7 +67,7 @@ func TestCatalogUnknownRig(t *testing.T) {
 
 func searchPack(t *testing.T, types []TypeRow, marketOnly ...int32) *Data {
 	t.Helper()
-	raw, err := json.Marshal(Pack{Format: 2, SDEBuild: "s", Types: types, MarketOnly: marketOnly})
+	raw, err := json.Marshal(Pack{Format: 3, SDEBuild: "s", Types: types, MarketOnly: marketOnly})
 	require.NoError(t, err)
 	d, err := LoadPack(gz(t, raw))
 	require.NoError(t, err)
@@ -230,7 +230,7 @@ func TestRecipeKindsAgree(t *testing.T) {
 // apart. An id outside the table falls back to "activity_N".
 func TestRecipeResearchAndFallbackKinds(t *testing.T) {
 	act := func(id int8) Activity { return Activity{ID: id, Time: 100} }
-	raw, err := json.Marshal(Pack{Format: 2, SDEBuild: "s",
+	raw, err := json.Marshal(Pack{Format: 3, SDEBuild: "s",
 		Types:      []TypeRow{{ID: 1, Name: "X"}},
 		Blueprints: []Blueprint{{ID: 50, MaxRuns: 1, Acts: []Activity{act(3), act(4), act(9)}}}})
 	require.NoError(t, err)

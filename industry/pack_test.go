@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -79,7 +80,7 @@ func TestLoadPackMini(t *testing.T) {
 	sum := sha256.Sum256(raw)
 	require.Equal(t, hex.EncodeToString(sum[:]), d.SHA256())
 	require.Equal(t, "mini", d.SDEBuild())
-	require.Equal(t, 2, d.Format())
+	require.Equal(t, 3, d.Format())
 	require.NotNil(t, d.LoadWarnings())
 	require.Equal(t, []string{"1 invented blueprints have several inventors; lowest blueprint id used by Inventor"},
 		d.LoadWarnings())
@@ -89,7 +90,7 @@ func TestLoadPackMini(t *testing.T) {
 }
 
 func TestLoadPackDuplicateProducerWarns(t *testing.T) {
-	raw := []byte(`{"Format":2,"SDEBuild":"x","Types":[{"ID":5,"Group":1,"Category":1,"Name":"P"}],"Blueprints":[` +
+	raw := []byte(`{"Format":3,"SDEBuild":"x","Types":[{"ID":5,"Group":1,"Category":1,"Name":"P"}],"Blueprints":[` +
 		`{"ID":20,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":5,"N":1}]}]},` +
 		`{"ID":10,"MaxRuns":1,"Acts":[{"ID":1,"Time":1,"Mats":[],"Prods":[{"Type":5,"N":1}]}]}]}`)
 	d, err := LoadPack(gz(t, raw))
@@ -100,7 +101,7 @@ func TestLoadPackDuplicateProducerWarns(t *testing.T) {
 }
 
 func TestLoadPackRejectsUnknownFields(t *testing.T) {
-	_, err := LoadPack(gz(t, []byte(`{"Format":2,"Bogus":1}`)))
+	_, err := LoadPack(gz(t, []byte(`{"Format":3,"Bogus":1}`)))
 	require.Error(t, err)
 }
 
@@ -116,7 +117,7 @@ func packWith(bps, schematics string) string {
 	for i := 1; i <= 9; i++ {
 		ts = append(ts, fmt.Sprintf(`{"ID":%d,"Group":1,"Category":1,"Name":"t%d"}`, i, i))
 	}
-	return `{"Format":2,"SDEBuild":"x","Types":[` + strings.Join(ts, ",") + `],"Blueprints":[` + bps +
+	return `{"Format":3,"SDEBuild":"x","Types":[` + strings.Join(ts, ",") + `],"Blueprints":[` + bps +
 		`],"Schematics":[` + schematics + `]}`
 }
 
@@ -128,25 +129,50 @@ func TestLoadPackRejectsFormat(t *testing.T) {
 	require.True(t, errors.Is(err, ErrPackFormat))
 }
 
-func TestLoadPackNewerFormatWithUnknownFieldIsFormatError(t *testing.T) {
-	_, err := loadJSON(t, `{"Format":3,"Decryptors":[],"Zzz":1}`)
+// A format-2 pack has no type volume; it is refused, not read with zero volumes.
+func TestLoadPackRejectsFormat2(t *testing.T) {
+	_, err := loadJSON(t, `{"Format":2,"SDEBuild":"x"}`)
 	require.Error(t, err)
 	require.True(t, errors.Is(err, ErrPackFormat), "got %v", err)
-	_, err = loadJSON(t, `{"Format":2,"Zzz":1}`)
+	require.Equal(t, 3, PackFormat)
+}
+
+func TestLoadPackKeepsTypeVolume(t *testing.T) {
+	raw := `{"Format":3,"SDEBuild":"x","Types":[` +
+		`{"ID":5,"Group":1,"Category":1,"Name":"P","VolumeE4":500000000},` +
+		`{"ID":6,"Group":1,"Category":1,"Name":"Q"}],"Blueprints":[]}`
+	d, err := loadJSON(t, raw)
+	require.NoError(t, err)
+	require.Equal(t, 3, d.Format())
+	tr, ok := d.Type(5)
+	require.True(t, ok)
+	require.Equal(t, int64(500000000), tr.VolumeE4)
+	tr, _ = d.Type(6)
+	require.Zero(t, tr.VolumeE4)
+	b, err := json.Marshal(TypeRow{ID: 5, VolumeE4: 70})
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"VolumeE4":70`)
+}
+
+func TestLoadPackNewerFormatWithUnknownFieldIsFormatError(t *testing.T) {
+	_, err := loadJSON(t, `{"Format":4,"Decryptors":[],"Zzz":1}`)
+	require.Error(t, err)
+	require.True(t, errors.Is(err, ErrPackFormat), "got %v", err)
+	_, err = loadJSON(t, `{"Format":3,"Zzz":1}`)
 	require.Error(t, err)
 	require.False(t, errors.Is(err, ErrPackFormat))
 }
 
 func TestLoadPackRejectsTrailingBytes(t *testing.T) {
-	_, err := loadJSON(t, `{"Format":2,"SDEBuild":"x"}{}`)
+	_, err := loadJSON(t, `{"Format":3,"SDEBuild":"x"}{}`)
 	require.Error(t, err)
-	_, err = loadJSON(t, `{"Format":2,"SDEBuild":"x"} garbage`)
+	_, err = loadJSON(t, `{"Format":3,"SDEBuild":"x"} garbage`)
 	require.Error(t, err)
-	_, err = loadJSON(t, `{"Format":2,"SDEBuild":"x"}`+"\n")
+	_, err = loadJSON(t, `{"Format":3,"SDEBuild":"x"}`+"\n")
 	require.NoError(t, err)
 
 	// bytes after the gzip member are an error too
-	good := gz(t, []byte(`{"Format":2,"SDEBuild":"x"}`))
+	good := gz(t, []byte(`{"Format":3,"SDEBuild":"x"}`))
 	_, err = LoadPack(append(append([]byte{}, good...), 0, 1, 2, 3))
 	require.Error(t, err)
 }
@@ -390,9 +416,9 @@ func TestFormat2RoundTrip(t *testing.T) {
 }
 
 func TestLoadPackRejectsUnsortedLookups(t *testing.T) {
-	_, err := loadJSON(t, strings.Replace(packWith(``, ``), `"Format":2,`, `"Format":2,"MarketOnly":[5,3],`, 1))
+	_, err := loadJSON(t, strings.Replace(packWith(``, ``), `"Format":3,`, `"Format":3,"MarketOnly":[5,3],`, 1))
 	require.ErrorContains(t, err, "MarketOnly is not sorted")
-	_, err = loadJSON(t, strings.Replace(packWith(``, ``), `"Format":2,`, `"Format":2,"Names":[{"ID":9,"Name":"B"},{"ID":2,"Name":"A"}],`, 1))
+	_, err = loadJSON(t, strings.Replace(packWith(``, ``), `"Format":3,`, `"Format":3,"Names":[{"ID":9,"Name":"B"},{"ID":2,"Name":"A"}],`, 1))
 	require.ErrorContains(t, err, "Names is not sorted")
 }
 

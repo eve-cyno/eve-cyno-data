@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	_ "modernc.org/sqlite"
@@ -428,7 +429,7 @@ func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	st, err := db.Prepare(`SELECT t.typeName, t.groupID, g.categoryID FROM invTypes t JOIN invGroups g ON g.groupID = t.groupID WHERE t.typeID = ?`)
+	st, err := db.Prepare(`SELECT t.typeName, t.groupID, g.categoryID, t.volume, t.packagedVolume FROM invTypes t JOIN invGroups g ON g.groupID = t.groupID WHERE t.typeID = ?`)
 	if err != nil {
 		return nil, err
 	}
@@ -436,9 +437,16 @@ func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
 	inPack := map[int32]bool{}
 	for _, id := range ids {
 		r := industry.TypeRow{ID: id}
-		if err := st.QueryRow(id).Scan(&r.Name, &r.Group, &r.Category); err != nil {
+		var volume sql.NullFloat64
+		var packaged sql.NullString
+		if err := st.QueryRow(id).Scan(&r.Name, &r.Group, &r.Category, &volume, &packaged); err != nil {
 			return nil, fmt.Errorf("type %d: %w", id, err)
 		}
+		v, err := typeVolumeE4(volume, packaged)
+		if err != nil {
+			return nil, fmt.Errorf("type %d volume: %w", id, err)
+		}
+		r.VolumeE4 = v
 		if !names {
 			r.Name = ""
 		}
@@ -501,4 +509,27 @@ func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
 		return nil, err
 	}
 	return p, nil
+}
+
+// typeVolumeE4 is the type's volume in m3 times 10000: the packaged volume
+// (stored as text) where it is set and above zero, otherwise the volume. The
+// float is rounded, not truncated: 0.07 times 10000 is 700.0000000000001.
+func typeVolumeE4(volume sql.NullFloat64, packaged sql.NullString) (int64, error) {
+	v := 0.0
+	if volume.Valid {
+		v = volume.Float64
+	}
+	if packaged.Valid && packaged.String != "" {
+		pv, err := strconv.ParseFloat(packaged.String, 64)
+		if err != nil {
+			return 0, fmt.Errorf("packagedVolume %q: %w", packaged.String, err)
+		}
+		if pv > 0 {
+			v = pv
+		}
+	}
+	if v < 0 || v > 1e12 {
+		return 0, fmt.Errorf("volume %v out of range", v)
+	}
+	return int64(math.Round(v * 10000)), nil
 }

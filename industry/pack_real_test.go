@@ -5,11 +5,14 @@ package industry_test
 import (
 	"bytes"
 	"compress/gzip"
+	"database/sql"
 	"encoding/json"
 	"io"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	_ "modernc.org/sqlite"
 
 	"eve-cyno.dev/go/data/industry"
 	"eve-cyno.dev/go/data/industry/embedded"
@@ -374,4 +377,36 @@ func TestRealAvatarJobLimit(t *testing.T) {
 	require.Zero(t, r.Totals.ManufacturingRuns)
 	// The edge itself (exactly maxJobsPerNode jobs, not blocked) is left to
 	// the mini pack: a real plan of 100,000 Avatar jobs is too slow here.
+}
+
+// TestRealPackTypeVolume: the packaged volume of type 89607 in the embedded
+// pack equals the SDE row, read through EVE_CORE_SDE_PATH. A type without a
+// packaged volume falls back to volume.
+func TestRealPackTypeVolume(t *testing.T) {
+	path := os.Getenv("EVE_CORE_SDE_PATH")
+	if path == "" {
+		t.Skip("EVE_CORE_SDE_PATH unset")
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	require.NoError(t, err)
+	defer db.Close()
+	var volume float64
+	var packaged sql.NullString
+	require.NoError(t, db.QueryRow(`SELECT volume, packagedVolume FROM invTypes WHERE typeID = 89607`).Scan(&volume, &packaged))
+	require.True(t, packaged.Valid, "89607 has a packaged volume")
+
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	require.Equal(t, 3, d.Format())
+	tr, ok := d.Type(89607)
+	require.True(t, ok)
+	// 50000 m3 packaged against 400000 m3 assembled, as exact E4.
+	require.Equal(t, int64(500000000), tr.VolumeE4)
+	require.NotEqual(t, int64(volume*10000), tr.VolumeE4)
+	require.Equal(t, "50000.0", packaged.String)
+
+	// Tritanium: volume 0.01.
+	tr, ok = d.Type(34)
+	require.True(t, ok)
+	require.Equal(t, int64(100), tr.VolumeE4)
 }

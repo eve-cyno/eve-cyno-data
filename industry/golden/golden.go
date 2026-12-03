@@ -8,9 +8,9 @@ import "testing"
 // PinnedSDEBuild is the SDE build every real-pack golden was written for.
 const PinnedSDEBuild = "3682781_20261110"
 
-// PinnedPackSHA is the sha256 of the uncompressed JSON of the format 2 pack
+// PinnedPackSHA is the sha256 of the uncompressed JSON of the format 3 pack
 // built from PinnedSDEBuild (Data.SHA256), with the manufacturing TimeSkills.
-const PinnedPackSHA = "c7418ee61b901c728125aff362321795ef23f8a39c1427cef273ab4d09740f18"
+const PinnedPackSHA = "66e8f193fdd841a889171e46962624835df9494f4adc625ec9b8844de63b4ddc"
 
 // Pinned reports whether got is the pinned SDE build. A test that mixes
 // build-independent invariants with pinned values runs the invariants always
