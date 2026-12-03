@@ -13,18 +13,20 @@ import (
 // golden: runs 10, base 100, ME 10, structure 0.99.
 func rigPlanPack(t *testing.T) *Data {
 	t.Helper()
-	return patchedPack(t, func(tree map[string]any) {
-		tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": float64(5002), "Group": float64(400), "Category": float64(66), "Name": "Mini Rig B"})
-		tree["ModSources"] = append(tree["ModSources"].([]any), map[string]any{
-			"Type": float64(5002), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(7), "BonusAttr": float64(2594)})
-		tree["Attrs"] = append(tree["Attrs"].([]any),
-			map[string]any{"Type": float64(5002), "Attr": float64(2594), "E4": float64(-20000)},
-			map[string]any{"Type": float64(5002), "Attr": float64(2357), "E4": float64(21000)})
-		tree["RigAttrs"] = append(tree["RigAttrs"].([]any),
-			map[string]any{"Type": float64(5002), "Size": float64(2), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
-		mats := activityOf(blueprintOf(tree, 2001), 1)["Mats"].([]any)
-		mats[0].(map[string]any)["N"] = float64(100)
-	})
+	return patchedPack(t, rigPlanPatch)
+}
+
+func rigPlanPatch(tree map[string]any) {
+	tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": float64(5002), "Group": float64(400), "Category": float64(66), "Name": "Mini Rig B"})
+	tree["ModSources"] = append(tree["ModSources"].([]any), map[string]any{
+		"Type": float64(5002), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(7), "BonusAttr": float64(2594)})
+	tree["Attrs"] = append(tree["Attrs"].([]any),
+		map[string]any{"Type": float64(5002), "Attr": float64(2594), "E4": float64(-20000)},
+		map[string]any{"Type": float64(5002), "Attr": float64(2357), "E4": float64(21000)})
+	tree["RigAttrs"] = append(tree["RigAttrs"].([]any),
+		map[string]any{"Type": float64(5002), "Size": float64(2), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
+	mats := activityOf(blueprintOf(tree, 2001), 1)["Mats"].([]any)
+	mats[0].(map[string]any)["N"] = float64(100)
 }
 
 func rigPlan(t *testing.T, overlap RigOverlap, rigs ...int32) *PlanResult {
@@ -45,22 +47,24 @@ func rigPlan(t *testing.T, overlap RigOverlap, rigs ...int32) *PlanResult {
 // blueprint 2001).
 func timeRigPlanPack(t *testing.T) *Data {
 	t.Helper()
-	return patchedPack(t, func(tree map[string]any) {
-		tree["Types"] = append(tree["Types"].([]any),
-			map[string]any{"ID": float64(5002), "Group": float64(400), "Category": float64(66), "Name": "Mini Rig B"})
-		tree["Filters"] = append(tree["Filters"].([]any), map[string]any{"ID": float64(8), "Name": "Mini BPs", "Groups": []any{float64(100), float64(104)}, "Categories": []any{}})
-		for _, rig := range []float64{5001, 5002} {
-			for _, act := range []float64{5, 8} {
-				tree["ModSources"] = append(tree["ModSources"].([]any), map[string]any{
-					"Type": rig, "Activity": act, "Kind": "time", "StructAttr": float64(2591), "Filter": float64(8), "BonusAttr": float64(2594)})
-			}
+	return patchedPack(t, timeRigPlanPatch)
+}
+
+func timeRigPlanPatch(tree map[string]any) {
+	tree["Types"] = append(tree["Types"].([]any),
+		map[string]any{"ID": float64(5002), "Group": float64(400), "Category": float64(66), "Name": "Mini Rig B"})
+	tree["Filters"] = append(tree["Filters"].([]any), map[string]any{"ID": float64(8), "Name": "Mini BPs", "Groups": []any{float64(100), float64(104)}, "Categories": []any{}})
+	for _, rig := range []float64{5001, 5002} {
+		for _, act := range []float64{5, 8} {
+			tree["ModSources"] = append(tree["ModSources"].([]any), map[string]any{
+				"Type": rig, "Activity": act, "Kind": "time", "StructAttr": float64(2591), "Filter": float64(8), "BonusAttr": float64(2594)})
 		}
-		tree["Attrs"] = append(tree["Attrs"].([]any),
-			map[string]any{"Type": float64(5002), "Attr": float64(2594), "E4": float64(-20000)},
-			map[string]any{"Type": float64(5002), "Attr": float64(2357), "E4": float64(21000)})
-		tree["RigAttrs"] = append(tree["RigAttrs"].([]any),
-			map[string]any{"Type": float64(5002), "Size": float64(2), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
-	})
+	}
+	tree["Attrs"] = append(tree["Attrs"].([]any),
+		map[string]any{"Type": float64(5002), "Attr": float64(2594), "E4": float64(-20000)},
+		map[string]any{"Type": float64(5002), "Attr": float64(2357), "E4": float64(21000)})
+	tree["RigAttrs"] = append(tree["RigAttrs"].([]any),
+		map[string]any{"Type": float64(5002), "Size": float64(2), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
 }
 
 func timeRigPlan(t *testing.T, overlap RigOverlap) *PlanResult {
@@ -78,6 +82,8 @@ func timeRigPlan(t *testing.T, overlap RigOverlap) *PlanResult {
 // of base 3600 s and eight copy runs of base 480 s, two -2.0 % time rigs in
 // null sec (x2.1), no structure time bonus, no skills:
 //
+//	multiply:  0.958 x 0.958 = 0.917764; 28800 x 0.917764 = 26431.6032 -> 26432
+//	           3840 x 0.917764 = 3524.21376 -> 3525
 //	sum:       1 - 2 x 0.042 = 0.916; 28800 x 0.916 = 26380.8 -> 26381
 //	           3840 x 0.916 = 3517.44 -> 3518
 //	strongest: 1 - 0.042 = 0.958;     28800 x 0.958 = 27590.4 -> 27591
@@ -88,7 +94,8 @@ func TestRigOverlapInventionAndCopyTime(t *testing.T) {
 		inv, copy int64
 		rigs      []int32
 	}{
-		{"", 26381, 3518, []int32{5001, 5002}},
+		{"", 26432, 3525, []int32{5001, 5002}},
+		{RigOverlapMultiply, 26432, 3525, []int32{5001, 5002}},
 		{RigOverlapSum, 26381, 3518, []int32{5001, 5002}},
 		{RigOverlapStrongest, 27591, 3679, []int32{5001}},
 	} {
@@ -116,22 +123,28 @@ func ruleWarnings(r *PlanResult, rule string) []PlanWarning {
 	return out
 }
 
-// Two -2.0 % material rigs in null sec (x2.1) sum to 1 - 2 x 0.042 = 0.916.
-// 1000 x 0.9 x 0.99 x 0.916 = 816.156, round 816.16, ceil 817. The default
-// (no setting) is sum.
-func TestRigOverlapSumDefault(t *testing.T) {
-	for _, ov := range []RigOverlap{"", RigOverlapSum} {
-		r := rigPlan(t, ov, 5001, 5002)
+// Two -2.0 % material rigs in null sec (x2.1) multiply by default (C9):
+// 0.958 x 0.958 = 0.917764; 1000 x 0.9 x 0.99 x 0.917764 = 817.727724, round
+// 817.73, ceil 818. Sum gives 1 - 2 x 0.042 = 0.916; 816.156, round 816.16,
+// ceil 817. The wire modifier shows the sum of the bonuses either way.
+func TestRigOverlapMultiplyDefault(t *testing.T) {
+	for _, c := range []struct {
+		ov   RigOverlap
+		want int64
+	}{{"", 818}, {RigOverlapMultiply, 818}, {RigOverlapSum, 817}} {
+		r := rigPlan(t, c.ov, 5001, 5002)
 		js := jobsOf(r, 1001)
 		require.Len(t, js, 1)
-		require.Equal(t, int64(817), qtyOf(js[0].Inputs, 3001), "%q", ov)
+		require.Equal(t, c.want, qtyOf(js[0].Inputs, 3001), "%q", c.ov)
 		require.Equal(t, int64(-40000), js[0].Modifier.RigE4)
+		require.Equal(t, int64(21000), js[0].Modifier.SecurityE4)
 		require.Equal(t, []int32{5001, 5002}, js[0].Modifier.RigTypeIDs)
+		require.False(t, r.Totals.Incomplete)
 	}
 }
 
 // Strongest keeps one rig: 1 - 0.042 = 0.958; 891 x 0.958 = 853.578, round
-// 853.58, ceil 854. One rig gives the same 854 in both modes.
+// 853.58, ceil 854. One rig gives the same 854 in every mode.
 func TestRigOverlapStrongest(t *testing.T) {
 	r := rigPlan(t, RigOverlapStrongest, 5001, 5002)
 	js := jobsOf(r, 1001)
@@ -139,15 +152,16 @@ func TestRigOverlapStrongest(t *testing.T) {
 	require.Equal(t, int64(854), qtyOf(js[0].Inputs, 3001))
 	require.Equal(t, int64(-20000), js[0].Modifier.RigE4)
 	require.Equal(t, []int32{5001}, js[0].Modifier.RigTypeIDs)
-	for _, ov := range []RigOverlap{RigOverlapSum, RigOverlapStrongest} {
+	for _, ov := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
 		one := jobsOf(rigPlan(t, ov, 5001), 1001)
 		require.Equal(t, int64(854), qtyOf(one[0].Inputs, 3001), "%q", ov)
 	}
 }
 
-// The plan-level golden of the T19 plan: material per job with the summed
-// modifier is 817, the strongest 854, a single rig 854.
+// The plan-level golden of the T19 plan: material per job is 818 multiplied,
+// 817 summed, 854 strongest.
 func TestRigOverlapMaterialGolden(t *testing.T) {
+	require.Equal(t, int64(818), qtyOf(jobsOf(rigPlan(t, RigOverlapMultiply, 5001, 5002), 1001)[0].Inputs, 3001))
 	require.Equal(t, int64(817), qtyOf(jobsOf(rigPlan(t, RigOverlapSum, 5001, 5002), 1001)[0].Inputs, 3001))
 	require.Equal(t, int64(854), qtyOf(jobsOf(rigPlan(t, RigOverlapStrongest, 5001, 5002), 1001)[0].Inputs, 3001))
 }
@@ -156,7 +170,7 @@ func TestRigOverlapMaterialGolden(t *testing.T) {
 // in force, and one plan-level rule_unverified for rig_overlap. One rig gives
 // neither.
 func TestRigOverlapWarns(t *testing.T) {
-	for _, ov := range []RigOverlap{"", RigOverlapSum, RigOverlapStrongest} {
+	for _, ov := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
 		r := rigPlan(t, ov, 5001, 5002)
 		ws := warnCodes(r, "rig_overlap")
 		require.Len(t, ws, 1, "%q", ov)
@@ -164,7 +178,7 @@ func TestRigOverlapWarns(t *testing.T) {
 		require.Equal(t, SeverityWarn, ws[0].Severity)
 		want := ov
 		if want == "" {
-			want = RigOverlapSum
+			want = RigOverlapMultiply
 		}
 		require.Contains(t, ws[0].Detail, "rigOverlap="+string(want))
 		require.Contains(t, ws[0].Detail, "UNVERIFIED")
@@ -191,4 +205,146 @@ func TestRigApplicabilityOnlyWithRigs(t *testing.T) {
 	r, err := Plan(rigPlanPack(t), in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, ruleWarnings(r, "rig_applicability"))
+}
+
+// Two -30 % material rigs in null sec (x2.1) give -0.63 each. Summed, the rig
+// factor is 1 - 1.26 < 0: the node gets no job and a blocking
+// rig_factor_nonpositive warning names it and both rigs. Multiplied (the
+// default) the factor is 0.37 x 0.37 and strongest keeps 0.37: both plan.
+func TestRigFactorNonPositiveBlocksNode(t *testing.T) {
+	pack := patchedPack(t, func(tree map[string]any) {
+		rigPlanPatch(tree)
+		strongRigs(tree)
+	})
+	plan := func(overlap RigOverlap) *PlanResult {
+		in := miniInput(Target{1001, 10})
+		in.ME = 10
+		in.RigOverlap = overlap
+		in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001, 5002}, Security: "null"}
+		r, err := Plan(pack, in, Snapshots{})
+		require.NoError(t, err)
+		return r
+	}
+	r := plan(RigOverlapSum)
+	require.True(t, r.Totals.Incomplete)
+	require.Empty(t, jobsOf(r, 1001))
+	ws := warnCodes(r, "rig_factor_nonpositive")
+	require.Len(t, ws, 1)
+	require.Equal(t, SeverityBlocking, ws[0].Severity)
+	require.Equal(t, int32(1001), ws[0].TypeID)
+	require.Contains(t, ws[0].Detail, "5001")
+	require.Contains(t, ws[0].Detail, "5002")
+	require.Contains(t, ws[0].Detail, "rigOverlap=sum")
+	for _, mode := range []RigOverlap{"", RigOverlapMultiply, RigOverlapStrongest} {
+		r = plan(mode)
+		require.Empty(t, warnCodes(r, "rig_factor_nonpositive"), "%q", mode)
+		require.Len(t, jobsOf(r, 1001), 1, "%q", mode)
+		require.False(t, r.Totals.Incomplete, "%q", mode)
+	}
+	// 1000 x 0.9 x 0.99 x 0.37 x 0.37 = 121.9779, round 121.98, ceil 122.
+	require.Equal(t, int64(122), qtyOf(jobsOf(plan(""), 1001)[0].Inputs, 3001))
+}
+
+// strongRigs sets the bonus of rigs 5001 and 5002 to -30 % (-0.63 in null
+// sec): summed, two of them give the rig factor 1 - 1.26 < 0.
+func strongRigs(tree map[string]any) {
+	for _, a := range tree["Attrs"].([]any) {
+		m := a.(map[string]any)
+		if (m["Type"] == 5001.0 || m["Type"] == 5002.0) && m["Attr"] == 2594.0 {
+			m["E4"] = -300000.0
+		}
+	}
+}
+
+func nonPositiveOn(r *PlanResult, typeID int32) []PlanWarning {
+	var out []PlanWarning
+	for _, w := range warnCodes(r, "rig_factor_nonpositive") {
+		if w.TypeID == typeID {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// Invention (2003) and copy (2001) take the same guard: under sum two -30 %
+// time rigs block the node; multiplied it plans. Each case keeps the time rigs
+// of one activity only, so the other node still asks for its job.
+func TestRigFactorNonPositiveBlocksInventionAndCopy(t *testing.T) {
+	for _, tc := range []struct {
+		act     float64
+		blocked int32
+	}{{8, 2003}, {5, 2001}} {
+		pack := patchedPack(t, func(tree map[string]any) {
+			timeRigPlanPatch(tree)
+			strongRigs(tree)
+			var keep []any
+			for _, m := range tree["ModSources"].([]any) {
+				if a := m.(map[string]any)["Activity"]; a == tc.act || (a != 5.0 && a != 8.0) {
+					keep = append(keep, m)
+				}
+			}
+			tree["ModSources"] = keep
+		})
+		plan := func(overlap RigOverlap) *PlanResult {
+			in := miniInput(Target{1003, 3})
+			in.RigOverlap = overlap
+			in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+			in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001, 5002}, Security: "null"}
+			r, err := Plan(pack, in, Snapshots{})
+			require.NoError(t, err)
+			return r
+		}
+		r := plan(RigOverlapSum)
+		require.True(t, r.Totals.Incomplete, "%d", tc.blocked)
+		ws := nonPositiveOn(r, tc.blocked)
+		require.Len(t, ws, 1, "%d", tc.blocked)
+		require.Equal(t, SeverityBlocking, ws[0].Severity, "%d", tc.blocked)
+		require.Contains(t, ws[0].Detail, "5001,5002", "%d", tc.blocked)
+		require.Empty(t, jobsOf(r, tc.blocked), "%d", tc.blocked)
+		r = plan(RigOverlapMultiply)
+		require.Empty(t, warnCodes(r, "rig_factor_nonpositive"), "%d", tc.blocked)
+		require.Len(t, jobsOf(r, tc.blocked), 1, "%d", tc.blocked)
+	}
+}
+
+// A research job whose time rigs give a factor at or below zero is not
+// planned: blocking rig_factor_nonpositive on the blueprint.
+func TestRigFactorNonPositiveBlocksResearch(t *testing.T) {
+	pack := patchedPack(t, func(tree map[string]any) {
+		rigPlanPatch(tree)
+		bp := blueprintOf(tree, 2001)
+		bp["Acts"] = append(bp["Acts"].([]any), map[string]any{"ID": 4.0, "Time": 4200.0, "Mats": []any{}, "Prods": []any{}, "ProbE4": 0.0})
+		for _, rig := range []float64{5001, 5002} {
+			tree["ModSources"] = append(tree["ModSources"].([]any), map[string]any{
+				"Type": rig, "Activity": 4.0, "Kind": "time", "StructAttr": 2591.0, "Filter": 7.0, "BonusAttr": 2594.0})
+		}
+		strongRigs(tree)
+	})
+	plan := func(overlap RigOverlap) *PlanResult {
+		in := miniInput(Target{1001, 1})
+		in.RigOverlap = overlap
+		in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001, 5002}, Security: "null"}
+		in.Research = []ResearchRequest{{2001, 4, 0, 1}}
+		r, err := Plan(pack, in, Snapshots{})
+		require.NoError(t, err)
+		return r
+	}
+	researchJobs := func(r *PlanResult) int {
+		n := 0
+		for _, j := range r.Jobs {
+			if j.Activity == 4 {
+				n++
+			}
+		}
+		return n
+	}
+	r := plan(RigOverlapStrongest)
+	require.Equal(t, 1, researchJobs(r))
+	require.Empty(t, nonPositiveOn(r, 2001))
+	r = plan(RigOverlapSum)
+	require.True(t, r.Totals.Incomplete)
+	require.Equal(t, 0, researchJobs(r))
+	ws := nonPositiveOn(r, 2001)
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "research job is not planned")
 }

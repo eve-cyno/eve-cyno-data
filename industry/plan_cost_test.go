@@ -520,6 +520,10 @@ func costRigPatch(tree map[string]any) {
 //	5001 + 5002, sum:  RigCost 1 - 0.042 - 0.021 = 0.937;
 //	                   1e8 x (0.0485 x 0.937 + 0.04) = 4,544,450 + 4,000,000 = 8,544,450
 //	5001 + 5002, strongest: 5001 alone, 8,646,300.
+//	5001 + 5002, multiply (the default): RigCost 0.958 x 0.979 = 0.937882;
+//	                   1e8 x (0.0485 x 0.937882 + 0.04) = 4,548,727.7 + 4,000,000,
+//	                   half up 8,548,728; the RigCost summary truncates the reduction
+//	                   (621.18) toward zero, as the 1.0 summary did: 9379.
 func TestFeeCostRigs(t *testing.T) {
 	plan := func(overlap RigOverlap, rigs ...int32) PlanJobFee {
 		in := miniInput(Target{1001, 1})
@@ -539,6 +543,42 @@ func TestFeeCostRigs(t *testing.T) {
 	f = plan(RigOverlapStrongest, 5001, 5002)
 	require.Equal(t, int64(9580), f.RigCost)
 	require.Equal(t, int64(8_646_300), f.Total)
+	for _, mode := range []RigOverlap{"", RigOverlapMultiply} {
+		f = plan(mode, 5001, 5002)
+		require.Equal(t, int64(9379), f.RigCost, "%q", mode)
+		require.Equal(t, int64(8_548_728), f.Total, "%q", mode)
+	}
+}
+
+// A cost rig of -50 % in null sec (x2.1) gives the factor 1 - 1.05 < 0 in
+// every mode: the job keeps its place but has no fee, and the blocking
+// rig_factor_nonpositive warning names the job and the rig.
+func TestFeeCostRigNonPositive(t *testing.T) {
+	patch := func(tree map[string]any) {
+		costRigPatch(tree)
+		for _, a := range tree["Attrs"].([]any) {
+			m := a.(map[string]any)
+			if m["Type"] == 5001.0 && m["Attr"] == 2595.0 {
+				m["E4"] = -500000.0
+			}
+		}
+	}
+	for _, mode := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
+		in := miniInput(Target{1001, 1})
+		in.Manufacturing = Facility{StructureTypeID: 6001, Security: "null", SystemID: costSystem, RigTypeIDs: []int32{5001}}
+		in.RigOverlap = mode
+		r, err := Plan(costPack(t, 100, patch), in, feeSnap())
+		require.NoError(t, err)
+		require.True(t, r.Totals.Incomplete, "%q", mode)
+		jobs := jobsOf(r, 1001)
+		require.Len(t, jobs, 1, "%q", mode)
+		require.Nil(t, jobs[0].Fee, "%q", mode)
+		ws := warnCodes(r, "rig_factor_nonpositive")
+		require.Len(t, ws, 1, "%q", mode)
+		require.Equal(t, SeverityBlocking, ws[0].Severity, "%q", mode)
+		require.Contains(t, ws[0].Detail, "5001", "%q", mode)
+		require.Equal(t, jobs[0].ID, ws[0].JobID, "%q", mode)
+	}
 }
 
 // A facility with no solar system has no cost index, even when the snapshot

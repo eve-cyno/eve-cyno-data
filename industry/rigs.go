@@ -63,18 +63,74 @@ type Skills struct {
 	Levels           map[int32]int64 `json:"levels,omitempty"`
 }
 
-// RigOverlap says how several rigs of one kind (material, time) combine.
-// "sum" adds their bonuses (EVE Ref's reading); "strongest" keeps the best
-// one. Both are UNVERIFIED until an in-game case settles it.
+// RigOverlap says how several rigs of one kind (material, time, cost)
+// combine. "multiply" (the default, spec C9) multiplies one factor per rig,
+// as EVE stacks other bonuses; "sum" adds their bonuses (EVE Ref's reading);
+// "strongest" keeps the one of largest |bonus x security|. All three are
+// UNVERIFIED until an in-game case settles it. No mode may give a factor at
+// or below zero (rigFactors).
 type RigOverlap string
 
 const (
+	RigOverlapMultiply  RigOverlap = "multiply"
 	RigOverlapSum       RigOverlap = "sum"
 	RigOverlapStrongest RigOverlap = "strongest"
 )
 
+// rigFactors turns the bonus x security products (E8) of the rigs of one
+// kind, in rig type id order, into the rig factors at scale 1e10 that the
+// modifiers multiply: one per rig for multiply (and ""), one summed factor
+// 1e10 + sum for sum, the factor of strongestRig for strongest, none for no
+// rig. ok is false when any factor is at or below zero: such a factor would
+// give no or negative material, time or cost, and the caller blocks.
+func rigFactors(products []int64, mode RigOverlap) ([]int64, bool) {
+	if len(products) == 0 {
+		return nil, true
+	}
+	var fs []int64
+	switch mode {
+	case RigOverlapSum:
+		// At most 3 rig slots and loader-bounded attribute values, so the sum cannot overflow.
+		var sum int64
+		for _, v := range products {
+			sum += v
+		}
+		fs = []int64{e10 + sum}
+	case RigOverlapStrongest:
+		fs = []int64{e10 + products[strongestRig(products)]}
+	default:
+		for _, v := range products {
+			fs = append(fs, e10+v)
+		}
+	}
+	for _, f := range fs {
+		if f <= 0 {
+			return fs, false
+		}
+	}
+	return fs, true
+}
+
+// strongestRig is the index of the largest |bonus x security| product; a tie
+// keeps the first (the lowest rig type id).
+func strongestRig(products []int64) int {
+	abs := func(v int64) int64 {
+		if v < 0 {
+			return -v
+		}
+		return v
+	}
+	best := 0
+	for i, v := range products[1:] {
+		if abs(v) > abs(products[best]) {
+			best = i + 1
+		}
+	}
+	return best
+}
+
 // TermOptions are the settings of one FacilityTermsOpt call. The zero value
-// is the default (Overlap sum).
+// is the default (Overlap multiply).
 type TermOptions struct {
 	Overlap RigOverlap
 }
@@ -102,15 +158,31 @@ type RigOverlapNote struct {
 // Terms is the modifier set of one job at one facility. CostE4 is the
 // structure's job cost factor for the activity (10000 when none); rig cost
 // bonuses are not read here (the cost pass owns them). Overlaps lists each
-// kind where more than one applicable rig was installed.
+// kind where more than one applicable rig was installed. NonPositive lists
+// each kind whose rig factors (under the overlap setting) hold one at or
+// below zero, with the rigs that gave it: the planner blocks the node
+// (rig_factor_nonpositive), and Material or Time is then not usable.
 type Terms struct {
-	Material   MaterialModifier
-	Time       TimeModifier
-	CostE4     int64
-	RigTypeIDs []int32
-	Overlaps   []RigOverlapNote
-	Warnings   []string
+	Material    MaterialModifier
+	Time        TimeModifier
+	CostE4      int64
+	RigTypeIDs  []int32
+	Overlaps    []RigOverlapNote
+	NonPositive []RigOverlapNote
+	Warnings    []string
+	// MaterialInfo and TimeInfo are the (sum of bonuses, security
+	// multiplier) pairs of the rigs used, as combineRigs folds them, for the
+	// wire modifier only (information; nothing computes with them).
+	MaterialInfo, TimeInfo RigInfo
 }
+
+// RigInfo is the wire summary of the rigs of one kind: RigE4 the sum of
+// their bonuses and SecurityE4 the security multiplier (10000 with no rig, or
+// when mixed multipliers fold into RigE4).
+type RigInfo struct{ RigE4, SecurityE4 int64 }
+
+// noRigInfo is the RigInfo of a kind with no rig.
+var noRigInfo = RigInfo{SecurityE4: 10000}
 
 const (
 	attrSecHigh = 2355
@@ -392,10 +464,11 @@ func (d *Data) FacilityTerms(productTypeID int32, activity int8, f Facility, me,
 // security attributes whose bonus row has filter 0 is a standard rig that
 // applies to all blueprints (see ApplicableRigs).
 //
-// When several rigs apply to one kind, TermOptions.Overlap decides: "sum"
-// (default) adds the bonuses, 1 + sum(bonus x security multiplier); "strongest"
-// keeps the best one. Either way the call adds rig_overlap and lists the rigs
-// in Terms.Overlaps. Not modelled: effect 7099, which sets attribute 2594 to
+// When several rigs apply to one kind, TermOptions.Overlap decides (see
+// rigFactors): "multiply" (default) gives one factor per rig, "sum" one
+// factor 1 + sum(bonus x security multiplier), "strongest" the factor of the
+// strongest rig. Either way the call adds rig_overlap and lists the rigs in
+// Terms.Overlaps. A factor at or below zero is listed in Terms.NonPositive. Not modelled: effect 7099, which sets attribute 2594 to
 // zero on the rigs of groups 1850 to 1862 fitted in the same structure (a
 // way of cancelling other material-bonus rigs); it belongs with the model of
 // such rigs.
@@ -413,7 +486,7 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 	if activity == 1 {
 		sk = append(sk, d.timeSkillFactors(productTypeID, s)...)
 	}
-	tm := TimeModifier{TE: te, SkillsE4: sk, StructureE4: 10000, SecurityE4: 10000}
+	tm := TimeModifier{TE: te, SkillsE4: sk, StructureE4: 10000}
 	costE4 := int64(10000)
 	structSize := int32(0)
 	if f.StructureTypeID != 0 {
@@ -488,7 +561,8 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 	}
 
 	used := map[int32]bool{}
-	var overlaps []RigOverlapNote
+	info := map[string]RigInfo{"material": noRigInfo, "time": noRigInfo}
+	var overlaps, nonPos []RigOverlapNote
 	for _, kind := range []string{"material", "time"} {
 		rigs := make([]pick, 0, len(chosen[kind]))
 		for _, p := range chosen[kind] {
@@ -506,14 +580,20 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			}
 			overlaps = append(overlaps, note)
 		}
+		products := make([]int64, len(rigs))
+		for i, p := range rigs {
+			products[i] = p.bonus * p.sec
+		}
+		factors, ok := rigFactors(products, o.Overlap)
 		if o.Overlap == RigOverlapStrongest {
-			best := rigs[0]
-			for _, p := range rigs[1:] {
-				if p.bonus*p.sec < best.bonus*best.sec {
-					best = p
-				}
+			rigs = []pick{rigs[strongestRig(products)]}
+		}
+		if !ok {
+			note := RigOverlapNote{Kind: kind}
+			for _, p := range rigs {
+				note.RigTypeIDs = append(note.RigTypeIDs, p.rig)
 			}
-			rigs = []pick{best}
+			nonPos = append(nonPos, note)
 		}
 		rig, sec := combineRigs(func() (b, s []int64) {
 			for _, p := range rigs {
@@ -524,13 +604,15 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 		for _, p := range rigs {
 			used[p.rig] = true
 		}
+		info[kind] = RigInfo{rig, sec}
 		if kind == "material" {
-			mm.RigE4, mm.SecurityE4 = rig, sec
+			mm.RigFactorsE10 = factors
 		} else {
-			tm.RigE4, tm.SecurityE4 = rig, sec
+			tm.RigFactorsE10 = factors
 		}
 	}
-	t := Terms{Material: mm, Time: tm, CostE4: costE4, Overlaps: overlaps}
+	t := Terms{Material: mm, Time: tm, CostE4: costE4, Overlaps: overlaps, NonPositive: nonPos,
+		MaterialInfo: info["material"], TimeInfo: info["time"]}
 	for id := range used {
 		t.RigTypeIDs = append(t.RigTypeIDs, id)
 	}
@@ -539,8 +621,9 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 	return t
 }
 
-// combineRigs folds rig bonuses into one (RigE4, SecurityE4) pair for the
-// modifier 1 + sum(bonus_i x sec_i). When every rig has the same multiplier
+// combineRigs folds rig bonuses into one (RigE4, SecurityE4) pair, the wire
+// summary of the rigs used (RigInfo); the arithmetic uses rigFactors. The
+// pair stands for 1 + sum(bonus_i x sec_i). When every rig has the same multiplier
 // (the normal case: one security class) the sum of bonuses and that
 // multiplier are exact. Otherwise the products fold into RigE4 with
 // multiplier 10000, each product truncated toward zero. One RigE4 unit is

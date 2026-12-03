@@ -105,7 +105,9 @@
 // Enums: goal is "build" (or empty) or "keep"; defaultPolicy is "build" (or
 // empty), "buy" or "cheapest"; pi is "planned" or "bought" (empty means
 // bought); a decision's choice is "build", "buy" or "stock"; rigOverlap is
-// "sum" (the default) or "strongest"; a decision's decidedBy is "" (unset),
+// "multiply" (the default, also empty), "sum" or "strongest"; a rig factor at
+// or below zero blocks the node (rig_factor_nonpositive); a decision's
+// decidedBy is "" (unset),
 // "user", "default" or "assist", and any other value is bad_request. There is
 // one plan-wide defaultPolicy;
 // the per-category default policy of spec 7.2 is not in 1.0.

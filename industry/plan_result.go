@@ -101,7 +101,9 @@ type PlanSuggestion struct {
 	MaterialSaved   []PlanQty `json:"materialSaved"`
 }
 
-// PlanModifier is the modifier set a job ran with.
+// PlanModifier is the modifier set a job ran with. RigE4 (the sum of the used
+// rigs' bonuses) and SecurityE4 (their security multiplier) only describe the
+// rigs; the engine applies one factor per rig under rigOverlap multiply.
 type PlanModifier struct {
 	ME          int64   `json:"me"`
 	StructureE4 int64   `json:"structureE4"`
@@ -343,7 +345,8 @@ func (w warnSet) add(code string, typeID int32, jobID, detail string) {
 // blocking code always leaves the totals incomplete. It stops the thing it
 // names (a node has no jobs, a research request no job), except four that
 // keep the jobs in place: price_missing, fee_incomplete, index_missing and
-// invention_probability_zero. Codes the engine does not emit yet are
+// invention_probability_zero (rig_factor_nonpositive on cost rigs, too,
+// stops only the fee). Codes the engine does not emit yet are
 // registered ahead.
 var warningSeverity = map[string]string{
 	// blocking
@@ -370,6 +373,11 @@ var warningSeverity = map[string]string{
 	"supercap_requires_sotiyo":      SeverityBlocking,
 	"capital_requires_35881":        SeverityBlocking,
 	"reaction_highsec":              SeverityBlocking,
+	// the rigs of one kind give a material or time factor at or below zero
+	// under rigOverlap (spec C9): the node, or the research request, has no
+	// job. On the cost rigs of a job it stops that job's fee only, like
+	// fee_incomplete.
+	"rig_factor_nonpositive": SeverityBlocking,
 	// info
 	"structure_unknown": SeverityInfo,
 	"slots_short":       SeverityInfo,

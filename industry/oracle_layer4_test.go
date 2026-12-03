@@ -31,8 +31,8 @@ type layer4Wire struct {
 	ME       int64    `json:"me"`
 	TE       int64    `json:"te"`
 	StructE4 int64    `json:"structE4"`
-	SecE4    int64    `json:"secE4"`
-	RigE4    int64    `json:"rigE4"`
+	RigF     []int64  `json:"rigFactorsE10"`
+	Overlap  string   `json:"overlap"`
 	SkillsE4 []int64  `json:"skillsE4"`
 	Num      int64    `json:"num"`
 	Den      int64    `json:"den"`
@@ -79,7 +79,7 @@ func layer4Got(t *testing.T, r layer4Row, done map[string][]int64) []int64 {
 	w := r.wire(t)
 	switch r.Kind {
 	case "material":
-		m := MaterialModifier{ME: w.ME, StructureE4: w.StructE4, RigE4: w.RigE4, SecurityE4: w.SecE4}
+		m := MaterialModifier{ME: w.ME, StructureE4: w.StructE4, RigFactorsE10: w.RigF}
 		return []int64{RequiredMaterial(w.Runs, w.Base, m)}
 	case "naive_ceil":
 		// ceil(runs x base x (100-ME)/100 x structE4/10000) with no
@@ -101,8 +101,14 @@ func layer4Got(t *testing.T, r layer4Row, done map[string][]int64) []int64 {
 	case "split":
 		return splitBalanced(w.Runs, w.Max)
 	case "rig_factor":
-		rigE4, secE4 := combineRigs(w.Bonus, w.SecList)
-		return []int64{JobSeconds(1, 10_000, TimeModifier{StructureE4: 10000, RigE4: rigE4, SecurityE4: secE4})}
+		require.Len(t, w.SecList, len(w.Bonus))
+		products := make([]int64, len(w.Bonus))
+		for i, b := range w.Bonus {
+			products[i] = b * w.SecList[i]
+		}
+		f, ok := rigFactors(products, RigOverlap(w.Overlap))
+		require.True(t, ok)
+		return []int64{JobSeconds(1, 10_000, TimeModifier{StructureE4: 10000, RigFactorsE10: f})}
 	case "rig_material_plan":
 		r := rigPlan(t, RigOverlapSum, 5001, 5002)
 		return []int64{qtyOf(jobsOf(r, 1001)[0].Inputs, 3001)}
@@ -111,7 +117,7 @@ func layer4Got(t *testing.T, r layer4Row, done map[string][]int64) []int64 {
 		require.Empty(t, warns)
 		return []int64{skillProduct(f)}
 	case "seconds":
-		return []int64{JobSeconds(w.Runs, w.Base, TimeModifier{TE: w.TE, SkillsE4: w.SkillsE4, StructureE4: 10000, SecurityE4: 10000})}
+		return []int64{JobSeconds(w.Runs, w.Base, TimeModifier{TE: w.TE, SkillsE4: w.SkillsE4, StructureE4: 10000})}
 	case "sum_rows":
 		var s int64
 		for _, id := range w.Rows {

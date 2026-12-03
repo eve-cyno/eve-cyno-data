@@ -11,7 +11,7 @@ import (
 // ruleRigOverlap and ruleRigApplicability are the plan-level rule_unverified
 // texts of the rig rules.
 const (
-	ruleRigOverlap       = "overlapping rigs of one kind combine as set by rigOverlap (sum adds the bonuses, strongest keeps the best); the in-game rule is not confirmed"
+	ruleRigOverlap       = "overlapping rigs of one kind combine as set by rigOverlap (multiply, the default, multiplies one factor per rig; sum adds the bonuses; strongest keeps the largest); the in-game rule is not confirmed"
 	ruleRigApplicability = "rig applicability follows EVE Ref's reading of the SDE target filters"
 )
 
@@ -28,6 +28,22 @@ func (p *planner) facilityTerms(typeID int32, act int8, fac Facility, me, te int
 		p.rules["rig_overlap"] = ruleRigOverlap
 	}
 	return terms
+}
+
+// rigGuard blocks a node whose terms hold a rig factor at or below zero
+// (Terms.NonPositive): such a factor would give no or negative material or
+// time, so the node has no job.
+func (p *planner) rigGuard(typeID int32, act int8, terms Terms) *blockErr {
+	if len(terms.NonPositive) == 0 {
+		return nil
+	}
+	return block("rig_factor_nonpositive", "%s", p.nonPositiveText(typeID, act, terms.NonPositive)+"; the node has no job")
+}
+
+// nonPositiveText names the node and the rigs of a rig factor at or below zero.
+func (p *planner) nonPositiveText(typeID int32, act int8, nps []RigOverlapNote) string {
+	return fmt.Sprintf("node %d:%d: the rigs (%s) give a rig factor at or below zero under rigOverlap=%s",
+		typeID, act, overlapText(nps), p.overlapSetting())
 }
 
 // termWarnings adds the warnings of a job's facility terms. The rig_overlap
@@ -64,10 +80,10 @@ func (p *planner) timeSkillsUnsetWarn(typeID int32) {
 			") have no level in skills.levels; their time term is left out")
 }
 
-// overlapSetting is the rig overlap in force: the input's, sum when unset.
+// overlapSetting is the rig overlap in force: the input's, multiply when unset.
 func (p *planner) overlapSetting() RigOverlap {
 	if p.in.RigOverlap == "" {
-		return RigOverlapSum
+		return RigOverlapMultiply
 	}
 	return p.in.RigOverlap
 }
@@ -212,6 +228,11 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	var jobs int64
 	for si, sg := range segs {
 		terms[si] = p.facilityTerms(gn.TypeID, act, fac, sg.me, sg.te)
+		if runsTotal > 0 {
+			if be := p.rigGuard(gn.TypeID, act, terms[si]); be != nil {
+				return be
+			}
+		}
 		if si == 0 {
 			p.termWarnings(terms[0], gn.TypeID)
 			if len(fac.RigTypeIDs) > 0 && len(terms[0].RigTypeIDs) == 0 {
@@ -262,8 +283,8 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 				ID: fmt.Sprintf("%d:%d:%d", gn.TypeID, act, ord), TypeID: gn.TypeID, Activity: act,
 				BlueprintTypeID: pr.BlueprintID, Runs: jr, ME: sg.me, TE: sg.te,
 				Outputs: []PlanQty{{gn.TypeID, out}},
-				Modifier: PlanModifier{ME: mm.ME, StructureE4: mm.StructureE4, RigE4: mm.RigE4,
-					SecurityE4: mm.SecurityE4, RigTypeIDs: append([]int32{}, tt.RigTypeIDs...)},
+				Modifier: PlanModifier{ME: mm.ME, StructureE4: mm.StructureE4, RigE4: tt.MaterialInfo.RigE4,
+					SecurityE4: tt.MaterialInfo.SecurityE4, RigTypeIDs: append([]int32{}, tt.RigTypeIDs...)},
 				Seconds: secs, Needs: []Need{},
 			}
 			var ins []PlanQty
@@ -424,6 +445,9 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		p.rules["invention_attempts"] = "invention attempts are ceil(copies/P) rounded once"
 	}
 	terms := p.facilityTerms(gn.TypeID, 8, in.Manufacturing, 0, 0)
+	if be := p.rigGuard(gn.TypeID, 8, terms); be != nil {
+		return be
+	}
 	p.termWarnings(terms, gn.TypeID)
 	produced, ok := mulChecked(copies, runsPerCopy)
 	if !ok {
@@ -479,8 +503,8 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			ID: fmt.Sprintf("%d:8:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 8,
 			BlueprintTypeID: pr.BlueprintID, Runs: runs,
 			Outputs: []PlanQty{{gn.TypeID, out}},
-			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
-				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
+			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.TimeInfo.RigE4,
+				SecurityE4: terms.TimeInfo.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
 			Seconds: secs, Needs: []Need{},
 			AttemptsRule: rule, ConfidenceE4: in.Invention.ConfidenceE4,
 		}
@@ -572,6 +596,9 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		key = gn.TypeID
 	}
 	terms := p.facilityTerms(key, 5, in.Manufacturing, 0, 0)
+	if be := p.rigGuard(gn.TypeID, 5, terms); be != nil {
+		return be
+	}
 	p.termWarnings(terms, gn.TypeID)
 	pn.Runs, pn.UnitsPerRun, pn.Produced = dem, 1, dem
 	// The copies are the sizes of the invention jobs that consume them, so
@@ -589,8 +616,8 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 5,
 			BlueprintTypeID: gn.TypeID, Runs: runs,
 			Outputs: []PlanQty{{gn.TypeID, 1}},
-			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
-				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
+			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.TimeInfo.RigE4,
+				SecurityE4: terms.TimeInfo.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
 			Seconds: secs, Needs: []Need{},
 		}
 		// The copy materials are charged once per job, whatever its runs. The

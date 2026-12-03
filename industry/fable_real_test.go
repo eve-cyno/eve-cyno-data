@@ -79,3 +79,102 @@ func TestFableLinesDecode(t *testing.T) {
 		}
 	}
 }
+
+// fableOutSeconds returns the seconds per job id of the 1.0.0 answer with the
+// given id in testdata/fable/<file>.
+func fableOutSeconds(t *testing.T, file, id string) (map[string]int64, int64) {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", "fable", file))
+	require.NoError(t, err)
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+	for sc.Scan() {
+		var o struct {
+			ID     string `json:"id"`
+			Result struct {
+				Jobs []struct {
+					ID      string `json:"id"`
+					Seconds int64  `json:"seconds"`
+				} `json:"jobs"`
+				Makespan int64 `json:"makespan"`
+			} `json:"result"`
+		}
+		if len(bytes.TrimSpace(sc.Bytes())) == 0 {
+			continue
+		}
+		require.NoError(t, json.Unmarshal(sc.Bytes(), &o))
+		if o.ID != id {
+			continue
+		}
+		out := map[string]int64{}
+		for _, j := range o.Result.Jobs {
+			out[j.ID] = j.Seconds
+		}
+		return out, o.Result.Makespan
+	}
+	t.Fatalf("no answer %q in %s", id, file)
+	return nil, 0
+}
+
+// Fable I1: two time rigs in null sec summed past -100 % gave negative job
+// seconds. Under the default overlap (multiply, C9) every job of requests 1,
+// 3, 4 and 5 has positive seconds and the plan is complete.
+func TestFableRigOverlapDefaultPositive(t *testing.T) {
+	d := realPack(t)
+	for _, id := range []string{"1", "3", "4", "5"} {
+		in, snap := fableLine(t, "req.jsonl", id)
+		require.Empty(t, in.RigOverlap, "id %s", id)
+		r, err := industry.Plan(d, in, snap)
+		require.NoError(t, err, "id %s", id)
+		require.NotEmpty(t, r.Jobs, "id %s", id)
+		for _, j := range r.Jobs {
+			require.Positive(t, j.Seconds, "id %s job %s", id, j.ID)
+		}
+		require.Positive(t, r.Makespan, "id %s", id)
+		require.False(t, r.Totals.Incomplete, "id %s: %v", id, r.Warnings)
+	}
+}
+
+// Fable request 2 sets strongest: one rig counts, so its 1.0.0 seconds stay.
+func TestFableRigOverlapStrongestUnchanged(t *testing.T) {
+	d := realPack(t)
+	in, snap := fableLine(t, "req.jsonl", "2")
+	require.Equal(t, industry.RigOverlapStrongest, in.RigOverlap)
+	r, err := industry.Plan(d, in, snap)
+	require.NoError(t, err)
+	want, span := fableOutSeconds(t, "out.jsonl", "2")
+	require.Len(t, r.Jobs, len(want))
+	for _, j := range r.Jobs {
+		require.Equal(t, want[j.ID], j.Seconds, "job %s", j.ID)
+	}
+	require.Equal(t, int64(68806), want["89607:1:1"])
+	require.Equal(t, span, r.Makespan)
+	require.False(t, r.Totals.Incomplete)
+}
+
+// Request 1 with rigOverlap sum: the two null-sec time rigs give a factor at
+// or below zero, so the node is blocked with rig_factor_nonpositive and has
+// no job.
+func TestFableRigOverlapSumBlocks(t *testing.T) {
+	d := realPack(t)
+	in, snap := fableLine(t, "req.jsonl", "1")
+	in.RigOverlap = industry.RigOverlapSum
+	r, err := industry.Plan(d, in, snap)
+	require.NoError(t, err)
+	require.True(t, r.Totals.Incomplete)
+	var hit *industry.PlanWarning
+	for i, w := range r.Warnings {
+		if w.Code == "rig_factor_nonpositive" {
+			hit = &r.Warnings[i]
+		}
+	}
+	require.NotNil(t, hit, "%v", r.Warnings)
+	require.Equal(t, industry.SeverityBlocking, hit.Severity)
+	require.Equal(t, int32(89607), hit.TypeID)
+	require.Contains(t, hit.Detail, "37153")
+	require.Contains(t, hit.Detail, "43861")
+	for _, j := range r.Jobs {
+		require.NotEqual(t, int32(89607), j.TypeID, "job %s", j.ID)
+	}
+}

@@ -19,15 +19,15 @@ func TestFacilityTermsMini(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	f := Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001}, Security: "null"}
 	tm := d.FacilityTerms(1001, 1, f, 10, 0, Skills{Industry: 5, AdvancedIndustry: 5})
-	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigE4: -20000, SecurityE4: 21000}, tm.Material)
+	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigFactorsE10: []int64{9_580_000_000}}, tm.Material)
 	require.Equal(t, []int32{5001}, tm.RigTypeIDs)
 	require.Empty(t, tm.Warnings)
 	// mini.json carries only the Advanced Industry skill row (attribute 1961).
-	require.Equal(t, TimeModifier{TE: 0, SkillsE4: []int64{8500}, StructureE4: 10000, SecurityE4: 10000}, tm.Time)
+	require.Equal(t, TimeModifier{TE: 0, SkillsE4: []int64{8500}, StructureE4: 10000}, tm.Time)
 
 	// A rig that does not apply to the product contributes nothing.
 	tm = d.FacilityTerms(1002, 1, f, 10, 0, Skills{})
-	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900}, tm.Material)
 	require.Empty(t, tm.RigTypeIDs)
 
 	// NPC station: no structure bonus, no rigs.
@@ -85,12 +85,12 @@ func TestFacilityTermsSecurityTimeAndHighsec(t *testing.T) {
 	sk := Skills{Industry: 5, AdvancedIndustry: 5, Reactions: 3}
 	f := Facility{RigTypeIDs: []int32{100}, Security: "low"}
 	tm := d.FacilityTerms(1, 1, f, 10, 20, sk)
-	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 10000, RigE4: -20000, SecurityE4: 19000}, tm.Material)
-	require.Equal(t, TimeModifier{TE: 20, SkillsE4: []int64{8000, 8500}, StructureE4: 10000, RigE4: -200000, SecurityE4: 19000}, tm.Time)
+	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 10000, RigFactorsE10: []int64{9_620_000_000}}, tm.Material)
+	require.Equal(t, TimeModifier{TE: 20, SkillsE4: []int64{8000, 8500}, StructureE4: 10000, RigFactorsE10: []int64{6_200_000_000}}, tm.Time)
 
 	f.Security = "high"
 	tm = d.FacilityTerms(1, 1, f, 0, 0, sk)
-	require.Equal(t, int64(10000), tm.Material.SecurityE4)
+	require.Equal(t, int64(10000), tm.MaterialInfo.SecurityE4)
 
 	// Reactor rig is null-only: nothing in high, a warning, no rig id.
 	rf := Facility{StructureTypeID: 300, RigTypeIDs: []int32{200}, Security: "high"}
@@ -98,14 +98,14 @@ func TestFacilityTermsSecurityTimeAndHighsec(t *testing.T) {
 	require.Equal(t, []string{"rig_disallowed_highsec"}, tm.Warnings)
 	require.Empty(t, tm.RigTypeIDs)
 	require.Equal(t, NoBonus, tm.Material)
-	require.Equal(t, TimeModifier{SkillsE4: []int64{8800}, StructureE4: 7500, SecurityE4: 10000}, tm.Time)
+	require.Equal(t, TimeModifier{SkillsE4: []int64{8800}, StructureE4: 7500}, tm.Time)
 
 	rf.Security = "null"
 	tm = d.FacilityTerms(2, 11, rf, 7, 9, sk)
 	require.Empty(t, tm.Warnings)
 	require.Equal(t, []int32{200}, tm.RigTypeIDs)
-	require.Equal(t, MaterialModifier{StructureE4: 10000, RigE4: -20000, SecurityE4: 11000}, tm.Material)
-	require.Equal(t, TimeModifier{SkillsE4: []int64{8800}, StructureE4: 7500, RigE4: -200000, SecurityE4: 11000}, tm.Time)
+	require.Equal(t, MaterialModifier{StructureE4: 10000, RigFactorsE10: []int64{9_780_000_000}}, tm.Material)
+	require.Equal(t, TimeModifier{SkillsE4: []int64{8800}, StructureE4: 7500, RigFactorsE10: []int64{7_800_000_000}}, tm.Time)
 }
 
 func TestFacilityTermsUnknownProductNoPanic(t *testing.T) {
@@ -133,7 +133,7 @@ func TestApplicableRigsBonusFollowsRowAttr(t *testing.T) {
 	require.Equal(t, int64(-37000), d.ApplicableRigs(1, 1)[0].BonusE4)
 	require.Equal(t, int64(-20000), d.ApplicableRigs(2, 1)[0].BonusE4)
 	tm := d.FacilityTerms(1, 1, Facility{RigTypeIDs: []int32{400}, Security: "null"}, 0, 0, Skills{})
-	require.Equal(t, int64(-37000), tm.Material.RigE4)
+	require.Equal(t, int64(-37000), tm.MaterialInfo.RigE4)
 }
 
 // testSkills are the six job-time skills of the real pack (attributes 440,
@@ -325,7 +325,7 @@ func TestStructureUnknownWarns(t *testing.T) {
 	d := facPack(t)
 	tm := d.FacilityTerms(1, 1, Facility{StructureTypeID: 99999, Security: "high"}, 5, 0, Skills{})
 	require.Equal(t, []string{"structure_unknown"}, tm.Warnings)
-	require.Equal(t, MaterialModifier{ME: 5, StructureE4: 10000, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, MaterialModifier{ME: 5, StructureE4: 10000}, tm.Material)
 	require.Equal(t, int64(10000), tm.Time.StructureE4)
 	require.Equal(t, int64(10000), tm.CostE4)
 }
@@ -335,7 +335,7 @@ func TestRigUnknownWarns(t *testing.T) {
 	tm := d.FacilityTerms(1, 1, Facility{StructureTypeID: 35825, RigTypeIDs: []int32{100, 4242}, Security: "null"}, 0, 0, Skills{})
 	require.Equal(t, []string{"rig_unknown"}, tm.Warnings)
 	require.Equal(t, []int32{100}, tm.RigTypeIDs)
-	require.Equal(t, int64(-20000), tm.Material.RigE4)
+	require.Equal(t, int64(-20000), tm.MaterialInfo.RigE4)
 }
 
 func TestRigSizeMismatchIgnored(t *testing.T) {
@@ -345,7 +345,7 @@ func TestRigSizeMismatchIgnored(t *testing.T) {
 	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Equal(t, []string{"rig_size_mismatch"}, tm.Warnings)
 	require.Empty(t, tm.RigTypeIDs)
-	require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 9900}, tm.Material)
 	// A rig of the right size fits.
 	f.RigTypeIDs = []int32{100}
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
@@ -364,10 +364,10 @@ func TestReactorRigHighSecDisallowed(t *testing.T) {
 	f.Security = "low"
 	tm = d.FacilityTerms(2, 11, f, 0, 0, Skills{Reactions: 5})
 	require.Empty(t, tm.Warnings)
-	require.Equal(t, MaterialModifier{StructureE4: 10000, RigE4: -20000, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 10000, RigFactorsE10: []int64{9_800_000_000}}, tm.Material)
 	f.Security = "null"
 	tm = d.FacilityTerms(2, 11, f, 0, 0, Skills{Reactions: 5})
-	require.Equal(t, MaterialModifier{StructureE4: 10000, RigE4: -20000, SecurityE4: 11000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 10000, RigFactorsE10: []int64{9_780_000_000}}, tm.Material)
 	require.Equal(t, int64(7500), tm.Time.StructureE4)
 }
 
@@ -383,7 +383,7 @@ func TestRigWithoutSecurityAttributesWarns(t *testing.T) {
 		tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 		require.Equal(t, []string{"rig_unmodelled"}, tm.Warnings, sec)
 		require.Empty(t, tm.RigTypeIDs, sec)
-		require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material, sec)
+		require.Equal(t, MaterialModifier{StructureE4: 9900}, tm.Material, sec)
 	}
 }
 
@@ -391,13 +391,28 @@ func overlapFacility() Facility {
 	return Facility{StructureTypeID: 35825, RigTypeIDs: []int32{100, 101}, Security: "null"}
 }
 
-func TestFacilityTermsOverlapSumDefault(t *testing.T) {
+// The default rigOverlap is multiply (spec C9): one factor per rig.
+func TestFacilityTermsOverlapMultiplyDefault(t *testing.T) {
 	d := facPack(t)
-	// Two T1 -2.0 % material rigs, null sec (x2.1): 1 - 2 x 0.042 = 9160.
+	// Two T1 -2.0 % material rigs, null sec (x2.1): each 1 - 0.042 = 0.958.
 	tm := d.FacilityTerms(1, 1, overlapFacility(), 10, 0, Skills{})
-	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigE4: -40000, SecurityE4: 21000}, tm.Material)
-	// runs 10, base 100, ME 10, Raitaru 0.99, sum 0.916 (the E4 sum 9160 is
-	// 10000 - 2 x 420):
+	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigFactorsE10: []int64{9_580_000_000, 9_580_000_000}}, tm.Material)
+	// 1000 x 0.9 x 0.99 x 0.958 x 0.958 = 817.727724, round 817.73, ceil 818.
+	require.Equal(t, int64(818), RequiredMaterial(10, 100, tm.Material))
+	require.Equal(t, []int32{100, 101}, tm.RigTypeIDs)
+	require.Equal(t, []string{"rig_overlap"}, tm.Warnings)
+	require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{100, 101}}}, tm.Overlaps)
+	// The wire summary folds the used rigs: -2 x 20000 at x2.1.
+	require.Equal(t, RigInfo{RigE4: -40000, SecurityE4: 21000}, tm.MaterialInfo)
+	explicit := d.FacilityTermsOpt(1, 1, overlapFacility(), 10, 0, Skills{}, TermOptions{Overlap: RigOverlapMultiply})
+	require.Equal(t, tm, explicit)
+}
+
+func TestFacilityTermsOverlapSum(t *testing.T) {
+	d := facPack(t)
+	// Two T1 -2.0 % material rigs, null sec (x2.1): 1 - 2 x 0.042 = 0.916.
+	tm := d.FacilityTermsOpt(1, 1, overlapFacility(), 10, 0, Skills{}, TermOptions{Overlap: RigOverlapSum})
+	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigFactorsE10: []int64{9_160_000_000}}, tm.Material)
 	// 1000 x 0.9 x 0.99 x 0.916 = 816.156, round 816.16, ceil 817.
 	require.Equal(t, int64(817), RequiredMaterial(10, 100, tm.Material))
 	require.Equal(t, []int32{100, 101}, tm.RigTypeIDs)
@@ -409,24 +424,24 @@ func TestFacilityTermsOverlapStrongest(t *testing.T) {
 	d := facPack(t)
 	tm := d.FacilityTermsOpt(1, 1, overlapFacility(), 10, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
 	// 1 - 0.042 = 9580; 1000 x 0.9 x 0.99 x 0.958 = 853.578, round 853.58, ceil 854.
-	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigE4: -20000, SecurityE4: 21000}, tm.Material)
+	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigFactorsE10: []int64{9_580_000_000}}, tm.Material)
 	require.Equal(t, int64(854), RequiredMaterial(10, 100, tm.Material))
 	require.Equal(t, []int32{100}, tm.RigTypeIDs)
 	require.Equal(t, []string{"rig_overlap"}, tm.Warnings)
 }
 
 // Unequal rigs: -2 % and -1 % material. Strongest keeps the -2 % rig whatever
-// the id order; sum adds both (1 - 0.042 - 0.021 = 9370).
+// the id order; the default (multiply) uses both, summarized as -30000.
 func TestFacilityTermsOverlapStrongestPicksLargerBonus(t *testing.T) {
 	d := facPack(t)
 	for _, ids := range [][]int32{{100, 103}, {103, 100}} {
 		f := Facility{StructureTypeID: 35825, RigTypeIDs: ids, Security: "null"}
 		tm := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
-		require.Equal(t, int64(-20000), tm.Material.RigE4, "%v", ids)
+		require.Equal(t, int64(-20000), tm.MaterialInfo.RigE4, "%v", ids)
 		require.Equal(t, []int32{100}, tm.RigTypeIDs, "%v", ids)
-		sum := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{})
-		require.Equal(t, int64(-30000), sum.Material.RigE4, "%v", ids)
-		require.Equal(t, []int32{100, 103}, sum.RigTypeIDs, "%v", ids)
+		both := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{})
+		require.Equal(t, int64(-30000), both.MaterialInfo.RigE4, "%v", ids)
+		require.Equal(t, []int32{100, 103}, both.RigTypeIDs, "%v", ids)
 	}
 }
 
@@ -436,18 +451,18 @@ func TestFacilityTermsOverlapSingleRigBothModes(t *testing.T) {
 	a := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapSum})
 	b := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
 	require.Equal(t, a, b)
-	require.Equal(t, int64(-20000), a.Material.RigE4)
+	require.Equal(t, int64(-20000), a.MaterialInfo.RigE4)
 	require.Empty(t, a.Warnings)
 	require.Empty(t, a.Overlaps)
 	// 1 - 0.042 = 9580
-	require.Equal(t, int64(9580), 10000+a.Material.RigE4*a.Material.SecurityE4/1_000_000)
+	require.Equal(t, int64(9580), 10000+a.MaterialInfo.RigE4*a.MaterialInfo.SecurityE4/1_000_000)
 }
 
 func TestFacilityTermsOverlapUnusedRigsDoNotWarn(t *testing.T) {
 	d := facPack(t)
 	// Rig 101 has no time row: only one rig applies to the time kind.
 	tm := d.FacilityTerms(1, 1, overlapFacility(), 0, 0, Skills{})
-	require.Equal(t, int64(-200000), tm.Time.RigE4)
+	require.Equal(t, int64(-200000), tm.TimeInfo.RigE4)
 	for _, o := range tm.Overlaps {
 		require.NotEqual(t, "time", o.Kind)
 	}
@@ -462,7 +477,7 @@ func TestRigWithOnlyLowMultiplier(t *testing.T) {
 	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Empty(t, tm.Warnings)
 	require.Equal(t, []int32{106}, tm.RigTypeIDs)
-	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 19000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigFactorsE10: []int64{9_620_000_000}}, tm.Material)
 	f.Security = "high"
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Equal(t, []string{"rig_disallowed_highsec"}, tm.Warnings)
@@ -499,10 +514,10 @@ func TestRigFilterZeroRowsApplyToAllProducts(t *testing.T) {
 	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{109}, Security: "null"}
 	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Empty(t, tm.Warnings)
-	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 21000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigFactorsE10: []int64{9_580_000_000}}, tm.Material)
 	f.Security = "high"
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
-	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigFactorsE10: []int64{9_800_000_000}}, tm.Material)
 	// Rig 110's row belongs to reactions: nothing for manufacturing.
 	f.RigTypeIDs = []int32{110}
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
@@ -513,14 +528,14 @@ func TestRigFilterZeroRowsApplyToAllProducts(t *testing.T) {
 	f.Security = "null"
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Empty(t, tm.Warnings)
-	require.Equal(t, int64(-200000), tm.Time.RigE4)
-	require.Equal(t, int64(21000), tm.Time.SecurityE4)
+	require.Equal(t, int64(-200000), tm.TimeInfo.RigE4)
+	require.Equal(t, int64(21000), tm.TimeInfo.SecurityE4)
 	// A cost-only filter-0 row changes nothing and warns of nothing.
 	f.RigTypeIDs = []int32{112}
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Empty(t, tm.Warnings)
 	require.Empty(t, tm.RigTypeIDs)
-	require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 9900}, tm.Material)
 }
 
 // The rig size is checked only when both sides know it.
@@ -545,27 +560,30 @@ func TestRigStrongestOfTwoFilterRows(t *testing.T) {
 	for _, id := range []int32{107, 108} {
 		f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{id}, Security: "null"}
 		tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
-		require.Equal(t, int64(-30000), tm.Material.RigE4, "%d", id)
+		require.Equal(t, int64(-30000), tm.MaterialInfo.RigE4, "%d", id)
 		require.Equal(t, []int32{id}, tm.RigTypeIDs, "%d", id)
 		require.Empty(t, tm.Warnings, "%d", id)
 		require.Empty(t, tm.Overlaps, "%d", id)
 	}
 }
 
-// Rigs with different security multipliers fold into RigE4 with multiplier
-// 10000: sum of bonus x multiplier / 10000, each product truncated toward
-// zero.
+// Rigs with different security multipliers each keep their own multiplier:
+// multiply gives one factor per rig, sum one factor 1e10 + the sum of the
+// bonus x multiplier products, exact.
 func TestFacilityTermsMixedSecurityRigs(t *testing.T) {
 	d := facPack(t)
 	// Rig 100 (-2 %, null x2.1) and rig 104 (-2 %, null x1.1):
-	// -20000 x 21000 / 10000 + -20000 x 11000 / 10000 = -42000 - 22000.
+	// 1e10 - 20000 x 21000 = 9.58e9 and 1e10 - 20000 x 11000 = 9.78e9.
 	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{100, 104}, Security: "null"}
 	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
-	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -64000, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigFactorsE10: []int64{9_580_000_000, 9_780_000_000}}, tm.Material)
 	require.Equal(t, []string{"rig_overlap"}, tm.Warnings)
+	// Sum: 1e10 - 420,000,000 - 220,000,000 = 9.36e9.
+	tm = d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapSum})
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigFactorsE10: []int64{9_360_000_000}}, tm.Material)
 	// Strongest keeps rig 100 (-42000 against -22000) with its own multiplier.
 	tm = d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
-	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 21000}, tm.Material)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigFactorsE10: []int64{9_580_000_000}}, tm.Material)
 }
 
 func TestCombineRigs(t *testing.T) {

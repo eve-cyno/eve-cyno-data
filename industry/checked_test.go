@@ -202,12 +202,12 @@ func TestAttemptsOverflowAndNegative(t *testing.T) {
 
 func TestThirtyDayCapOverflow(t *testing.T) {
 	// Exact seconds per run 1e12/1e16 s: the cap is about 2.6e20 runs.
-	tiny := TimeModifier{StructureE4: 1, RigE4: -9_999_999_999, SecurityE4: 1}
+	tiny := TimeModifier{StructureE4: 1, RigFactorsE10: []int64{1}}
 	c, ok := ThirtyDayCap(1, tiny)
 	require.False(t, ok)
 	require.Zero(t, c)
 	// A base time of 1e9 with the same factors fits: 2592000 x 1e16 / 1e11 + 1.
-	c, ok = ThirtyDayCap(1_000_000_000, TimeModifier{StructureE4: 1, RigE4: -9_999_999_999, SecurityE4: 1})
+	c, ok = ThirtyDayCap(1_000_000_000, TimeModifier{StructureE4: 1, RigFactorsE10: []int64{1}})
 	require.True(t, ok)
 	require.Equal(t, int64(259_200_000_001), c)
 }

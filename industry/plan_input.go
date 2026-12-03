@@ -254,9 +254,9 @@ func validate(in PlanInput) error {
 		return badf("pi is neither planned nor bought")
 	}
 	switch in.RigOverlap {
-	case "", RigOverlapSum, RigOverlapStrongest:
+	case "", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest:
 	default:
-		return badf("rigOverlap is neither sum nor strongest")
+		return badf("rigOverlap is none of multiply, sum and strongest")
 	}
 	for _, k := range sortedNodeKeys(in.Decisions) {
 		dc := in.Decisions[k]

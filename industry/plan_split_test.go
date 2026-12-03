@@ -182,7 +182,7 @@ func TestSplitJobsN(t *testing.T) {
 // a limit of 100 and 10,800 s a run (thirty-day cap floor(2,592,000/10,800)+1
 // = 241); jobs 4 is ceil(1000/4) = 250.
 func TestSplitOrder(t *testing.T) {
-	neutral := Terms{Time: TimeModifier{SkillsE4: []int64{10000}, StructureE4: 10000, SecurityE4: 10000}}
+	neutral := Terms{Time: TimeModifier{SkillsE4: []int64{10000}, StructureE4: 10000}}
 	gn := GraphNode{TypeID: 1001, Activity: 1, Kind: KindManufacturing, Producer: &Producer{MaxRuns: 100, Time: 10_800}}
 	for _, c := range []struct {
 		name    string

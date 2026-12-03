@@ -297,11 +297,11 @@ func TestCeilDiv64(t *testing.T) {
 }
 
 func TestJobSecondsChecked(t *testing.T) {
-	s, ok := JobSecondsChecked(10, 600, TimeModifier{StructureE4: 10000, SecurityE4: 10000})
+	s, ok := JobSecondsChecked(10, 600, TimeModifier{StructureE4: 10000})
 	require.True(t, ok)
 	require.Equal(t, int64(6000), s)
-	require.Equal(t, JobSeconds(10, 600, TimeModifier{StructureE4: 10000, SecurityE4: 10000}), s)
-	_, ok = JobSecondsChecked(math.MaxInt64, 600, TimeModifier{StructureE4: 10000, SecurityE4: 10000})
+	require.Equal(t, JobSeconds(10, 600, TimeModifier{StructureE4: 10000}), s)
+	_, ok = JobSecondsChecked(math.MaxInt64, 600, TimeModifier{StructureE4: 10000})
 	require.False(t, ok)
 }
 

@@ -28,6 +28,7 @@
   "research_invalid": "blocking",
   "research_overflow": "blocking",
   "rig_disallowed_highsec": "warn",
+  "rig_factor_nonpositive": "blocking",
   "rig_filter_excludes": "warn",
   "rig_overlap": "warn",
   "rig_size_mismatch": "warn",

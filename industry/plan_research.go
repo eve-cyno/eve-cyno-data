@@ -87,6 +87,12 @@ func (p *planner) planResearch() {
 		seen[k] = true
 		rr, _ := p.d.ResearchRecipe(rq.Blueprint, rq.Activity)
 		secs, terms, ok := p.researchTime(rr, rq.FromLevel, rq.ToLevel)
+		if len(terms.NonPositive) > 0 {
+			p.warns.add("rig_factor_nonpositive", rq.Blueprint, "",
+				p.nonPositiveText(rq.Blueprint, rq.Activity, terms.NonPositive)+"; the research job is not planned")
+			p.res.Totals.Incomplete = true
+			continue
+		}
 		if !ok {
 			p.warns.add("research_overflow", rq.Blueprint, "",
 				fmt.Sprintf("research activity %d levels %d to %d: the table gives no valid time", rq.Activity, rq.FromLevel, rq.ToLevel))
@@ -120,8 +126,8 @@ func (p *planner) planResearch() {
 		job := PlanJob{
 			ID: id, TypeID: rq.Blueprint, Activity: rq.Activity, BlueprintTypeID: rq.Blueprint, Runs: 1,
 			Inputs: merged, Outputs: []PlanQty{},
-			Modifier: PlanModifier{StructureE4: mm.Time.StructureE4, RigE4: mm.Time.RigE4,
-				SecurityE4: mm.Time.SecurityE4, RigTypeIDs: append([]int32{}, mm.RigTypeIDs...)},
+			Modifier: PlanModifier{StructureE4: mm.Time.StructureE4, RigE4: mm.TimeInfo.RigE4,
+				SecurityE4: mm.TimeInfo.SecurityE4, RigTypeIDs: append([]int32{}, mm.RigTypeIDs...)},
 			Seconds: pl.secs, Needs: []Need{},
 		}
 		p.termWarnings(mm, rq.Blueprint)
@@ -237,7 +243,11 @@ func (p *planner) suggestResearch() {
 // jobAt maps a job id to its indexes in p.res.Jobs, so no node scans all jobs.
 func (p *planner) materialSaved(i int, level int64, jobAt map[string][]int) []PlanQty {
 	gn := p.g.Nodes[i]
-	mm := p.facilityTerms(gn.TypeID, 1, p.in.Manufacturing, level, p.in.TE).Material
+	terms := p.facilityTerms(gn.TypeID, 1, p.in.Manufacturing, level, p.in.TE)
+	if len(terms.NonPositive) > 0 {
+		return nil // the node is blocked (rig_factor_nonpositive) and has no job
+	}
+	mm := terms.Material
 	cur := map[int32]int64{}
 	var better []PlanQty
 	for _, id := range p.res.Nodes[i].JobIDs {

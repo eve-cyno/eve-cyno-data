@@ -456,7 +456,7 @@ func TestScheduleFieldsOnTheWire(t *testing.T) {
 
 func TestThirtyDayCapRegression(t *testing.T) {
 	// 10,800 s per run: floor(2,592,000 / 10,800) = 240, plus one = 241.
-	plain := TimeModifier{SkillsE4: []int64{10000}, StructureE4: 10000, SecurityE4: 10000}
+	plain := TimeModifier{SkillsE4: []int64{10000}, StructureE4: 10000}
 	c, ok := ThirtyDayCap(10_800, plain)
 	require.True(t, ok)
 	require.Equal(t, int64(241), c)
@@ -468,7 +468,7 @@ func TestThirtyDayCapRegression(t *testing.T) {
 	require.Equal(t, int64(240), c)
 	// The 1,987,776 s Avatar job in a Sotiyo: floor(2,592,000 / 1,987,776) = 1,
 	// plus one = 2 runs fit the cap.
-	sot := TimeModifier{TE: 20, SkillsE4: []int64{8000, 8500}, StructureE4: 7000, RigE4: -200000, SecurityE4: 21000}
+	sot := TimeModifier{TE: 20, SkillsE4: []int64{8000, 8500}, StructureE4: 7000, RigFactorsE10: []int64{5_800_000_000}}
 	eq(t, JobSeconds(1, 9_000_000, sot), 1_987_776)
 	c, ok = ThirtyDayCap(9_000_000, sot)
 	require.True(t, ok)

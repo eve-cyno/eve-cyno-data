@@ -2,14 +2,29 @@ package industry
 
 import "math/big"
 
-// MaterialModifier holds the inputs of the material rule. Bonuses are E4
-// (ten-thousandths). RigE4 is the rig attribute times 10000, for example
-// -20000 for -2.0 %. SecurityE4 is 10000, 19000, 21000 or 11000.
-type MaterialModifier struct{ ME, StructureE4, RigE4, SecurityE4 int64 }
+// MaterialModifier holds the inputs of the material rule. StructureE4 is E4
+// (ten-thousandths). RigFactorsE10 are the rig factors at scale 1e10, each
+// 1e10 + bonus x security multiplier (both E4), for example 9,580,000,000 for
+// a -2.0 % rig at x2.1; the rig term is their product (rigFactors builds the
+// list; none means no rig).
+type MaterialModifier struct {
+	ME, StructureE4 int64
+	RigFactorsE10   []int64
+}
 
 // NoBonus is the neutral material modifier. Reactions pass ME 0 and
 // StructureE4 10000.
-var NoBonus = MaterialModifier{StructureE4: 10000, SecurityE4: 10000}
+var NoBonus = MaterialModifier{StructureE4: 10000}
+
+const e10 = int64(10_000_000_000)
+
+// applyRigs multiplies num by every rig factor and den by 1e10 for each.
+func applyRigs(num, den *big.Int, factors []int64) {
+	for _, f := range factors {
+		num.Mul(num, bi(f))
+		den.Mul(den, bi(e10))
+	}
+}
 
 func bi(v int64) *big.Int { return big.NewInt(v) }
 
@@ -31,7 +46,7 @@ func ceilDiv(n, d *big.Int) *big.Int {
 }
 
 // RequiredMaterial is the per-job quantity (spec 6.1):
-// max(runs, ceil(round(runs*base*(1-ME/100)*S*(1+rig*sec), 2))).
+// max(runs, ceil(round(runs*base*(1-ME/100)*S*prod(rig factors), 2))).
 func RequiredMaterial(runs, base int64, m MaterialModifier) int64 {
 	v, _ := RequiredMaterialChecked(runs, base, m)
 	return v
@@ -40,10 +55,9 @@ func RequiredMaterial(runs, base int64, m MaterialModifier) int64 {
 // RequiredMaterialChecked is RequiredMaterial that reports false when the
 // exact result does not fit int64 (the returned value is then meaningless).
 func RequiredMaterialChecked(runs, base int64, m MaterialModifier) (int64, bool) {
-	e10 := bi(10_000_000_000)
-	rig := new(big.Int).Add(e10, mul(bi(m.RigE4), bi(m.SecurityE4)))
-	n := mul(bi(runs), bi(base), bi(100-m.ME), bi(m.StructureE4), rig)
-	d := mul(bi(100), bi(10_000), e10)
+	n := mul(bi(runs), bi(base), bi(100-m.ME), bi(m.StructureE4))
+	d := mul(bi(100), bi(10_000))
+	applyRigs(n, d, m.RigFactorsE10)
 	// r = floor((200N + D) / 2D) = round(N/D, 2) * 100, half up.
 	r := new(big.Int).Mul(n, bi(200))
 	r.Add(r, d)
@@ -57,18 +71,19 @@ func RequiredMaterialChecked(runs, base int64, m MaterialModifier) (int64, bool)
 
 // TimeModifier holds the inputs of the job time rule. SkillsE4 has one
 // factor per skill (8000 for Industry V, 8500 for Advanced Industry V).
+// RigFactorsE10 are as in MaterialModifier.
 type TimeModifier struct {
-	TE                             int64
-	SkillsE4                       []int64
-	StructureE4, RigE4, SecurityE4 int64
+	TE            int64
+	SkillsE4      []int64
+	StructureE4   int64
+	RigFactorsE10 []int64
 }
 
 // timeFrac returns the exact seconds of runs runs as num/den.
 func timeFrac(runs, baseTime int64, t TimeModifier) (num, den *big.Int) {
-	e10 := bi(10_000_000_000)
-	rig := new(big.Int).Add(e10, mul(bi(t.RigE4), bi(t.SecurityE4)))
-	num = mul(bi(runs), bi(baseTime), bi(100-t.TE), bi(t.StructureE4), rig)
-	den = mul(bi(100), bi(10_000), e10)
+	num = mul(bi(runs), bi(baseTime), bi(100-t.TE), bi(t.StructureE4))
+	den = mul(bi(100), bi(10_000))
+	applyRigs(num, den, t.RigFactorsE10)
 	for _, s := range t.SkillsE4 {
 		num.Mul(num, bi(s))
 		den.Mul(den, bi(10_000))
