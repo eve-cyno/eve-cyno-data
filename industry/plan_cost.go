@@ -231,10 +231,7 @@ func (p *planner) feeConst(key string, j PlanJob) (int64, bool) {
 // at the manufacturing facility, reactions at the reaction facility. Every
 // missing part warns (blocking) and the job gets no fee.
 func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
-	fac := p.in.Manufacturing
-	if j.Activity == 11 {
-		fac = p.in.Reactions
-	}
+	fac := p.profile(j.Facility)
 	ok := true
 	if fac.Exordium {
 		p.warns.add("fee_rule_unverified", 0, "", "exordium: the Exordium fee rules are not modelled; the fee uses the standard rules")

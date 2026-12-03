@@ -382,15 +382,10 @@ func min64(a, b int64) int64 {
 	return b
 }
 
-// placeOf is the place of the facility an activity runs at, 0 when unknown.
-func (p *planner) placeOf(act int8) int64 {
-	switch act {
-	case 1, 5, 8:
-		return p.in.Manufacturing.PlaceID
-	case 11:
-		return p.in.Reactions.PlaceID
-	}
-	return 0
+// placeOf is the place of the facility profile a job runs at, 0 when
+// unknown (and for a PI job, which has no facility).
+func (p *planner) placeOf(job PlanJob) int64 {
+	return p.profile(job.Facility).PlaceID
 }
 
 // net nets the demand dem of a type against stock and WIP (spec 10.3), once

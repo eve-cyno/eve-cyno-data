@@ -265,10 +265,10 @@ func TestCarriedFieldsWarnNotUsed(t *testing.T) {
 	in.StockPlaces = []int64{60003760} // read since T20: no warning
 	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
+	// facilities is read since I6: only priceBasis is carried.
 	ws := warnCodes(r, "input_not_used")
-	require.Len(t, ws, 2)
-	require.Contains(t, ws[0].Detail+ws[1].Detail, "facilities")
-	require.Contains(t, ws[0].Detail+ws[1].Detail, "priceBasis")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "priceBasis")
 }
 
 func TestPlanInputCarriedFieldList(t *testing.T) {
@@ -283,8 +283,9 @@ func TestPlanInputCarriedFieldList(t *testing.T) {
 		AssistPins:     json.RawMessage(`{}`),
 		PriceBasis:     "x",
 	}
-	// blueprints and stockPlaces are read since T20, splits since T24.
-	require.Equal(t, []string{"facilities", "reserve",
+	// blueprints and stockPlaces are read since T20, splits since T24,
+	// facilities since I6.
+	require.Equal(t, []string{"reserve",
 		"assignmentUnit", "assistPins", "priceBasis"}, carriedFields(in))
 	// rigOverlap is read by the planner, so setting it alone carries nothing.
 	require.Empty(t, carriedFields(PlanInput{RigOverlap: RigOverlapStrongest}))

@@ -115,6 +115,9 @@
           "sovUpgradeConfirmed": true
         }
       },
+      "assign": {
+        "s": "s"
+      },
       "blueprints": {
         "-268435456": {
           "me": -1099511627776,
@@ -297,6 +300,7 @@
             ]
           },
           "seconds": -1099511627776,
+          "facility": "s",
           "needs": [
             {
               "node": "s",

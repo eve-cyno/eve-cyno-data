@@ -212,6 +212,11 @@ type PlanJob struct {
 	Material        PlanMaterialTerms `json:"material"`
 	Time            PlanTimeTerms     `json:"time"`
 	Seconds         int64             `json:"seconds"`
+	// Facility is the id of the facility profile the job runs at (see
+	// PlanInput.Assign): "manufacturing", "reactions" or a key of
+	// PlanInput.Facilities. It is set on every job but the planetary (PI,
+	// activity 0) ones, which run at no facility and carry "".
+	Facility string `json:"facility"`
 	// Needs are the prefix dependencies of the job: one entry per producer
 	// node it takes input from (and one for its own copy, for an invention
 	// job). Always present, empty when the job waits for nothing.

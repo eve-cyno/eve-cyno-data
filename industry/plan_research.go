@@ -18,6 +18,12 @@ func researchMult(levels []int64, level int64) int64 {
 	return levels[level-1]
 }
 
+// researchNode is the node a research request runs as, for facilityFor:
+// the graph has no node for research.
+func researchNode(rq ResearchRequest) GraphNode {
+	return GraphNode{TypeID: rq.Blueprint, Activity: ActivityID(rq.Activity), Kind: KindResearch}
+}
+
 // researchTime is the time of the research of rr from one level to another
 // with the plan's facility and skills, and the facility terms it ran with.
 // TE of the blueprint does not apply to research. ok is false when the table
@@ -27,7 +33,8 @@ func (p *planner) researchTime(rr ResearchRecipe, from, to int64) (int64, Terms,
 	if key == 0 {
 		key = rr.BlueprintID
 	}
-	terms := p.facilityTerms(key, rr.Activity, p.in.Manufacturing, 0, 0)
+	_, fac := p.facilityFor(GraphNode{TypeID: rr.BlueprintID, Activity: ActivityID(rr.Activity), Kind: KindResearch})
+	terms := p.facilityTerms(key, rr.Activity, fac, 0, 0)
 	levels := p.d.ResearchTable().Levels
 	if len(levels) == 0 {
 		return 0, terms, false
@@ -85,7 +92,8 @@ func (p *planner) planResearch() {
 			continue
 		}
 		seen[k] = true
-		if be := p.serviceMissing(rq.Blueprint, rq.Activity, p.in.Manufacturing); be != nil {
+		_, fac := p.facilityFor(researchNode(rq))
+		if be := p.serviceMissing(rq.Blueprint, rq.Activity, fac); be != nil {
 			p.warns.add("service_missing", rq.Blueprint, "", be.detail+"; the research job is not planned")
 			p.res.Totals.Incomplete = true
 			continue
@@ -130,7 +138,8 @@ func (p *planner) planResearch() {
 		}
 		job := PlanJob{
 			ID: id, TypeID: rq.Blueprint, Activity: rq.Activity, BlueprintTypeID: rq.Blueprint, Runs: 1,
-			Inputs: merged, Outputs: []PlanQty{},
+			Facility: p.facilityID(researchNode(rq)),
+			Inputs:   merged, Outputs: []PlanQty{},
 			Material: mm.MaterialBlock(), Time: mm.TimeBlock(),
 			Seconds: pl.secs, Needs: []Need{},
 		}
@@ -247,7 +256,8 @@ func (p *planner) suggestResearch() {
 // jobAt maps a job id to its indexes in p.res.Jobs, so no node scans all jobs.
 func (p *planner) materialSaved(i int, level int64, jobAt map[string][]int) []PlanQty {
 	gn := p.g.Nodes[i]
-	terms := p.facilityTerms(gn.TypeID, 1, p.in.Manufacturing, level, p.in.TE)
+	_, fac := p.facilityFor(gn)
+	terms := p.facilityTerms(gn.TypeID, 1, fac, level, p.in.TE)
 	if len(terms.NonPositive) > 0 {
 		return nil // the node is blocked (rig_factor_nonpositive) and has no job
 	}

@@ -181,6 +181,9 @@ type planner struct {
 	// undo journals the demand changes of the node being decided, so a
 	// blocked node pushes no demand (decideNodes rolls them back).
 	undo []undoRec
+	// asg is PlanInput.Assign parsed (validate checked it); facilityFor
+	// reads it.
+	asg assignment
 }
 
 func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
@@ -202,6 +205,8 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		nodeJobs:  make([][]string, len(g.Nodes)),
 		rules:     map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(RuleTie)},
 	}
+	// validate has rejected an Assign that does not parse.
+	p.asg, _ = parseAssign(in)
 	for i, n := range g.Nodes {
 		switch n.Kind {
 		case KindInvention:

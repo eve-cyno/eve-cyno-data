@@ -1363,6 +1363,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -1492,6 +1493,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -1621,6 +1623,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -1750,6 +1753,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -1879,6 +1883,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -2008,6 +2013,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -2137,6 +2143,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -2266,6 +2273,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -2395,6 +2403,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -2524,6 +2533,7 @@
         "rigFactorsE10": []
       },
       "seconds": 114178,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "626:1",
@@ -2634,6 +2644,7 @@
         "rigFactorsE10": []
       },
       "seconds": 69360,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 69360
@@ -2695,6 +2706,7 @@
         "rigFactorsE10": []
       },
       "seconds": 2890,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 2890
@@ -2749,6 +2761,7 @@
         "rigFactorsE10": []
       },
       "seconds": 60127,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "16670:11",
@@ -2816,6 +2829,7 @@
         "rigFactorsE10": []
       },
       "seconds": 318753,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "16670:11",
@@ -2887,6 +2901,7 @@
         "rigFactorsE10": []
       },
       "seconds": 539491,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "16670:11",
@@ -2954,6 +2969,7 @@
         "rigFactorsE10": []
       },
       "seconds": 749247,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "16670:11",
@@ -3013,6 +3029,7 @@
         "rigFactorsE10": []
       },
       "seconds": 60951,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "16670:11",
@@ -3080,6 +3097,7 @@
         "rigFactorsE10": []
       },
       "seconds": 359936,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "16670:11",
@@ -3151,6 +3169,7 @@
         "rigFactorsE10": []
       },
       "seconds": 359936,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "16670:11",
@@ -3212,6 +3231,7 @@
         "rigFactorsE10": []
       },
       "seconds": 832971,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "971:5",
@@ -3266,6 +3286,7 @@
         "rigFactorsE10": []
       },
       "seconds": 832971,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "971:5",
@@ -3320,6 +3341,7 @@
         "rigFactorsE10": []
       },
       "seconds": 832971,
+      "facility": "manufacturing",
       "needs": [
         {
           "node": "971:5",
@@ -3366,6 +3388,7 @@
         "rigFactorsE10": []
       },
       "seconds": 46818,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 46818
@@ -3406,6 +3429,7 @@
         "rigFactorsE10": []
       },
       "seconds": 46818,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 46818
@@ -3446,6 +3470,7 @@
         "rigFactorsE10": []
       },
       "seconds": 46818,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 46818
@@ -3498,6 +3523,7 @@
         "rigFactorsE10": []
       },
       "seconds": 1885680,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4247:1",
@@ -3563,6 +3589,7 @@
         "rigFactorsE10": []
       },
       "seconds": 686880,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4247:1",
@@ -3628,6 +3655,7 @@
         "rigFactorsE10": []
       },
       "seconds": 343440,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4246:1",
@@ -3685,6 +3713,7 @@
         "rigFactorsE10": []
       },
       "seconds": 103680,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4051:1",
@@ -3750,6 +3779,7 @@
         "rigFactorsE10": []
       },
       "seconds": 997920,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4247:1",
@@ -3811,6 +3841,7 @@
         "rigFactorsE10": []
       },
       "seconds": 239760,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -3880,6 +3911,7 @@
         "rigFactorsE10": []
       },
       "seconds": 123120,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -3941,6 +3973,7 @@
         "rigFactorsE10": []
       },
       "seconds": 149040,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4051:1",
@@ -4010,6 +4043,7 @@
         "rigFactorsE10": []
       },
       "seconds": 77760,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4051:1",
@@ -4067,6 +4101,7 @@
         "rigFactorsE10": []
       },
       "seconds": 129600,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4051:1",
@@ -4124,6 +4159,7 @@
         "rigFactorsE10": []
       },
       "seconds": 77760,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4247:1",
@@ -4185,6 +4221,7 @@
         "rigFactorsE10": []
       },
       "seconds": 71280,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -4254,6 +4291,7 @@
         "rigFactorsE10": []
       },
       "seconds": 38880,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -4319,6 +4357,7 @@
         "rigFactorsE10": []
       },
       "seconds": 84240,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4246:1",
@@ -4392,6 +4431,7 @@
         "rigFactorsE10": []
       },
       "seconds": 388800,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4051:1",
@@ -4449,6 +4489,7 @@
         "rigFactorsE10": []
       },
       "seconds": 45360,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4051:1",
@@ -4531,6 +4572,7 @@
         "rigFactorsE10": []
       },
       "seconds": 9364,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 9364
@@ -4583,6 +4625,7 @@
         "rigFactorsE10": []
       },
       "seconds": 45360,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4246:1",
@@ -4648,6 +4691,7 @@
         "rigFactorsE10": []
       },
       "seconds": 25920,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4247:1",
@@ -4721,6 +4765,7 @@
         "rigFactorsE10": []
       },
       "seconds": 136080,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -4778,6 +4823,7 @@
         "rigFactorsE10": []
       },
       "seconds": 51840,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4247:1",
@@ -4835,6 +4881,7 @@
         "rigFactorsE10": []
       },
       "seconds": 12960,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -4892,6 +4939,7 @@
         "rigFactorsE10": []
       },
       "seconds": 155520,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4246:1",
@@ -4949,6 +4997,7 @@
         "rigFactorsE10": []
       },
       "seconds": 58320,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -5006,6 +5055,7 @@
         "rigFactorsE10": []
       },
       "seconds": 751680,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4312:1",
@@ -5096,6 +5146,7 @@
         "rigFactorsE10": []
       },
       "seconds": 14566,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 14566
@@ -5148,6 +5199,7 @@
         "rigFactorsE10": []
       },
       "seconds": 1321920,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4247:1",
@@ -5230,6 +5282,7 @@
         "rigFactorsE10": []
       },
       "seconds": 50980,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 50980
@@ -5282,6 +5335,7 @@
         "rigFactorsE10": []
       },
       "seconds": 375840,
+      "facility": "reactions",
       "needs": [
         {
           "node": "4246:1",
@@ -5364,6 +5418,7 @@
         "rigFactorsE10": []
       },
       "seconds": 10404,
+      "facility": "manufacturing",
       "needs": [],
       "start": 0,
       "end": 10404

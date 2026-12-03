@@ -153,11 +153,13 @@ type AssignmentUnit struct {
 // the policies per node: Choice for a node, PI for a planetary product, and
 // a pin outranks an unpinned decision, which outranks DefaultPolicy.
 //
-// The fields from Facilities down are accepted and carried but not read yet;
-// a plan that sets one gets the warning input_not_used for it (see
-// carriedFields) until the task that reads it removes the field from that
-// list. Blueprints (ME and TE), Splits and StockPlaces are read: StockPlaces lists the
-// places whose stock and blueprints count, in netting order (see Snapshots).
+// The fields listed by carriedFields (Reserve, AssignmentUnit, AssistPins,
+// PriceBasis) are accepted and carried but not read yet; a plan that sets one
+// gets the warning input_not_used for it until the task that reads it removes
+// the field from that list. Facilities and Assign (facility profiles, see
+// facilityFor), Blueprints (ME and TE), Splits and StockPlaces are read:
+// StockPlaces lists the places whose stock and blueprints count, in netting
+// order (see Snapshots).
 type PlanInput struct {
 	Targets       []TargetInput            `json:"targets"`
 	DefaultPolicy Policy                   `json:"defaultPolicy,omitempty"`
@@ -180,10 +182,21 @@ type PlanInput struct {
 	// alpha_tax on top of the job fee.
 	Alpha bool `json:"alpha,omitempty"`
 
-	// Facilities maps an activity ("1", "11", ...) or a node group to a
-	// facility; Blueprints maps a blueprint type id to its assumed levels;
-	// Splits maps a node key to its split policy.
-	Facilities  map[string]Facility      `json:"facilities,omitempty"`
+	// Facilities names facility profiles beside the two reserved ones,
+	// "manufacturing" (the Manufacturing field) and "reactions" (Reactions).
+	// A profile id matches profileIDPattern and is not reserved.
+	Facilities map[string]Facility `json:"facilities,omitempty"`
+	// Assign maps a selector to the profile id the nodes it selects run at:
+	// "activity:<id>" (1, 3, 4, 5, 8 or 11), "group:<groupId>" (the group of
+	// the node's type: a product, or the blueprint of an invention, copy or
+	// research node) or "node:<typeId>:<activity>" (a node key). A node runs
+	// at its node selector, else its group selector, else its activity
+	// selector, else at reactions for activity 11 and manufacturing for the
+	// rest (facilityFor). Numbers are in canonical form, no sign and no
+	// leading zero.
+	Assign map[string]string `json:"assign,omitempty"`
+	// Blueprints maps a blueprint type id to its assumed levels; Splits maps
+	// a node key to its split policy.
 	Blueprints  map[int32]BlueprintInput `json:"blueprints,omitempty"`
 	Splits      map[NodeKey]SplitPolicy  `json:"splits,omitempty"`
 	StockPlaces []int64                  `json:"stockPlaces,omitempty"`
@@ -207,7 +220,6 @@ func carriedFields(in PlanInput) []string {
 			out = append(out, name)
 		}
 	}
-	add(len(in.Facilities) > 0, "facilities")
 	add(in.Reserve != nil, "reserve")
 	add(len(in.AssignmentUnit) > 0, "assignmentUnit")
 	add(len(in.AssistPins) > 0, "assistPins")
@@ -289,10 +301,21 @@ func validate(in PlanInput) error {
 	if in.TE < 0 || in.TE > 20 {
 		return badf("te %d out of range 0..20", in.TE)
 	}
-	for _, f := range []struct {
+	facs := []struct {
 		n string
 		f Facility
-	}{{"manufacturing", in.Manufacturing}, {"reactions", in.Reactions}} {
+	}{{"manufacturing", in.Manufacturing}, {"reactions", in.Reactions}}
+	profIDs, err := profileIDs(in)
+	if err != nil {
+		return err
+	}
+	for i, id := range profIDs {
+		facs = append(facs, struct {
+			n string
+			f Facility
+		}{fmt.Sprintf("facilities[%d]", i), in.Facilities[id]})
+	}
+	for _, f := range facs {
 		if f.f.TaxE4 < 0 || f.f.TaxE4 > 10000 {
 			return badf("%s.taxE4 %d out of range 0..10000", f.n, f.f.TaxE4)
 		}
@@ -304,6 +327,9 @@ func validate(in PlanInput) error {
 		if f.f.SystemID < 0 {
 			return badf("%s.systemId %d is not valid", f.n, f.f.SystemID)
 		}
+	}
+	if _, err := parseAssign(in); err != nil {
+		return err
 	}
 	lvl := func(name string, v int64) error {
 		if v < 0 || v > 5 {

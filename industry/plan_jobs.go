@@ -216,13 +216,13 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 // cut. The job ordinals run on across the segments, and maxJobsPerNode bounds
 // the jobs of all segments together: a node past it is blocked with job_limit.
 func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
-	in := p.in
 	pr := gn.Producer
 	runsTotal := ceilDiv64(dem, pr.OutQty)
-	act, fac := int8(1), in.Manufacturing
+	act := int8(1)
 	if gn.Kind == KindReaction {
-		act, fac = 11, in.Reactions
+		act = 11
 	}
+	facID, fac := p.facilityFor(gn)
 	// The placement rules judge a job that exists: a node with no run (stocked,
 	// or the child of a blocked node) is not blocked by them.
 	if runsTotal > 0 {
@@ -289,7 +289,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			}
 			job := PlanJob{
 				ID: fmt.Sprintf("%d:%d:%d", gn.TypeID, act, ord), TypeID: gn.TypeID, Activity: act,
-				BlueprintTypeID: pr.BlueprintID, Runs: jr, ME: sg.me, TE: sg.te,
+				BlueprintTypeID: pr.BlueprintID, Runs: jr, ME: sg.me, TE: sg.te, Facility: facID,
 				Outputs:  []PlanQty{{gn.TypeID, out}},
 				Material: tt.MaterialBlock(), Time: tt.TimeBlock(),
 				Seconds: secs, Needs: []Need{},
@@ -451,10 +451,11 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	} else {
 		p.rules["invention_attempts"] = "invention attempts are ceil(copies/P) rounded once"
 	}
-	if be := p.serviceMissing(gn.TypeID, 8, in.Manufacturing); be != nil {
+	facID, fac := p.facilityFor(gn)
+	if be := p.serviceMissing(gn.TypeID, 8, fac); be != nil {
 		return be
 	}
-	terms := p.facilityTerms(gn.TypeID, 8, in.Manufacturing, 0, 0)
+	terms := p.facilityTerms(gn.TypeID, 8, fac, 0, 0)
 	if be := p.rigGuard(gn.TypeID, 8, terms); be != nil {
 		return be
 	}
@@ -511,7 +512,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		}
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:8:%d", gn.TypeID, p.firstOrd(gn.TypeID, 8)+int64(i)), TypeID: gn.TypeID, Activity: 8,
-			BlueprintTypeID: pr.BlueprintID, Runs: runs,
+			BlueprintTypeID: pr.BlueprintID, Runs: runs, Facility: facID,
 			Outputs:  []PlanQty{{gn.TypeID, out}},
 			Material: terms.MaterialBlock(), Time: terms.TimeBlock(),
 			Seconds: secs, Needs: []Need{},
@@ -587,7 +588,6 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if dem <= 0 {
 		return nil
 	}
-	in := p.in
 	if o := p.owned[gn.TypeID]; o != nil && o.bpo != nil {
 		me, te := p.levels(gn.TypeID, o.bpo.ME, o.bpo.TE)
 		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "owned", ME: me, TE: te}
@@ -604,10 +604,11 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if key == 0 {
 		key = gn.TypeID
 	}
-	if be := p.serviceMissing(gn.TypeID, 5, in.Manufacturing); be != nil {
+	facID, fac := p.facilityFor(gn)
+	if be := p.serviceMissing(gn.TypeID, 5, fac); be != nil {
 		return be
 	}
-	terms := p.facilityTerms(key, 5, in.Manufacturing, 0, 0)
+	terms := p.facilityTerms(key, 5, fac, 0, 0)
 	if be := p.rigGuard(gn.TypeID, 5, terms); be != nil {
 		return be
 	}
@@ -626,7 +627,7 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		}
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, p.firstOrd(gn.TypeID, 5)+int64(i)), TypeID: gn.TypeID, Activity: 5,
-			BlueprintTypeID: gn.TypeID, Runs: runs,
+			BlueprintTypeID: gn.TypeID, Runs: runs, Facility: facID,
 			Outputs:  []PlanQty{{gn.TypeID, 1}},
 			Material: terms.MaterialBlock(), Time: terms.TimeBlock(),
 			Seconds: secs, Needs: []Need{},
@@ -740,7 +741,7 @@ func (p *planner) linkJobs() {
 			}
 		}
 		for _, q := range job.Inputs {
-			p.ready[r.job] = max64(p.ready[r.job], h.take(q.TypeID, q.Quantity, p.placeOf(job.Activity)))
+			p.ready[r.job] = max64(p.ready[r.job], h.take(q.TypeID, q.Quantity, p.placeOf(*job)))
 			if k, ok := p.byType[q.TypeID]; ok {
 				if t := feedOf(k).take(q.Quantity); t >= 0 {
 					got[p.g.Nodes[k].Key()] = t
