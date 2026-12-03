@@ -93,7 +93,6 @@ func l5Gen(s l5Src, wild bool) (PlanInput, Snapshots) {
 	if wild && s.intn(6) == 0 {
 		in.Split.Jobs = -1
 	}
-	in.Pad = s.intn(4) == 0
 	in.Alpha = s.intn(5) == 0
 	in.Manufacturing = Facility{Security: l5Pick(s, "high", "low", "null"), PlaceID: 60003760}
 	in.Reactions = Facility{Security: l5Pick(s, "null", "null", "high")}

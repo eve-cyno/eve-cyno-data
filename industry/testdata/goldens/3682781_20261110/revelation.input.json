@@ -64,6 +64,5 @@
     "science2": 0,
     "encryption": 0,
     "decryptorTypeId": 0
-  },
-  "pad": false
+  }
 }

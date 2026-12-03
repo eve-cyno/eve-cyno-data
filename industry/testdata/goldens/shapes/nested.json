@@ -150,15 +150,6 @@
     "activity": 0,
     "units": 0
   },
-  "industry.PlanFee": {
-    "eiv": 0,
-    "index": 0,
-    "bonuses": 0,
-    "tax": 0,
-    "scc": 0,
-    "alpha": 0,
-    "total": 0
-  },
   "industry.PlanInput": {
     "targets": null,
     "pi": "",
@@ -189,8 +180,7 @@
       "science2": 0,
       "encryption": 0,
       "decryptorTypeId": 0
-    },
-    "pad": false
+    }
   },
   "industry.PlanInventionInfo": {
     "probNum": 0,
@@ -260,22 +250,6 @@
     "produced": 0,
     "surplus": 0,
     "jobIds": null
-  },
-  "industry.PlanPad": {
-    "fee": {
-      "eiv": 0,
-      "index": 0,
-      "bonuses": 0,
-      "tax": 0,
-      "scc": 0,
-      "alpha": 0,
-      "total": 0
-    },
-    "characterId": 0,
-    "earliestStart": 0,
-    "plannedStart": 0,
-    "plannedEnd": 0,
-    "slack": 0
   },
   "industry.PlanQty": {
     "typeId": 0,

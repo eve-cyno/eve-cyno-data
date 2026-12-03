@@ -164,29 +164,6 @@ func (t Terms) TimeBlock() PlanTimeTerms {
 		RigOverlap: string(t.Overlap), RigFactorsE10: nonNil64(t.Time.RigFactorsE10)}
 }
 
-// PlanFee is the filler fee block of a padded job: a size filler, not the job
-// fee (that is PlanJob.Fee).
-type PlanFee struct {
-	EIV     int64 `json:"eiv"`
-	Index   int64 `json:"index"`
-	Bonuses int64 `json:"bonuses"`
-	Tax     int64 `json:"tax"`
-	SCC     int64 `json:"scc"`
-	Alpha   int64 `json:"alpha"`
-	Total   int64 `json:"total"`
-}
-
-// PlanPad is the filler schedule and fee block that gives a padded plan the
-// size of the full shape.
-type PlanPad struct {
-	Fee           PlanFee `json:"fee"`
-	CharacterID   int64   `json:"characterId"`
-	EarliestStart int64   `json:"earliestStart"`
-	PlannedStart  int64   `json:"plannedStart"`
-	PlannedEnd    int64   `json:"plannedEnd"`
-	Slack         int64   `json:"slack"`
-}
-
 // Need is one prefix dependency of a job: it waits for the first Through+1
 // jobs of the producer node Node, not for all of them. Node is the node key
 // text "<typeId>:<activity>" (the job id without its ordinal). Through is the
@@ -247,9 +224,8 @@ type PlanJob struct {
 	End   int64 `json:"end"`
 	// AttemptsRule and ConfidenceE4 are set on invention jobs: "expected" or
 	// "confidence", and the confidence (times 10000) for the latter.
-	AttemptsRule string   `json:"attemptsRule,omitempty"`
-	ConfidenceE4 int32    `json:"confidenceE4,omitempty"`
-	Pad          *PlanPad `json:"pad,omitempty"`
+	AttemptsRule string `json:"attemptsRule,omitempty"`
+	ConfidenceE4 int32  `json:"confidenceE4,omitempty"`
 	// Fee is the job installation fee (plan_cost.go); set only when the
 	// snapshot carries adjusted prices or indices (or the input is alpha)
 	// and every part of the fee is known.

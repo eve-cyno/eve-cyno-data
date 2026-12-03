@@ -74,7 +74,6 @@
         },
         "confidenceE4": -268435456
       },
-      "pad": true,
       "research": [
         {
           "blueprint": -268435456,
@@ -164,8 +163,7 @@
         "science2": 0,
         "encryption": 0,
         "decryptorTypeId": 0
-      },
-      "pad": false
+      }
     }
   },
   "result": {
@@ -291,22 +289,6 @@
           "end": -1099511627776,
           "attemptsRule": "s",
           "confidenceE4": -268435456,
-          "pad": {
-            "fee": {
-              "eiv": -1099511627776,
-              "index": -1099511627776,
-              "bonuses": -1099511627776,
-              "tax": -1099511627776,
-              "scc": -1099511627776,
-              "alpha": -1099511627776,
-              "total": -1099511627776
-            },
-            "characterId": -1099511627776,
-            "earliestStart": -1099511627776,
-            "plannedStart": -1099511627776,
-            "plannedEnd": -1099511627776,
-            "slack": -1099511627776
-          },
           "fee": {
             "eiv": -1099511627776,
             "index": -1099511627776,

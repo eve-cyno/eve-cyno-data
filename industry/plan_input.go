@@ -170,7 +170,6 @@ type PlanInput struct {
 	Reactions     Facility                 `json:"reactions"`
 	Skills        Skills                   `json:"skills"`
 	Invention     InventionInput           `json:"invention"`
-	Pad           bool                     `json:"pad"`
 	// Research lists the research jobs to plan; empty plans none.
 	Research []ResearchRequest `json:"research,omitempty"`
 	// Alpha marks an alpha-clone character, whose jobs pay the pack's

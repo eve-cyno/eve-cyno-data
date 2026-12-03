@@ -77,7 +77,7 @@ func (p *planner) splitKeysUnused() {
 }
 
 // finish builds the surplus list, the buy list, the cost (fees and prices,
-// plan_cost.go), the totals, the pad and the warnings.
+// plan_cost.go), the totals and the warnings.
 func (p *planner) finish() {
 	res := p.res
 	for _, n := range res.Nodes {
@@ -91,16 +91,6 @@ func (p *planner) finish() {
 	p.schedule()
 	res.Totals.Jobs = len(res.Jobs)
 	res.CoveredJobs = p.coveredJobs()
-
-	if p.in.Pad {
-		for i := range res.Jobs {
-			res.Jobs[i].Pad = &PlanPad{
-				Fee:         PlanFee{1234567890123, 1234567890123, 1234567890123, 1234567890123, 1234567890123, 1234567890123, 1234567890123},
-				CharacterID: 1234567890, EarliestStart: 1234567890123, PlannedStart: 1234567890123,
-				PlannedEnd: 1234567890123, Slack: 1234567890123,
-			}
-		}
-	}
 
 	names := make([]string, 0, len(p.rules))
 	for n := range p.rules {

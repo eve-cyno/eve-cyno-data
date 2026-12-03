@@ -175,18 +175,6 @@ func TestPlanMiniInventionAndSchematicAndReaction(t *testing.T) {
 	require.Equal(t, int64(8), r.Totals.InventionAttempts)
 }
 
-func TestPlanPad(t *testing.T) {
-	d := loadTestPack(t, "mini.json")
-	in := miniInput(Target{1001, 1})
-	in.Pad = true
-	r, err := Plan(d, in, Snapshots{})
-	require.NoError(t, err)
-	require.NotNil(t, r.Jobs[0].Pad)
-	in.Pad = false
-	r, _ = Plan(d, in, Snapshots{})
-	require.Nil(t, r.Jobs[0].Pad)
-}
-
 func TestRequiredMaterialCheckedOverflow(t *testing.T) {
 	_, ok := RequiredMaterialChecked(1<<62, 1<<10, NoBonus)
 	require.False(t, ok)

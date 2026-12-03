@@ -99,7 +99,7 @@
 // # Plan input
 //
 // PlanInput JSON names: targets [{typeId, quantity, goal}], defaultPolicy, pi,
-// decisions, me, te, split, manufacturing, reactions, skills, invention, pad,
+// decisions, me, te, split, manufacturing, reactions, skills, invention,
 // research, alpha, facilities, blueprints, splits, stockPlaces, reserve,
 // assignmentUnit, assistPins, priceBasis, rigOverlap. Snapshots JSON names:
 // adjustedPrices, blueprints, indices, prices, skills, slots, stock, wip.
@@ -165,7 +165,7 @@
 // the units it takes; an entry that gives none (nothing made yet, or
 // surplus) and invention, copy and research WIP are not listed, though their
 // ordinals still move the new jobs' ordinals. A PlanJob has id, typeId,
-// activity, blueprintTypeId, runs, me, te, seconds, start, end, pad, fee,
+// activity, blueprintTypeId, runs, me, te, seconds, start, end, fee,
 // inputs, outputs, needs, modifier, attemptsRule and confidenceE4. A warning
 // is {code, typeId, jobId, detail, severity}.
 //

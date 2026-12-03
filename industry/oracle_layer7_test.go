@@ -287,12 +287,11 @@ func TestRealPlanGoldens(t *testing.T) {
 	require.Equal(t, int64(11723), avatar.Totals.ManufacturingRuns)
 	require.Equal(t, int64(27978), avatar.Totals.ReactionRuns)
 
-	for _, pad := range []bool{false, true} {
+	{
 		in := base(industry.PIPlanned, industry.Target{TypeID: 11567, Quantity: 1})
-		in.Pad = pad
 		raw, err := json.Marshal(realPlan(t, d, in))
 		require.NoError(t, err)
-		t.Logf("SIZE avatar planned pad=%v bytes=%d", pad, len(raw))
+		t.Logf("SIZE avatar planned bytes=%d", len(raw))
 	}
 
 	// Avatar, PI planned.
