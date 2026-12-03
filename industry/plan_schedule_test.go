@@ -3,6 +3,7 @@ package industry
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -220,20 +221,13 @@ func TestSlotLoadSteps(t *testing.T) {
 
 // Unequal jobs give a staircase: 2 jobs of 40 runs and one of 1 run.
 func TestSlotLoadStaircase(t *testing.T) {
-	d := loadTestPack(t, "mini.json")
-	in := miniInput(Target{1001, 81})
-	in.Split = SplitPolicy{MaxProductionLimit: true}
-	in.ME = 0
 	d2 := patchedPack(t, func(tree map[string]any) { blueprintOf(tree, 2001)["MaxRuns"] = 40.0 })
-	_ = d
-	r, err := Plan(d2, in, Snapshots{})
-	require.NoError(t, err)
-	// ceil(81/40) = 3 jobs, balanced 27 each: same as above. Make them unequal
-	// with two targets instead: 1001 x 40 (one job, 24,000 s) beside 1002 x 1
-	// (one job, 600 s).
-	in = miniInput(Target{1001, 40}, Target{1002, 1})
+	// MaxProductionLimit splits 81 runs into cap-sized jobs plus a remainder
+	// (40, 40, 1), not balanced parts. Here: 1001 x 40 (one job, 24,000 s)
+	// beside 1002 x 1 (one job, 600 s).
+	in := miniInput(Target{1001, 40}, Target{1002, 1})
 	in.Split = SplitPolicy{MaxProductionLimit: true}
-	r, err = Plan(d2, in, Snapshots{})
+	r, err := Plan(d2, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, []SlotPoint{{0, 2}, {600, 1}, {24_000, 0}}, r.SlotLoad[SlotManufacturing])
 	require.Equal(t, int64(2), r.SlotPeak[SlotManufacturing])
@@ -313,8 +307,112 @@ func TestSlotsShortInfo(t *testing.T) {
 	require.ErrorIs(t, err, ErrBadInput)
 }
 
+// The science and reactions capacities are summed over characters, each on its
+// own: short by one is a warning, equal is not, and two characters add up.
+func TestSlotsShortScienceAndReactions(t *testing.T) {
+	fam := "science: " // counts only the warnings of one family
+	count := func(r *PlanResult) (n int) {
+		for _, w := range r.Warnings {
+			if w.Code == "slots_short" && strings.HasPrefix(w.Detail, fam) {
+				n++
+			}
+		}
+		return n
+	}
+	// science: 1003 through invention gives a copy and an invention job side
+	// by side or in a row; read the peak from the plan itself.
+	d := loadTestPack(t, "mini.json")
+	sin := miniInput(Target{1003, 1})
+	sin.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	base, err := Plan(d, sin, Snapshots{})
+	require.NoError(t, err)
+	peak := base.SlotPeak[SlotScience]
+	require.Greater(t, peak, int64(0), "%+v", base.SlotPeak)
+	sci := func(cs ...int64) Snapshots {
+		s := Snapshots{Slots: map[int64]SlotCount{}}
+		for i, c := range cs {
+			s.Slots[int64(i+1)] = SlotCount{Science: c}
+		}
+		return s
+	}
+	r, err := Plan(d, sin, sci(peak-1))
+	require.NoError(t, err)
+	require.Equal(t, 1, count(r))
+	r, err = Plan(d, sin, sci(peak))
+	require.NoError(t, err)
+	require.Equal(t, 0, count(r))
+	r, err = Plan(d, sin, sci(peak-1, 1)) // two characters add up to the peak
+	require.NoError(t, err)
+	require.Equal(t, 0, count(r))
+	r, err = Plan(d, sin, sci(peak-1, 0)) // a second character with none adds nothing
+	require.NoError(t, err)
+	require.Equal(t, 1, count(r))
+	r, err = Plan(d, sin, sci(peak, 0)) // the later character must not replace the earlier
+	require.NoError(t, err)
+	require.Equal(t, 0, count(r))
+	// Manufacturing and reactions slots do not count toward science.
+	r, err = Plan(d, sin, Snapshots{Slots: map[int64]SlotCount{1: {Manufacturing: 50, Reactions: 50}}})
+	require.NoError(t, err)
+	require.Equal(t, 1, count(r))
+
+	// reactions: the chain plan has one reaction job (peak 1).
+	fam = "reactions: "
+	cd := patchedPack(t, func(tree map[string]any) {
+		activityOf(blueprintOf(tree, 2001), 1)["Mats"] = []any{map[string]any{"Type": 1101.0, "N": 100.0}}
+	})
+	cin := miniInput(Target{1001, 1})
+	rea := func(cs ...int64) Snapshots {
+		s := Snapshots{Slots: map[int64]SlotCount{}}
+		for i, c := range cs {
+			s.Slots[int64(i+1)] = SlotCount{Reactions: c, Manufacturing: 5}
+		}
+		return s
+	}
+	r, err = Plan(cd, cin, rea(0))
+	require.NoError(t, err)
+	require.Equal(t, 1, count(r))
+	r, err = Plan(cd, cin, rea(1))
+	require.NoError(t, err)
+	require.Equal(t, 0, count(r))
+	r, err = Plan(cd, cin, rea(0, 1))
+	require.NoError(t, err)
+	require.Equal(t, 0, count(r))
+	r, err = Plan(cd, cin, rea(1, 0)) // the later character must not replace the earlier
+	require.NoError(t, err)
+	require.Equal(t, 0, count(r))
+	// Manufacturing and science slots do not count toward reactions.
+	r, err = Plan(cd, cin, Snapshots{Slots: map[int64]SlotCount{1: {Manufacturing: 50, Science: 50}}})
+	require.NoError(t, err)
+	require.Equal(t, 1, count(r))
+}
+
+// The slot counts are range-checked per family: 1000 is accepted, and a count
+// out of range in Science or Reactions alone is rejected.
+func TestSlotsRangeCheckPerFamily(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 1})
+	_, err := Plan(d, in, Snapshots{Slots: map[int64]SlotCount{1: {Manufacturing: 1000, Science: 1000, Reactions: 1000}}})
+	require.NoError(t, err)
+	for _, sc := range []SlotCount{
+		{Science: -1}, {Science: maxSlotCount + 1},
+		{Reactions: -1}, {Reactions: maxSlotCount + 1},
+	} {
+		_, err = Plan(d, in, Snapshots{Slots: map[int64]SlotCount{1: sc}})
+		require.ErrorIs(t, err, ErrBadInput, "%+v", sc)
+	}
+}
+
+// A job of 0 s holds no slot: a plan of one such job has no slotLoad entry.
+func TestSlotLoadZeroSecondJobAlone(t *testing.T) {
+	jobs := []PlanJob{sj(1, 1, 1, 0)}
+	s := runSchedule(jobs)
+	load, peak := slotLoadOf(jobs, s)
+	require.Empty(t, load)
+	require.Empty(t, peak)
+}
+
 // Overflow of a start + seconds sum is a blocking warning and Incomplete, not
-// an error: a reaction of 2^62 s feeding a manufacturing job of 2^62 s ... sums
+// an error: a reaction of 5e18 s feeding a manufacturing job of 5e18 s sums
 // past int64.
 func TestScheduleOverflowBlocking(t *testing.T) {
 	d := patchedPack(t, func(tree map[string]any) {

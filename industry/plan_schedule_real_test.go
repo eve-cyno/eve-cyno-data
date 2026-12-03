@@ -27,8 +27,15 @@ import (
 //	               level = 0.80, Advanced Industry 5 = 0.85) = 1,566,720 s.
 //
 // The chain is copy -> invention -> manufacturing, so the makespan is
-// 55,080 + 979,965 + 1,566,720 = 2,601,765 s. (The plan text's 1,201,437 s
-// was a one-run sketch of the manufacturing job.)
+// 55,080 + 979,965 + 1,566,720 = 2,601,765 s.
+//
+// The plan text's 1,201,437 s differs by 1,201,437 s from this for two reasons.
+// (a) The plan's copy figure of 64,800 s omitted the 0.85 Advanced Industry
+// factor; the right value is 55,080 s. (b) Manufacturing is not a sketch: after
+// T24 (per-copy run caps) the invented copies carry 1 run each, so manufacturing
+// becomes 10 jobs of 1 run, 16 jobs in all, and the expected makespan is
+// 55,080 + 979,965 + 156,672 = 1,191,717 s. Today's single 10-run job is a known
+// gap until T24; this test must change then.
 func TestScheduleIshtarCriticalPath(t *testing.T) {
 	r, _ := ishtarInvention(t, func(in *industry.PlanInput) {
 		in.DefaultPolicy = industry.PolicyBuy
