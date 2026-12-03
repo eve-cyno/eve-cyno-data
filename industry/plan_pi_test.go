@@ -31,7 +31,7 @@ func TestPICyclesRoundUp(t *testing.T) {
 	// 9 are exact (2 and 3 cycles), 1 is one cycle.
 	d := piPack(t, 4, 3)
 	for _, c := range []struct{ dem, cycles, surplus int64 }{{7, 3, 2}, {6, 2, 0}, {9, 3, 0}, {1, 1, 2}} {
-		r, err := Plan(d, piInput(PIPlanned, c.dem))
+		r, err := Plan(d, piInput(PIPlanned, c.dem), Snapshots{})
 		require.NoError(t, err)
 		js := jobsOf(r, 1201)
 		require.Len(t, js, 1, "demand %d", c.dem)
@@ -57,7 +57,7 @@ func TestPICyclesAddAcrossConsumers(t *testing.T) {
 	// per consumer: demand 7 from two targets (4 + 3 is one target of 7).
 	d := piPack(t, 4, 3)
 	in := miniInput(Target{1201, 4}, Target{1201, 3})
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(3), r.Totals.SchematicCycles)
 }
@@ -65,7 +65,7 @@ func TestPICyclesAddAcrossConsumers(t *testing.T) {
 func TestPIDefaultIsLeaf(t *testing.T) {
 	d := piPack(t, 4, 3)
 	in := piInput("", 7)
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 	require.Equal(t, int64(7), buyOf(r.BuyList, 1201))
@@ -80,7 +80,7 @@ func TestPIPerNodeOverride(t *testing.T) {
 	// Global bought, the node planned: the override wins.
 	in := piInput(PIBought, 7)
 	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuild}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1201), 1)
 	require.Equal(t, int64(3), r.Totals.SchematicCycles)
@@ -90,7 +90,7 @@ func TestPIPerNodeOverride(t *testing.T) {
 	// Global planned, the node bought: it is a leaf.
 	in = piInput(PIPlanned, 7)
 	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuy}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 	require.Equal(t, int64(7), buyOf(r.BuyList, 1201))
@@ -98,28 +98,28 @@ func TestPIPerNodeOverride(t *testing.T) {
 	// An empty node PI inherits the global policy.
 	in = piInput(PIPlanned, 7)
 	in.Decisions = map[NodeKey]NodeDecision{key: {}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1201), 1)
 
 	// A decision on another node leaves this one on the global policy.
 	in = piInput(PIBought, 7)
 	in.Decisions = map[NodeKey]NodeDecision{other: {Choice: ChoiceBuild}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 
 	// A decision whose key has another activity is not this node.
 	in = piInput(PIBought, 7)
 	in.Decisions = map[NodeKey]NodeDecision{{1201, 1}: {Choice: ChoiceBuild}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 
 	// A decision with a bad policy is bad input.
 	in = piInput(PIPlanned, 7)
 	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: "maybe"}}
-	_, err = Plan(d, in)
+	_, err = Plan(d, in, Snapshots{})
 	require.ErrorIs(t, err, ErrBadInput)
 }
 
@@ -136,7 +136,7 @@ func TestPIOverrideBothPoliciesOneRun(t *testing.T) {
 	in := miniInput(Target{1201, 5}, Target{1202, 5})
 	in.PI = PIBought
 	in.Decisions = map[NodeKey]NodeDecision{{1201, 0}: {Choice: ChoiceBuild}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1201), 1)
 	require.Empty(t, jobsOf(r, 1202))
@@ -155,7 +155,7 @@ func TestPIMarketOnlyStaysLeaf(t *testing.T) {
 	in := miniInput(Target{3004, 7})
 	in.PI = PIPlanned
 	in.Decisions = map[NodeKey]NodeDecision{{3004, 0}: {Choice: ChoiceBuild}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 3004))
 	require.Equal(t, int64(7), buyOf(r.BuyList, 3004))
@@ -168,7 +168,7 @@ func TestPIOverflowIsBlockingWarning(t *testing.T) {
 	// int64_overflow warning, no job and no demand on its input; the plan is
 	// still returned (ruling 1).
 	d := piPack(t, float64(1<<62), 3)
-	r, err := Plan(d, piInput(PIPlanned, 7))
+	r, err := Plan(d, piInput(PIPlanned, 7), Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 	require.Equal(t, int64(0), r.Totals.SchematicCycles)
@@ -217,7 +217,7 @@ func TestPIOverflowLeavesInputWithoutDemand(t *testing.T) {
 	d := piTwoPack(t, func(s1, s2, tree map[string]any) {
 		s2["In"] = []any{map[string]any{"Type": 1201, "N": bigN("4611686018427387904")}}
 	})
-	r, err := Plan(d, miniInput(Target{1202, 7}))
+	r, err := Plan(d, miniInput(Target{1202, 7}), Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, warnCodes(r, "int64_overflow"), 1)
 	require.Equal(t, int32(1202), warnCodes(r, "int64_overflow")[0].TypeID)
@@ -236,7 +236,7 @@ func TestPIHugeDemandIsImplausible(t *testing.T) {
 		act := activityOf(blueprintOf(tree, 2001), 1)
 		act["Mats"] = []any{map[string]any{"Type": 1201, "N": bigN("6917529027641081856")}}
 	})
-	r, err := Plan(d, miniInput(Target{1001, 1}))
+	r, err := Plan(d, miniInput(Target{1001, 1}), Snapshots{})
 	require.NoError(t, err)
 	requireBlocked(t, r, "demand_implausible", 1201)
 	require.Empty(t, warnCodes(r, "int64_overflow"))
@@ -253,7 +253,7 @@ func TestPISecondsOverflow(t *testing.T) {
 		act := activityOf(blueprintOf(tree, 2001), 1)
 		act["Mats"] = []any{map[string]any{"Type": 1201, "N": bigN("1000000000000000")}}
 	})
-	r, err := Plan(d, miniInput(Target{1001, 1}))
+	r, err := Plan(d, miniInput(Target{1001, 1}), Snapshots{})
 	require.NoError(t, err)
 	requireBlocked(t, r, "int64_overflow", 1201)
 	require.Equal(t, int64(0), r.Totals.SchematicCycles)

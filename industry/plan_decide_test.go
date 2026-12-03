@@ -26,7 +26,7 @@ func chainPlan(t *testing.T, mod func(*PlanInput)) *PlanResult {
 	t.Helper()
 	in := miniInput(Target{1002, 1})
 	mod(&in)
-	r, err := Plan(chainPack(t), in)
+	r, err := Plan(chainPack(t), in, Snapshots{})
 	require.NoError(t, err)
 	return r
 }
@@ -152,11 +152,11 @@ func TestDecidedLeafKeepsItsKey(t *testing.T) {
 	// plans it.
 	d := piPack(t, 4, 3)
 	in := piInput(PIBought, 7)
-	r2, err := Plan(d, in)
+	r2, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, NodeKey{1201, 0}, *nodeOf(t, r2, 1201).Key)
 	in.Decisions = map[NodeKey]NodeDecision{*nodeOf(t, r2, 1201).Key: {Choice: ChoiceBuild}}
-	r2, err = Plan(d, in)
+	r2, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r2, 1201), 1)
 }
@@ -176,12 +176,12 @@ func TestPolicyBuyKeepsPlannedPI(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	in.DefaultPolicy = PolicyBuy
 	in.PI = PIPlanned
-	r, err := Plan(piChain(t), in)
+	r, err := Plan(piChain(t), in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1201), 1)
 
 	in.PI = PIBought
-	r, err = Plan(piChain(t), in)
+	r, err = Plan(piChain(t), in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 }
@@ -194,42 +194,33 @@ func TestChoiceOnPIKeyBeatsGlobalPI(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	in.PI = PIBought
 	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuild}}
-	r, err := Plan(piChain(t), in)
+	r, err := Plan(piChain(t), in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1201), 1)
 
 	in.PI = PIPlanned
 	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceBuy}}
-	r, err = Plan(piChain(t), in)
+	r, err = Plan(piChain(t), in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 
 	in.Decisions = map[NodeKey]NodeDecision{key: {Choice: ChoiceStock}}
-	r, err = Plan(piChain(t), in)
+	r, err = Plan(piChain(t), in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, jobsOf(r, 1201))
 }
 
-func TestGoalKeepWarnsNotUsed(t *testing.T) {
+// Goal keep is read since T20: without stock it plans the whole quantity, as
+// build does, and warns nothing (TestKeepGoalShortfall covers stock).
+func TestGoalKeepWithoutStockBuilds(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1001, 1})
-	r, err := Plan(d, in)
-	require.NoError(t, err)
-	require.Empty(t, warnCodes(r, "input_not_used"))
-
 	in.Targets[0].Goal = GoalKeep
-	r, err = Plan(d, in)
-	require.NoError(t, err)
-	ws := warnCodes(r, "input_not_used")
-	require.Len(t, ws, 1)
-	require.Contains(t, ws[0].Detail, "goal")
-	require.NotEqual(t, "blocking", ws[0].Severity)
-	require.Len(t, jobsOf(r, 1001), 1, "keep plans as build")
-
-	in.Targets[0].Goal = GoalBuild
-	r, err = Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, warnCodes(r, "input_not_used"))
+	require.Len(t, jobsOf(r, 1001), 1, "keep with no stock plans as build")
+	require.Equal(t, int64(173), buyOf(r.BuyList, 3001))
 }
 
 func TestCheapestWithoutPriceWarns(t *testing.T) {
@@ -250,35 +241,33 @@ func TestCheapestWithoutPriceWarns(t *testing.T) {
 	require.Empty(t, warnCodes(r, "price_missing"))
 }
 
-func TestStockWarnsAndBuys(t *testing.T) {
+// Stock is netted since T20: a stock decision with no stock listed buys the
+// whole demand and no longer warns stock_not_modeled (TestStockDecisionNets
+// covers listed stock).
+func TestStockDecisionWithoutStockBuys(t *testing.T) {
 	r := chainPlan(t, func(in *PlanInput) {
 		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceStock}}
 	})
 	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
-	ws := warnCodes(r, "stock_not_modeled")
-	require.Len(t, ws, 1)
-	require.Equal(t, int32(1001), ws[0].TypeID)
-	// A stock decision on a type the plan does not reach says nothing.
-	r = chainPlan(t, func(in *PlanInput) {
-		in.Decisions = map[NodeKey]NodeDecision{{1003, 1}: {Choice: ChoiceStock}}
-	})
 	require.Empty(t, warnCodes(r, "stock_not_modeled"))
+	require.Empty(t, r.HaulList)
 }
 
 func TestCarriedFieldsWarnNotUsed(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
-	r, err := Plan(d, miniInput(Target{1001, 1}))
+	r, err := Plan(d, miniInput(Target{1001, 1}), Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, warnCodes(r, "input_not_used"))
 
 	in := miniInput(Target{1001, 1})
-	in.StockPlaces = []int64{60003760}
+	in.Facilities = map[string]Facility{"a": {}}
 	in.PriceBasis = "sell"
-	r, err = Plan(d, in)
+	in.StockPlaces = []int64{60003760} // read since T20: no warning
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	ws := warnCodes(r, "input_not_used")
 	require.Len(t, ws, 2)
-	require.Contains(t, ws[0].Detail+ws[1].Detail, "stockPlaces")
+	require.Contains(t, ws[0].Detail+ws[1].Detail, "facilities")
 	require.Contains(t, ws[0].Detail+ws[1].Detail, "priceBasis")
 }
 
@@ -294,7 +283,8 @@ func TestPlanInputCarriedFieldList(t *testing.T) {
 		AssistPins:     json.RawMessage(`{}`),
 		PriceBasis:     "x",
 	}
-	require.Equal(t, []string{"facilities", "blueprints", "splits", "stockPlaces", "reserve",
+	// blueprints and stockPlaces are read since T20.
+	require.Equal(t, []string{"facilities", "splits", "reserve",
 		"assignmentUnit", "assistPins", "priceBasis"}, carriedFields(in))
 	// rigOverlap is read by the planner, so setting it alone carries nothing.
 	require.Empty(t, carriedFields(PlanInput{RigOverlap: RigOverlapStrongest}))
@@ -378,7 +368,7 @@ func TestEmptyPIIsValidAndBought(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	in.PI = ""
 	require.NoError(t, validate(in))
-	_, err := Plan(d, in)
+	_, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 }
 
@@ -391,12 +381,12 @@ func TestPIPolicyOfDecision(t *testing.T) {
 
 func TestUnknownTargetTypeIsBadInputAndUnknownType(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
-	_, err := Plan(d, miniInput(Target{999999, 1}))
+	_, err := Plan(d, miniInput(Target{999999, 1}), Snapshots{})
 	require.Error(t, err)
 	require.True(t, errors.Is(err, ErrBadInput))
 	require.True(t, errors.Is(err, ErrUnknownType))
 	require.Contains(t, err.Error(), "targets[0].typeId")
-	_, err = Plan(d, miniInput(Target{1001, 1}, Target{999999, 1}))
+	_, err = Plan(d, miniInput(Target{1001, 1}, Target{999999, 1}), Snapshots{})
 	require.Contains(t, err.Error(), "targets[1].typeId")
 }
 
@@ -444,7 +434,7 @@ func TestCheapestWithoutPriceWarnsForReaction(t *testing.T) {
 	})
 	in := miniInput(Target{1002, 1})
 	in.DefaultPolicy = PolicyCheapest
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	ws := warnCodes(r, "price_missing")
 	require.Len(t, ws, 1)

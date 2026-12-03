@@ -139,11 +139,11 @@ func TestRealHandleBlockingLines(t *testing.T) {
 func TestRealHandleRecoversPanic(t *testing.T) {
 	ls := readLines(t)
 	boom := true
-	h := newHandler(defaultLoad, func(d *industry.Data, in industry.PlanInput) (*industry.PlanResult, error) {
+	h := newHandler(defaultLoad, func(d *industry.Data, in industry.PlanInput, s industry.Snapshots) (*industry.PlanResult, error) {
 		if boom {
 			panic("boom")
 		}
-		return industry.Plan(d, in)
+		return industry.Plan(d, in, s)
 	})
 	r := call(t, h, ls["avatar-pi-bought"])
 	require.False(t, r.OK)
@@ -156,7 +156,7 @@ func TestRealHandleRecoversPanic(t *testing.T) {
 
 func TestRealHandleMapsErrors(t *testing.T) {
 	ls := readLines(t)
-	h := newHandler(defaultLoad, func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
+	h := newHandler(defaultLoad, func(*industry.Data, industry.PlanInput, industry.Snapshots) (*industry.PlanResult, error) {
 		return nil, errors.Join(industry.ErrCycle)
 	})
 	require.Equal(t, "cycle", call(t, h, ls["avatar-pi-bought"]).Error.Code)

@@ -2,9 +2,16 @@ package industry
 
 import "sort"
 
-// Plan runs the demand pass over the recipe graph of the targets.
-func Plan(d *Data, in PlanInput) (*PlanResult, error) {
+// Plan runs the demand pass over the recipe graph of the targets, netted
+// against the user's assets in snap.
+func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 	if err := validate(in); err != nil {
+		return nil, err
+	}
+	if err := validateBlueprintInputs(in); err != nil {
+		return nil, err
+	}
+	if err := validateSnap(snap); err != nil {
 		return nil, err
 	}
 	targets, err := mergeTargets(in.Targets)
@@ -31,8 +38,12 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 		return nil, err
 	}
 	p := newPlanner(d, in, g, targets)
+	p.initSnap(snap)
 	dcd.notes(p)
 	for _, f := range carriedFields(in) {
+		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
+	}
+	for _, f := range snapCarried(in, snap) {
 		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
 	}
 	p.decideNodes()

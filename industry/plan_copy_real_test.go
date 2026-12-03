@@ -34,7 +34,7 @@ func realInventionWith(t *testing.T, edit func(*industry.PlanInput), targets ...
 	if edit != nil {
 		edit(&in)
 	}
-	r, err := industry.Plan(d, in)
+	r, err := industry.Plan(d, in, industry.Snapshots{})
 	require.NoError(t, err)
 	return r
 }

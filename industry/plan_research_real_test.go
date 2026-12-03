@@ -32,7 +32,7 @@ func TestRealResearchBlueprint971(t *testing.T) {
 		r, err := industry.Plan(d, industry.PlanInput{
 			Targets: []industry.TargetInput{{TypeID: target, Quantity: 1}}, PI: industry.PIBought,
 			Manufacturing: npc, Reactions: npc, Research: rq,
-		})
+		}, industry.Snapshots{})
 		require.NoError(t, err)
 		return r
 	}
@@ -75,7 +75,7 @@ func TestRealResearchAndCopyRigTerm(t *testing.T) {
 	lab := industry.Facility{StructureTypeID: 35827, RigTypeIDs: []int32{37182}, Security: "null"}
 	plan := func(in industry.PlanInput) *industry.PlanResult {
 		in.Manufacturing, in.Reactions = lab, lab
-		r, err := industry.Plan(d, in)
+		r, err := industry.Plan(d, in, industry.Snapshots{})
 		require.NoError(t, err)
 		return r
 	}

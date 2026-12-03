@@ -249,7 +249,7 @@ func TestInventionListingT1BlueprintAsMaterial(t *testing.T) {
 	// input, not on the buy list.
 	in := miniInput(Target{1003, 3})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	ij := jobsOf(r, 2003)
 	require.NotEmpty(t, ij)

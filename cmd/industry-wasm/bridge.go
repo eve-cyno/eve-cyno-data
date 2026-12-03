@@ -28,14 +28,24 @@ func defaultLoad() (*industry.Data, error) {
 // injected; a failed or panicking load is not cached, so the next call retries.
 type handler struct {
 	load func() (*industry.Data, error)
-	plan func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error)
+	plan planFunc
 
 	mu   sync.Mutex
 	data *industry.Data
 }
 
-func newHandler(load func() (*industry.Data, error),
-	plan func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error)) *handler {
+// planFunc is the shape of industry.Plan.
+type planFunc func(*industry.Data, industry.PlanInput, industry.Snapshots) (*industry.PlanResult, error)
+
+// planParams is the params of a Plan request: the plan input, plus the
+// optional snapshots of the user's assets beside its fields. A request
+// without "snapshots" is the format of before and plans against no assets.
+type planParams struct {
+	industry.PlanInput
+	Snapshots industry.Snapshots `json:"snapshots"`
+}
+
+func newHandler(load func() (*industry.Data, error), plan planFunc) *handler {
 	return &handler{load: load, plan: plan}
 }
 
@@ -130,11 +140,11 @@ func (h *handler) handle(line []byte) (out []byte) {
 		}
 		return succeed(id, rigs(d, p.TypeIDs))
 	case "Plan":
-		var in industry.PlanInput
+		var in planParams
 		if err := strict(req.Params, &in); err != nil {
 			return fail(id, "bad_request", "plan params are invalid")
 		}
-		res, err := h.plan(d, in)
+		res, err := h.plan(d, in.PlanInput, in.Snapshots)
 		if err != nil {
 			return mapErr(id, err)
 		}

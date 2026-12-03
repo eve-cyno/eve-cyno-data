@@ -113,7 +113,7 @@ func TestPlanSharedFeedTwoConsumerNodes(t *testing.T) {
 	})
 	in := miniInput(Target{1001, 80}, Target{1002, 60})
 	in.Split = SplitPolicy{MaxProductionLimit: true}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1101), 14)
 	require.Len(t, jobsOf(r, 1001), 2)
@@ -140,7 +140,7 @@ func TestPlanNeedsOrderedNumerically(t *testing.T) {
 		act["Mats"] = append(act["Mats"].([]any),
 			map[string]any{"Type": 999.0, "N": 1.0}, map[string]any{"Type": 1101.0, "N": 1.0})
 	})
-	r, err := Plan(d, miniInput(Target{1002, 5}))
+	r, err := Plan(d, miniInput(Target{1002, 5}), Snapshots{})
 	require.NoError(t, err)
 	jobs := jobsOf(r, 1002)
 	require.Len(t, jobs, 1)

@@ -50,8 +50,36 @@ const (
 	planLine = `{"id":"p1","op":"Plan","params":{"targets":[{"typeId":1001,"quantity":1}]}}`
 )
 
-func okPlan(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
+func okPlan(*industry.Data, industry.PlanInput, industry.Snapshots) (*industry.PlanResult, error) {
 	return &industry.PlanResult{}, nil
+}
+
+// TestHandlerPassesSnapshots pins the Plan params: "snapshots" sits beside
+// the plan input fields, reaches the plan function apart from them, and is
+// decoded as strictly as they are; a request without it is unchanged.
+func TestHandlerPassesSnapshots(t *testing.T) {
+	var gotIn industry.PlanInput
+	var gotSnap industry.Snapshots
+	h := newHandler(miniLoad(t, new(int)), func(_ *industry.Data, in industry.PlanInput, s industry.Snapshots) (*industry.PlanResult, error) {
+		gotIn, gotSnap = in, s
+		return &industry.PlanResult{}, nil
+	})
+	line := `{"id":"s1","op":"Plan","params":{"targets":[{"typeId":1001,"quantity":1}],"stockPlaces":[7],` +
+		`"snapshots":{"stock":{"7":{"3001":1000}},"blueprints":[{"type":2001,"me":10,"te":20,"runs":0,"isCopy":false,"place":7}]}}}`
+	require.True(t, call(t, h, []byte(line)).OK)
+	require.Equal(t, []int64{7}, gotIn.StockPlaces)
+	require.Equal(t, map[int64]map[int32]int64{7: {3001: 1000}}, gotSnap.Stock)
+	require.Len(t, gotSnap.Blueprints, 1)
+	require.Equal(t, int64(10), gotSnap.Blueprints[0].ME)
+
+	gotSnap = industry.Snapshots{Stock: map[int64]map[int32]int64{1: {1: 1}}}
+	require.True(t, call(t, h, []byte(planLine)).OK)
+	require.Nil(t, gotSnap.Stock, "a request without snapshots plans against none")
+
+	bad := `{"id":"s2","op":"Plan","params":{"targets":[{"typeId":1001,"quantity":1}],"snapshots":{"bogus":1}}}`
+	r := call(t, h, []byte(bad))
+	require.False(t, r.OK)
+	require.Equal(t, "bad_request", r.Error.Code)
 }
 
 func TestHandlerFramingAndErrors(t *testing.T) {
@@ -86,7 +114,7 @@ func TestHandlerMapsPlanErrors(t *testing.T) {
 	} {
 		err := c.err
 		calls := 0
-		h := newHandler(miniLoad(t, &calls), func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
+		h := newHandler(miniLoad(t, &calls), func(*industry.Data, industry.PlanInput, industry.Snapshots) (*industry.PlanResult, error) {
 			return nil, err
 		})
 		r := call(t, h, []byte(planLine))
@@ -99,7 +127,7 @@ func TestHandlerMapsPlanErrors(t *testing.T) {
 
 func TestHandlerRecoversPlanPanic(t *testing.T) {
 	boom := true
-	h := newHandler(miniLoad(t, new(int)), func(*industry.Data, industry.PlanInput) (*industry.PlanResult, error) {
+	h := newHandler(miniLoad(t, new(int)), func(*industry.Data, industry.PlanInput, industry.Snapshots) (*industry.PlanResult, error) {
 		if boom {
 			panic("boom")
 		}

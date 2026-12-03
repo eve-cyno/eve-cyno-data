@@ -12,6 +12,9 @@ type Facility struct {
 	StructureTypeID int32   `json:"structureTypeId"`
 	RigTypeIDs      []int32 `json:"rigTypeIds"`
 	Security        string  `json:"security"`
+	// PlaceID is the station or structure the facility is, 0 when unknown.
+	// The haul list moves stock from other places to it.
+	PlaceID int64 `json:"placeId,omitempty"`
 }
 
 // Skills holds the trained levels (0 to 5) that shorten jobs, and the

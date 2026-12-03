@@ -26,10 +26,12 @@ type PlanInventionInfo struct {
 	Attempts int64 `json:"attempts"`
 }
 
-// PlanBlueprint is the blueprint requirement of a copy node: the Tech I
-// original that is copied. It is never bought. Source is "owned" when a
-// blueprint snapshot lists it and "assumed" when none does; an assumed
-// original costs nothing in the totals.
+// PlanBlueprint is the blueprint a node uses. On a copy node it is the Tech I
+// original that is copied, "owned" when a blueprint snapshot lists it at a
+// stock place and "assumed" when none does; an assumed original costs nothing
+// in the totals. On a manufacturing node it is set only when an owned
+// blueprint makes runs ("owned", with the ME and TE of the first job). It is
+// never bought.
 type PlanBlueprint struct {
 	TypeID int32  `json:"typeId"`
 	Source string `json:"source"`
@@ -37,12 +39,16 @@ type PlanBlueprint struct {
 	TE     int64  `json:"te"`
 }
 
-// PlanNode is one type of the recipe graph with its demand.
+// PlanNode is one type of the recipe graph with its demand. Stock and WIP are
+// the parts of the demand the user's stock and the project's work in progress
+// meet (spec 10.3); the node builds or buys the rest.
 type PlanNode struct {
 	TypeID      int32    `json:"typeId"`
 	Kind        NodeKind `json:"kind"`
 	Depth       int      `json:"depth"`
 	Demand      int64    `json:"demand"`
+	Stock       int64    `json:"stock,omitempty"`
+	WIP         int64    `json:"wip,omitempty"`
 	Runs        int64    `json:"runs"`
 	UnitsPerRun int64    `json:"unitsPerRun"`
 	Produced    int64    `json:"produced"`
@@ -72,8 +78,10 @@ type PlanResearchInfo struct {
 // research of a blueprint that is manufactured in the plan, from the plan's ME
 // to the top of the research table. Seconds is the research time with the
 // plan's facility and skills; MaterialSaved is the material the plan's jobs
-// would save at the top level. Source is "assumed" while no blueprint
-// snapshot lists the original.
+// would save at the top level. Source is "owned", from the original's ME,
+// when a blueprint snapshot lists the original at a stock place, else
+// "assumed" from the plan's ME. A blueprint owned only as copies gets no
+// suggestion: a copy cannot be researched.
 type PlanSuggestion struct {
 	Kind            string    `json:"kind"`
 	BlueprintTypeID int32     `json:"blueprintTypeId"`
@@ -130,7 +138,15 @@ type PlanPad struct {
 // A producer whose whole output falls short gives its last job. A consumer of
 // an invention node is the exception: invention succeeds only by chance and
 // the node is sized to all its attempts, so the consumer always gets the last
-// invention job of the node, never an allocation by maximum yield. The
+// invention job of the node, never an allocation by maximum yield.
+//
+// Stock and invention: the stock is the netted stock and WIP of the type (the
+// part that meets the plan's own consumers). A Tech II job that runs on an
+// owned copy has no invention entry; only jobs on invented runs wait for the
+// last invention job. When stock meets the whole Tech II demand there is no
+// job, so no invention and no entry; when it meets part of it, the remaining
+// jobs keep their entries. A consumer whose need the stock covers has no entry
+// for the producer, whatever the producer's kind. The
 // earliest start of a job is the latest finish of the producer job Through
 // over its Needs. Entries are ordered numerically by type id, then activity
 // (not by string order).
@@ -226,6 +242,7 @@ type PlanResult struct {
 	Jobs          []PlanJob        `json:"jobs"`
 	BuyList       []BuyItem        `json:"buyList"`
 	Surplus       []PlanQty        `json:"surplus"`
+	HaulList      []HaulItem       `json:"haulList"`
 	Totals        PlanTotals       `json:"totals"`
 	Warnings      []PlanWarning    `json:"warnings"`
 	Suggestions   []PlanSuggestion `json:"suggestions,omitempty"`
@@ -279,7 +296,8 @@ var warningSeverity = map[string]string{
 	"copy_recipe_missing":     SeverityWarn,
 	"blueprint_assumed":       SeverityWarn,
 	"price_missing":           SeverityWarn,
-	"stock_not_modeled":       SeverityWarn,
+	"stock_not_modeled":       SeverityWarn, // no longer emitted: stock is netted
+	"blueprint_runs_short":    SeverityWarn,
 	"thirty_day_unbounded":    SeverityWarn,
 	"market_only":             SeverityWarn,
 	"rig_disallowed_highsec":  SeverityWarn,

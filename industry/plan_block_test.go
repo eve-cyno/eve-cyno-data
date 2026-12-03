@@ -52,7 +52,7 @@ func TestPlanWarnsTooManyJobs(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1001, 1_000_000_000_000})
 	in.Split = SplitPolicy{MaxProductionLimit: true}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	requireBlocked(t, r, "job_limit", 1001)
 	require.Contains(t, blockingCodes(r, "job_limit")[0].Detail, "100000")
@@ -68,7 +68,7 @@ func TestPlanWarnsTooManyJobs(t *testing.T) {
 // demand_implausible, which needs a sum that still fits).
 func TestPlanWarnsInt64Overflow(t *testing.T) {
 	d := miniWithMat(t, "10000000")
-	r, err := Plan(d, miniInput(Target{1001, 1_000_000_000_000}))
+	r, err := Plan(d, miniInput(Target{1001, 1_000_000_000_000}), Snapshots{})
 	require.NoError(t, err)
 	requireBlocked(t, r, "int64_overflow", 1001)
 	require.Empty(t, blockingCodes(r, "demand_implausible"))
@@ -99,7 +99,7 @@ func TestDemandAddOverflow(t *testing.T) {
 // plans its job.
 func TestDemandImplausible(t *testing.T) {
 	d := miniWithMat(t, "10000")
-	r, err := Plan(d, miniInput(Target{1001, 1_000_000_000_000}))
+	r, err := Plan(d, miniInput(Target{1001, 1_000_000_000_000}), Snapshots{})
 	require.NoError(t, err)
 	ws := blockingCodes(r, "demand_implausible")
 	require.Len(t, ws, 1)
@@ -110,7 +110,7 @@ func TestDemandImplausible(t *testing.T) {
 	require.Empty(t, blockingCodes(r, "int64_overflow"))
 	// Exactly maxDemand is still plausible.
 	d = miniWithMat(t, "1000")
-	r, err = Plan(d, miniInput(Target{1001, 1_000_000_000_000}))
+	r, err = Plan(d, miniInput(Target{1001, 1_000_000_000_000}), Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, blockingCodes(r, "demand_implausible"))
 	require.False(t, r.Totals.Incomplete)
@@ -127,9 +127,9 @@ func TestBlockingNodeDoesNotStarveOthers(t *testing.T) {
 	both.Split = split
 	one := miniInput(Target{1002, 7})
 	one.Split = split
-	rb, err := Plan(d, both)
+	rb, err := Plan(d, both, Snapshots{})
 	require.NoError(t, err)
-	ro, err := Plan(d, one)
+	ro, err := Plan(d, one, Snapshots{})
 	require.NoError(t, err)
 	requireBlocked(t, rb, "job_limit", 1001)
 	require.False(t, ro.Totals.Incomplete)
@@ -165,7 +165,7 @@ func TestBlockedNodeRollsBackItsDemand(t *testing.T) {
 	}
 	d, err := LoadPack(gz(t, []byte(s)))
 	require.NoError(t, err)
-	r, err := Plan(d, miniInput(Target{1001, 1_000_000_000_000}, Target{1002, 1_000_000_000_000}))
+	r, err := Plan(d, miniInput(Target{1001, 1_000_000_000_000}, Target{1002, 1_000_000_000_000}), Snapshots{})
 	require.NoError(t, err)
 	ws := blockingCodes(r, "int64_overflow")
 	require.Len(t, ws, 1, "%+v", r.Warnings)
@@ -200,7 +200,7 @@ func TestBlockedSplitNodeDropsItsJobs(t *testing.T) {
 	require.NoError(t, err)
 	in := miniInput(Target{1001, 40_000}, Target{1002, 100_000})
 	in.Split = SplitPolicy{MaxProductionLimit: true}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	ws := blockingCodes(r, "int64_overflow")
 	require.Len(t, ws, 1, "%+v", r.Warnings)
@@ -226,7 +226,7 @@ func TestInventionJobLimit(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1003, 1_520_000})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	ws := blockingCodes(r, "job_limit")
 	require.Len(t, ws, 1, "%+v", r.Warnings)
@@ -257,7 +257,7 @@ func TestCopyJobLimit(t *testing.T) {
 // warning instead of ErrCycle, and pushes no demand.
 func TestPlanWarnsRecipeCycle(t *testing.T) {
 	d := loadTestPack(t, "mini-cycle.json")
-	r, err := Plan(d, PlanInput{Targets: TargetInputs(Target{1, 3}), Manufacturing: npc, Reactions: npc})
+	r, err := Plan(d, PlanInput{Targets: TargetInputs(Target{1, 3}), Manufacturing: npc, Reactions: npc}, Snapshots{})
 	require.NoError(t, err)
 	requireBlocked(t, r, "recipe_cycle", 1)
 	require.Empty(t, jobsOf(r, 2))

@@ -28,7 +28,7 @@ func ishtarInvention(t *testing.T, mod func(*industry.PlanInput)) (*industry.Pla
 	if mod != nil {
 		mod(&in)
 	}
-	r, err := industry.Plan(d, in)
+	r, err := industry.Plan(d, in, industry.Snapshots{})
 	require.NoError(t, err)
 	for i := range r.Nodes {
 		if r.Nodes[i].Kind == industry.KindInvention {

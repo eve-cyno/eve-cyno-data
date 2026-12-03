@@ -294,7 +294,7 @@ func TestRealRigApplicability(t *testing.T) {
 
 func realPlan(t *testing.T, d *industry.Data, in industry.PlanInput) *industry.PlanResult {
 	t.Helper()
-	r, err := industry.Plan(d, in)
+	r, err := industry.Plan(d, in, industry.Snapshots{})
 	require.NoError(t, err)
 	return r
 }

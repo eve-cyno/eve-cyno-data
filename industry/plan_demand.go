@@ -156,9 +156,18 @@ type planner struct {
 	buy      map[int32]int64
 	nodeJobs [][]string
 	deps     []depRec
-	// stock is the stock that meets the demand of a type before any producer
-	// job does (see Need). Nothing fills it until netting (T20).
+	// stock is the stock and WIP that meet the inner demand of a type before
+	// any producer job does (see Need); net fills it, and src says where each
+	// unit of it is (the hauler reads it).
 	stock map[int32]int64
+	src   map[int32][]haulSrc
+	// snap is the snapshots, places the listed stock places in order, owned
+	// the blueprints owned there, and keep and build the target quantities of
+	// each type by goal (initSnap).
+	snap        Snapshots
+	places      []int64
+	owned       map[int32]*ownedBP
+	keep, build map[int32]int64
 	// undo journals the demand changes of the node being decided, so a
 	// blocked node pushes no demand (decideNodes rolls them back).
 	undo []undoRec
@@ -172,7 +181,7 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 			Rules:   Rules(),
 			Targets: targets,
 			Nodes:   make([]PlanNode, 0, len(g.Nodes)),
-			Jobs:    []PlanJob{}, BuyList: []BuyItem{}, Surplus: []PlanQty{},
+			Jobs:    []PlanJob{}, BuyList: []BuyItem{}, Surplus: []PlanQty{}, HaulList: []HaulItem{},
 		},
 		warns:     warnSet{},
 		byType:    map[int32]int{},

@@ -64,95 +64,156 @@ func overlapText(ovs []RigOverlapNote) string {
 	return strings.Join(parts, "; ")
 }
 
-// produce plans a manufacturing or reaction node: facility terms, run split
-// and one PlanJob per cut.
+// runSeg is a share of the runs of a node that one blueprint makes: an owned
+// original or copy, the invented copies, or the assumed blueprint.
+type runSeg struct {
+	runs, me, te int64
+	invented     bool
+}
+
+// segments cuts the runs of a manufacturing or reaction node by the blueprint
+// that makes them. A reaction formula and an owned original make all runs. Else
+// the owned copies make what their runs allow, in snapshot order, and the
+// invented copies (a Tech II node) or the assumed blueprint the rest; the
+// assumed blueprint after owned copies gets blueprint_runs_short. There is at
+// least one segment. owned says the node uses an owned blueprint.
+func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned bool) {
+	bp := gn.Producer.BlueprintID
+	var base runSeg
+	if gn.Kind == KindReaction {
+		base = runSeg{runs: runsTotal}
+	} else if o := p.owned[bp]; o != nil && o.bpo != nil {
+		me, te := p.levels(bp, o.bpo.ME, o.bpo.TE)
+		base, owned = runSeg{runs: runsTotal, me: me, te: te}, true
+	} else {
+		left := runsTotal
+		if o != nil {
+			for _, c := range o.copies {
+				if left == 0 {
+					break
+				}
+				me, te := p.levels(bp, c.ME, c.TE)
+				segs = append(segs, runSeg{runs: min64(left, c.Runs), me: me, te: te})
+				left -= segs[len(segs)-1].runs
+			}
+		}
+		if _, ok := p.invByBP[bp]; ok {
+			me, te := p.inventedMETE()
+			base = runSeg{runs: left, me: me, te: te, invented: true}
+		} else {
+			me, te := p.levels(bp, p.in.ME, p.in.TE)
+			base = runSeg{runs: left, me: me, te: te}
+			if left > 0 && len(segs) > 0 {
+				p.warns.add("blueprint_runs_short", gn.TypeID, "",
+					fmt.Sprintf("the owned copies of blueprint %d have too few runs; %d runs use an assumed blueprint", bp, left))
+			}
+		}
+		owned = len(segs) > 0
+	}
+	if base.runs > 0 || len(segs) == 0 {
+		// A node with no run keeps one empty segment: its terms, run cap and
+		// rules are still read, as before netting.
+		segs = append(segs, base)
+	}
+	return segs, owned
+}
+
+// produce plans a manufacturing or reaction node: the runs by blueprint
+// (segments), then for each its facility terms, run split and one PlanJob per
+// cut. The job ordinals run on across the segments.
 func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	in := p.in
 	pr := gn.Producer
 	runsTotal := ceilDiv64(dem, pr.OutQty)
 	act, fac := int8(1), in.Manufacturing
-	me, te := in.ME, in.TE
 	if gn.Kind == KindReaction {
-		act, fac, me, te = 11, in.Reactions, 0, 0
+		act, fac = 11, in.Reactions
 	}
-	invIdx, invented := -1, false
-	if gn.Kind == KindManufacturing {
-		if k, ok := p.invByBP[pr.BlueprintID]; ok {
-			invIdx, invented = k, true
-			me, te = p.inventedMETE()
+	segs, owned := p.segments(gn, runsTotal)
+	terms := make([]Terms, len(segs))
+	caps := make([]int64, len(segs))
+	for si, sg := range segs {
+		terms[si] = p.facilityTerms(gn.TypeID, act, fac, sg.me, sg.te)
+		if si == 0 {
+			p.termWarnings(terms[0], gn.TypeID)
+			if len(fac.RigTypeIDs) > 0 && len(terms[0].RigTypeIDs) == 0 {
+				p.warns.add("no_rig", gn.TypeID, "", "no installed rig applies to this product")
+			}
 		}
-	}
-	terms := p.facilityTerms(gn.TypeID, act, fac, me, te)
-	p.termWarnings(terms, gn.TypeID)
-	if len(fac.RigTypeIDs) > 0 && len(terms.RigTypeIDs) == 0 {
-		p.warns.add("no_rig", gn.TypeID, "", "no installed rig applies to this product")
-	}
-	cap, be := p.runCap(gn, runsTotal, terms)
-	if be != nil {
-		return be
+		var be *blockErr
+		if caps[si], be = p.runCap(gn, sg.runs, terms[si]); be != nil {
+			return be
+		}
 	}
 	produced, ok := mulChecked(runsTotal, pr.OutQty)
 	if !ok {
 		return block("int64_overflow", "the units produced leave int64; the node has no job")
 	}
-	mm := terms.Material
 	pn.Runs, pn.UnitsPerRun = runsTotal, pr.OutQty
 	pn.Produced = produced
 	pn.Surplus = produced - dem
-	me64, te64 := me, te
+	first := segs[0]
+	me64, te64 := first.me, first.te
 	pn.ME, pn.TE = &me64, &te64
-	left := runsTotal
-	for ord := int64(1); left > 0; ord++ {
-		jr := cap
-		if left < jr {
-			jr = left
-		}
-		left -= jr
-		// jr <= runsTotal, so its output fits whenever produced does.
-		out, _ := mulChecked(jr, pr.OutQty)
-		secs, ok := JobSecondsChecked(jr, pr.Time, terms.Time)
-		if !ok {
-			return block("int64_overflow", "the seconds of one job leave int64; the node has no job")
-		}
-		job := PlanJob{
-			ID: fmt.Sprintf("%d:%d:%d", gn.TypeID, act, ord), TypeID: gn.TypeID, Activity: act,
-			BlueprintTypeID: pr.BlueprintID, Runs: jr, ME: me, TE: te,
-			Outputs: []PlanQty{{gn.TypeID, out}},
-			Modifier: PlanModifier{ME: mm.ME, StructureE4: mm.StructureE4, RigE4: mm.RigE4,
-				SecurityE4: mm.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-			Seconds: secs, Needs: []Need{},
-		}
-		var ins []PlanQty
-		for _, q := range pr.Inputs {
-			rq, ok := RequiredMaterialChecked(jr, q.N, mm)
-			if !ok {
-				return block("int64_overflow", "the quantity of input %d of one job leaves int64; the node has no job", q.Type)
-			}
-			ins = append(ins, PlanQty{q.Type, rq})
-		}
-		var inv int32
-		if invented {
-			inv = pr.BlueprintID
-		}
-		if be := p.addInputs(&job, ins, inv); be != nil {
-			return be
-		}
-		p.res.Jobs = append(p.res.Jobs, job)
-		pn.JobIDs = append(pn.JobIDs, job.ID)
-		// The runs of all jobs sum to runsTotal, so only the plan-wide total
-		// can leave int64.
-		tot := &p.res.Totals.ManufacturingRuns
-		if gn.Kind == KindReaction {
-			tot = &p.res.Totals.ReactionRuns
-		}
-		s, ok := addChecked(*tot, jr)
-		if !ok {
-			return block("int64_overflow", "the run total of the plan leaves int64; the node has no job")
-		}
-		*tot = s
+	if owned {
+		pn.Blueprint = &PlanBlueprint{TypeID: pr.BlueprintID, Source: "owned", ME: first.me, TE: first.te}
 	}
-	if invented {
-		if be := p.addDemand(invIdx, runsTotal, fmt.Sprintf("the invented blueprint %d", pr.BlueprintID)); be != nil {
+	var inventedRuns int64
+	ord := int64(1)
+	for si, sg := range segs {
+		if sg.invented {
+			inventedRuns = sg.runs
+		}
+		cap, mm, tt := caps[si], terms[si].Material, terms[si]
+		for left := sg.runs; left > 0; ord++ {
+			jr := min64(cap, left)
+			left -= jr
+			// jr <= runsTotal, so its output fits whenever produced does.
+			out, _ := mulChecked(jr, pr.OutQty)
+			secs, ok := JobSecondsChecked(jr, pr.Time, tt.Time)
+			if !ok {
+				return block("int64_overflow", "the seconds of one job leave int64; the node has no job")
+			}
+			job := PlanJob{
+				ID: fmt.Sprintf("%d:%d:%d", gn.TypeID, act, ord), TypeID: gn.TypeID, Activity: act,
+				BlueprintTypeID: pr.BlueprintID, Runs: jr, ME: sg.me, TE: sg.te,
+				Outputs: []PlanQty{{gn.TypeID, out}},
+				Modifier: PlanModifier{ME: mm.ME, StructureE4: mm.StructureE4, RigE4: mm.RigE4,
+					SecurityE4: mm.SecurityE4, RigTypeIDs: append([]int32{}, tt.RigTypeIDs...)},
+				Seconds: secs, Needs: []Need{},
+			}
+			var ins []PlanQty
+			for _, q := range pr.Inputs {
+				rq, ok := RequiredMaterialChecked(jr, q.N, mm)
+				if !ok {
+					return block("int64_overflow", "the quantity of input %d of one job leaves int64; the node has no job", q.Type)
+				}
+				ins = append(ins, PlanQty{q.Type, rq})
+			}
+			var inv int32
+			if sg.invented {
+				inv = pr.BlueprintID
+			}
+			if be := p.addInputs(&job, ins, inv); be != nil {
+				return be
+			}
+			p.res.Jobs = append(p.res.Jobs, job)
+			pn.JobIDs = append(pn.JobIDs, job.ID)
+			// The runs of all jobs sum to runsTotal, so only the plan-wide total
+			// can leave int64.
+			tot := &p.res.Totals.ManufacturingRuns
+			if gn.Kind == KindReaction {
+				tot = &p.res.Totals.ReactionRuns
+			}
+			s, ok := addChecked(*tot, jr)
+			if !ok {
+				return block("int64_overflow", "the run total of the plan leaves int64; the node has no job")
+			}
+			*tot = s
+		}
+	}
+	if inventedRuns > 0 {
+		if be := p.addDemand(p.invByBP[pr.BlueprintID], inventedRuns, fmt.Sprintf("the invented blueprint %d", pr.BlueprintID)); be != nil {
 			return be
 		}
 	}
@@ -226,6 +287,10 @@ func (p *planner) inventedMETE() (me, te int64) {
 // inventors (for example a relic and a blueprint) and Invention.Products names
 // none of them; the default is the inventor with the lowest id.
 func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
+	if dem <= 0 {
+		// Owned copies or stock meet the Tech II demand: nothing to invent.
+		return nil
+	}
 	in := p.in
 	pr := gn.Producer
 	dc := p.decryptor()
@@ -392,15 +457,22 @@ func splitBalanced(runs, max int64) []int64 {
 // copyRuns plans a copy node: the copy runs the invention jobs demand, cut
 // into copies of at most the blueprint's copy limit, one copy job each. The
 // Tech I original is a blueprint requirement, never a buy line; the copy
-// materials are inputs of each job.
+// materials are inputs of each job. An original the snapshots list at a stock
+// place is the owned one (its ME and TE, or the input's override); else it is
+// assumed, with blueprint_assumed.
 func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if dem <= 0 {
 		return nil
 	}
 	in := p.in
-	pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "assumed"}
-	p.warns.add("blueprint_assumed", gn.TypeID, "",
-		"no blueprint snapshot lists this Tech I original; it is assumed owned at ME 0 TE 0 and costs nothing in the totals")
+	if o := p.owned[gn.TypeID]; o != nil && o.bpo != nil {
+		me, te := p.levels(gn.TypeID, o.bpo.ME, o.bpo.TE)
+		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "owned", ME: me, TE: te}
+	} else {
+		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "assumed"}
+		p.warns.add("blueprint_assumed", gn.TypeID, "",
+			"no blueprint snapshot lists this Tech I original; it is assumed owned at ME 0 TE 0 and costs nothing in the totals")
+	}
 	cr, ok := p.d.CopyRecipe(gn.TypeID)
 	if !ok {
 		return nil // Expand makes no copy node without a copy recipe; invent warns
@@ -493,9 +565,13 @@ func (f *feed) take(n int64) int {
 	return f.at
 }
 
-// linkJobs gives every job its Needs. The jobs are visited in job order, and
-// each input node hands its output to them in that order (see Need).
+// linkJobs gives every job its Needs and makes the haul list. The jobs are
+// visited in job order, and each input node hands its stock, then its output,
+// to them in that order (see Need); the hauler moves the stock each job takes
+// to the job's facility.
 func (p *planner) linkJobs() {
+	h := &hauler{p: p, at: map[int32]int{}, lines: map[haulKey]int64{}}
+	defer func() { p.res.HaulList = h.list() }()
 	var jobAt map[string]int
 	feeds := map[int]*feed{}
 	feedOf := func(k int) *feed {
@@ -534,6 +610,7 @@ func (p *planner) linkJobs() {
 			}
 		}
 		for _, q := range job.Inputs {
+			h.take(q.TypeID, q.Quantity, p.placeOf(job.Activity))
 			if k, ok := p.byType[q.TypeID]; ok {
 				if t := feedOf(k).take(q.Quantity); t >= 0 {
 					got[p.g.Nodes[k].Key()] = t

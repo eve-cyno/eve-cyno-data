@@ -50,7 +50,7 @@ func TestPlanMiniPerJobRounding(t *testing.T) {
 	in := miniInput(Target{1001, 427})
 	in.ME = 9
 	in.Split = SplitPolicy{MaxProductionLimit: true}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	js := jobsOf(r, 1001)
 	require.Len(t, js, 11)
@@ -79,15 +79,15 @@ func pad2(i int) string {
 
 func TestPlanDeterministicUnderPermutation(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
-	a, err := Plan(d, miniInput(Target{1001, 1}, Target{1002, 1}))
+	a, err := Plan(d, miniInput(Target{1001, 1}, Target{1002, 1}), Snapshots{})
 	require.NoError(t, err)
-	b, err := Plan(d, miniInput(Target{1002, 1}, Target{1001, 1}))
+	b, err := Plan(d, miniInput(Target{1002, 1}, Target{1001, 1}), Snapshots{})
 	require.NoError(t, err)
 	ja, _ := json.Marshal(a)
 	jb, _ := json.Marshal(b)
 	require.Equal(t, string(ja), string(jb))
 	for i := 0; i < 10; i++ {
-		c, err := Plan(d, miniInput(Target{1002, 1}, Target{1001, 1}))
+		c, err := Plan(d, miniInput(Target{1002, 1}, Target{1001, 1}), Snapshots{})
 		require.NoError(t, err)
 		jc, _ := json.Marshal(c)
 		require.Equal(t, string(ja), string(jc))
@@ -96,7 +96,7 @@ func TestPlanDeterministicUnderPermutation(t *testing.T) {
 
 func TestUnsourcedAreMarketOnly(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
-	r, err := Plan(d, miniInput(Target{1002, 1}))
+	r, err := Plan(d, miniInput(Target{1002, 1}), Snapshots{})
 	require.NoError(t, err)
 	var m57442, m3001 *BuyItem
 	for i := range r.BuyList {
@@ -126,15 +126,15 @@ func TestUnsourcedAreMarketOnly(t *testing.T) {
 func TestPlanRejectsBadInput(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1001, 0})
-	_, err := Plan(d, in)
+	_, err := Plan(d, in, Snapshots{})
 	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
 	in = miniInput(Target{1001, 1})
 	in.ME = -1
-	_, err = Plan(d, in)
+	_, err = Plan(d, in, Snapshots{})
 	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
 	in = miniInput(Target{1001, 1})
 	in.PI = "maybe"
-	_, err = Plan(d, in)
+	_, err = Plan(d, in, Snapshots{})
 	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
 }
 
@@ -143,7 +143,7 @@ func TestPlanMiniInventionAndSchematicAndReaction(t *testing.T) {
 	in := miniInput(Target{1003, 3}, Target{1201, 12}, Target{1101, 250})
 	in.ME = 5
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	// invention: P = 0.26*(1+10/30+5/40) = 91/240, copies 3, attempts ceil(3*240/91)=8
 	var inv *PlanNode
@@ -181,11 +181,11 @@ func TestPlanPad(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1001, 1})
 	in.Pad = true
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.NotNil(t, r.Jobs[0].Pad)
 	in.Pad = false
-	r, _ = Plan(d, in)
+	r, _ = Plan(d, in, Snapshots{})
 	require.Nil(t, r.Jobs[0].Pad)
 }
 
@@ -208,7 +208,7 @@ func miniInvention(t *testing.T, qty int64, mod func(*PlanInput)) (*PlanResult, 
 	if mod != nil {
 		mod(&in)
 	}
-	return Plan(d, in)
+	return Plan(d, in, Snapshots{})
 }
 
 func warnCodes(r *PlanResult, code string) []PlanWarning {
@@ -280,10 +280,10 @@ func TestUnknownDecryptorIgnoredWhenInventionOff(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1003, 3})
 	in.Invention = InventionInput{Enabled: false, DecryptorTypeID: 99999}
-	_, err := Plan(d, in)
+	_, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	in.Invention.Enabled = true
-	_, err = Plan(d, in)
+	_, err = Plan(d, in, Snapshots{})
 	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
 }
 
@@ -381,7 +381,7 @@ func TestInventionConfidenceOneCopyBlocks(t *testing.T) {
 	in := miniInput(Target{1003, 1})
 	in.Invention = InventionInput{Enabled: true, DecryptorTypeID: 7001, ConfidenceE4: 9000,
 		Products: map[int32]int32{2001: 2003}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	requireBlocked(t, r, "confidence_unreachable", 2003)
 	w := blockingCodes(r, "confidence_unreachable")[0]
@@ -391,7 +391,7 @@ func TestInventionConfidenceOneCopyBlocks(t *testing.T) {
 	require.NotEmpty(t, jobsOf(r, 1003), "the T2 product still plans its jobs")
 	// The expected rule at the same size still plans: 1 copy, 100000 attempts.
 	in.Invention.ConfidenceE4 = 0
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.False(t, r.Totals.Incomplete)
 	require.Equal(t, int64(100000), inventionNode(t, r).Invention.Attempts)
@@ -468,7 +468,7 @@ func miniCopyPlan(t *testing.T, qty, maxRuns int64, mod func(*PlanInput)) *PlanR
 	if mod != nil {
 		mod(&in)
 	}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	return r
 }
@@ -589,7 +589,7 @@ func TestBlueprintAssumedWarns(t *testing.T) {
 
 func TestNoInventionNoBlueprintWarning(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
-	r, err := Plan(d, miniInput(Target{1001, 5}))
+	r, err := Plan(d, miniInput(Target{1001, 5}), Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, warnCodes(r, "blueprint_assumed"))
 }
@@ -603,7 +603,7 @@ func TestCopyZeroAttemptsPlansNoCopy(t *testing.T) {
 	})
 	in := miniInput(Target{1003, 3})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5, DecryptorTypeID: 7001}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, warnCodes(r, "invention_probability_zero"), 1)
 	// The T2 node still plans and buys, so the totals are not complete.
@@ -628,7 +628,7 @@ func TestInventionZeroProbabilityProducesNothing(t *testing.T) {
 	})
 	in := miniInput(Target{1003, 3})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5, DecryptorTypeID: 7001}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	n := inventionNode(t, r)
 	require.Equal(t, int64(0), n.Runs)
@@ -723,7 +723,7 @@ func TestCopyOneBlueprintTwoInventionsMini(t *testing.T) {
 	})
 	in := miniInput(Target{1003, 7}, Target{1004, 1})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	copyConsumers(t, r)
 	var cruns, iruns [][2]any
@@ -763,7 +763,7 @@ func TestInventorWithoutCopyRecipeConsumesItMini(t *testing.T) {
 	})
 	in := miniInput(Target{1003, 3})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(8), inventionNode(t, r).Invention.Attempts)
 	require.Equal(t, int64(8), buyOf(r.BuyList, 2001))

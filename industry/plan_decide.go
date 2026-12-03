@@ -66,22 +66,14 @@ func piPolicy(dec NodeDecision) PIPolicy {
 }
 
 // notes adds the warnings of the decisions: price_missing for a node the
-// cheapest policy built for lack of a price, stock_not_modeled for a node
-// whose decision is stock.
+// cheapest policy built for lack of a price. A node whose decision is stock is
+// a leaf: decideNodes nets it against the stock and buys the rest.
 func (c *decider) notes(p *planner) {
 	for _, gn := range p.g.Nodes {
 		if gn.Kind == KindManufacturing || gn.Kind == KindReaction {
 			if c.resolve(gn.Key()).Fallback {
 				p.warns.add("price_missing", gn.TypeID, "", "cheapest has no price to compare; the node is built")
 			}
-		}
-	}
-	for _, k := range sortedNodeKeys(c.decisions) {
-		if c.decisions[k].Choice != ChoiceStock {
-			continue
-		}
-		if _, ok := p.byType[k.Type]; ok {
-			p.warns.add("stock_not_modeled", k.Type, "", "stock is not netted yet; the node is bought")
 		}
 	}
 }
@@ -92,20 +84,29 @@ func (c *decider) notes(p *planner) {
 // the plan: it keeps its demand but has no jobs, pushes no demand and adds
 // nothing to the totals, and it gets one blocking warning. The nodes before
 // it are unchanged; the nodes after it see only the demand of the others.
+//
+// Before a node of a type is decided, its demand is netted once against the
+// stock and the WIP (net, spec 10.3); the node builds or buys what is left.
+// Invention and copy nodes make blueprint copies, which are not stock. A
+// blocked node keeps its netting: the stock it counts is still there.
 func (p *planner) decideNodes() {
 	for i, gn := range p.g.Nodes {
 		dem := p.demand[i]
 		pn := PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
 			JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild}
+		left := dem
+		if gn.Kind != KindInvention && gn.Kind != KindCopy && dem <= maxDemand {
+			left = p.net(gn, &pn, dem)
+		}
 		jobs, deps, totals := len(p.res.Jobs), len(p.deps), p.res.Totals
 		p.undo = p.undo[:0]
-		if be := p.decideNode(gn, &pn, dem); be != nil {
+		if be := p.decideNode(gn, &pn, dem, left); be != nil {
 			p.res.Jobs = p.res.Jobs[:jobs]
 			p.deps = p.deps[:deps]
 			p.res.Totals = totals
 			p.rollbackDemand()
 			pn = PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
-				JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild}
+				JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild, Stock: pn.Stock, WIP: pn.WIP}
 			p.warns.add(be.code, gn.TypeID, "", be.detail)
 			p.res.Totals.Incomplete = true
 		}
@@ -114,10 +115,11 @@ func (p *planner) decideNodes() {
 	}
 }
 
-// decideNode decides one node, or says why it is blocked. A node the graph
-// cut out of a recipe cycle is blocked first, then a demand past maxDemand
-// (a leaf too: it is not bought).
-func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
+// decideNode decides one node, or says why it is blocked: dem is its demand,
+// left what the stock and WIP leave of it. A node the graph cut out of a
+// recipe cycle is blocked first, then a demand past maxDemand (a leaf too: it
+// is not bought).
+func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem, left int64) *blockErr {
 	if gn.cycle {
 		return block("recipe_cycle", "the recipe of this type needs the type itself (an SDE recipe loop); the node has no job")
 	}
@@ -127,17 +129,17 @@ func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	}
 	switch gn.Kind {
 	case KindLeaf:
-		if dem > 0 {
-			p.buyAdd(PlanQty{gn.TypeID, dem})
+		if left > 0 {
+			p.buyAdd(PlanQty{gn.TypeID, left})
 		}
 	case KindManufacturing, KindReaction:
-		return p.produce(gn, pn, dem)
+		return p.produce(gn, pn, left)
 	case KindSchematic:
-		return p.schematic(gn, pn, dem)
+		return p.schematic(gn, pn, left)
 	case KindInvention:
-		return p.invent(gn, pn, dem)
+		return p.invent(gn, pn, left)
 	case KindCopy:
-		return p.copyRuns(gn, pn, dem)
+		return p.copyRuns(gn, pn, left)
 	}
 	return nil
 }

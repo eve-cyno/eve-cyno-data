@@ -45,9 +45,9 @@ type ResearchRequest struct {
 }
 
 // TargetGoal says what a target asks for: "build" (or empty) produces the
-// quantity, "keep" keeps it in stock. Until stock is netted (a later task) keep
-// plans like build; C1 makes it a one-shot target (the shortfall at revision
-// time), so the plan quantity is the same.
+// quantity, "keep" keeps it in stock. Keep is a one-shot target (C1): the plan
+// makes the shortfall at revision time, the quantity less the free stock and
+// the project's WIP of the type. A build target is never taken from stock.
 type TargetGoal string
 
 const (
@@ -76,8 +76,8 @@ const (
 	PolicyCheapest Policy = "cheapest"
 )
 
-// Choice is the decision for one node. "stock" is read like "buy" until stock
-// is netted, with the warning stock_not_modeled.
+// Choice is the decision for one node. "stock" makes the node a leaf like
+// "buy": its demand is netted against the stock and the rest is bought.
 type Choice string
 
 const (
@@ -101,8 +101,10 @@ type NodeDecision struct {
 	Pinned    bool   `json:"pinned,omitempty"`
 }
 
-// BlueprintInput is the ME, TE and runs the plan assumes for a blueprint the
-// user does not own; Assumed marks it as an assumption.
+// BlueprintInput is the ME and TE the plan uses for a blueprint: the assumed
+// levels of one the user does not own, an override of the snapshot's levels
+// for one the user owns. Runs is carried (input_not_used); Assumed marks the
+// levels as an assumption.
 type BlueprintInput struct {
 	ME      int64 `json:"me"`
 	TE      int64 `json:"te"`
@@ -135,7 +137,8 @@ type AssignmentUnit struct {
 // The fields from Facilities down are accepted and carried but not read yet;
 // a plan that sets one gets the warning input_not_used for it (see
 // carriedFields) until the task that reads it removes the field from that
-// list.
+// list. Blueprints (ME and TE) and StockPlaces are read: StockPlaces lists the
+// places whose stock and blueprints count, in netting order (see Snapshots).
 type PlanInput struct {
 	Targets       []TargetInput            `json:"targets"`
 	DefaultPolicy Policy                   `json:"defaultPolicy,omitempty"`
@@ -180,18 +183,11 @@ func carriedFields(in PlanInput) []string {
 		}
 	}
 	add(len(in.Facilities) > 0, "facilities")
-	add(len(in.Blueprints) > 0, "blueprints")
 	add(len(in.Splits) > 0, "splits")
-	add(len(in.StockPlaces) > 0, "stockPlaces")
 	add(in.Reserve != nil, "reserve")
 	add(len(in.AssignmentUnit) > 0, "assignmentUnit")
 	add(len(in.AssistPins) > 0, "assistPins")
 	add(in.PriceBasis != "", "priceBasis")
-	keep := false
-	for _, t := range in.Targets {
-		keep = keep || t.Goal == GoalKeep
-	}
-	add(keep, "targets[].goal keep (planned as build)")
 	return out
 }
 

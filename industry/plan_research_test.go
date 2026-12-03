@@ -72,7 +72,7 @@ func TestResearchOptIn(t *testing.T) {
 		{Blueprint: 2001, Activity: 3, FromLevel: 0, ToLevel: 1},
 		{Blueprint: 2001, Activity: 4, FromLevel: 1, ToLevel: 3},
 	}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	te := researchJob(t, r, "2001:3:1")
 	me := researchJob(t, r, "2001:4:1")
@@ -100,7 +100,7 @@ func TestResearchOptIn(t *testing.T) {
 	}
 	// Level 0 -> 2 in one job: 4200 x 250 / 105 = 10000.
 	in.Research = []ResearchRequest{{Blueprint: 2001, Activity: 3, FromLevel: 0, ToLevel: 2}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(10000), researchJob(t, r, "2001:3:1").Seconds)
 }
@@ -119,19 +119,19 @@ func TestResearchSkillTimes(t *testing.T) {
 	for _, act := range []int8{3, 4} {
 		in := base(act)
 		in.Skills.AdvancedIndustry = 5
-		r, err := Plan(d, in)
+		r, err := Plan(d, in, Snapshots{})
 		require.NoError(t, err)
 		id := map[int8]string{3: "2001:3:1", 4: "2001:4:1"}[act]
 		require.Equal(t, int64(3570), researchJob(t, r, id).Seconds, "AdvInd V on activity %d", act)
 		in.Skills.Research, in.Skills.Metallurgy = 5, 5
-		r, err = Plan(d, in)
+		r, err = Plan(d, in, Snapshots{})
 		require.NoError(t, err)
 		require.Equal(t, int64(2678), researchJob(t, r, id).Seconds, "AdvInd V and the research skill on activity %d", act)
 	}
 	// The other research skill does not apply: Metallurgy V on TE research.
 	in := base(3)
 	in.Skills.Metallurgy = 5
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(4200), researchJob(t, r, "2001:3:1").Seconds)
 }
@@ -145,7 +145,7 @@ func TestResearchSkillTimes(t *testing.T) {
 func TestResearchSuggestionNotApplied(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1001, 1})
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, r.Suggestions, 1)
 	s := r.Suggestions[0]
@@ -170,7 +170,7 @@ func TestResearchSuggestionNotApplied(t *testing.T) {
 	// The claim matches a plan that applies ME 3.
 	in3 := miniInput(Target{1001, 1})
 	in3.ME = 3
-	r3, err := Plan(d, in3)
+	r3, err := Plan(d, in3, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(168), qtyOf(r3.Jobs[0].Inputs, 3001))
 	require.Empty(t, r3.Suggestions, "ME is already at the top of the table")
@@ -182,7 +182,7 @@ func TestResearchTableSourceRecorded(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{Blueprint: 2001, Activity: 3, FromLevel: 0, ToLevel: 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var table, scc string
 	for _, w := range warnCodes(r, "rule_unverified") {
@@ -199,7 +199,7 @@ func TestResearchTableSourceRecorded(t *testing.T) {
 	// A plan without research jobs or suggestions makes no research claim.
 	in = miniInput(Target{1002, 1})
 	in.ME = 3
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	for _, w := range warnCodes(r, "rule_unverified") {
 		require.False(t, strings.HasPrefix(w.Detail, "research_"), w.Detail)
@@ -228,7 +228,7 @@ func TestResearchInvalidRequests(t *testing.T) {
 	for _, c := range cases {
 		in := miniInput(Target{1001, 1})
 		in.Research = []ResearchRequest{c.req}
-		r, err := Plan(d, in)
+		r, err := Plan(d, in, Snapshots{})
 		require.NoError(t, err, c.name)
 		bw := blockingCodes(r, "research_invalid")
 		require.Len(t, bw, 1, c.name)
@@ -245,13 +245,13 @@ func TestResearchInvalidRequests(t *testing.T) {
 	// The boundaries are valid: 0 -> 3 at the top of the table.
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 4, 0, 3}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, blockingCodes(r, "research_invalid"))
 	require.Equal(t, int64(23800), researchJob(t, r, "2001:4:1").Seconds)
 	// The same (blueprint, activity) twice: the second is blocked.
 	in.Research = []ResearchRequest{{2001, 4, 0, 1}, {2001, 4, 1, 2}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	bw := blockingCodes(r, "research_invalid")
 	require.Len(t, bw, 1)
@@ -269,7 +269,7 @@ func TestResearchTimeOverflow(t *testing.T) {
 	})
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 3, 0, 2}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	bw := blockingCodes(r, "research_overflow")
 	require.Len(t, bw, 1)
@@ -279,7 +279,7 @@ func TestResearchTimeOverflow(t *testing.T) {
 	}
 	// Level 1 of the same table is 1 x 4200 / 1 = 4200: valid.
 	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(4200), researchJob(t, r, "2001:3:1").Seconds)
 }
@@ -339,7 +339,7 @@ func TestResearchSuggestionFromPlanME(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1001, 1})
 	in.ME = 1
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, r.Suggestions, 1)
 	s := r.Suggestions[0]
@@ -356,13 +356,13 @@ func TestResearchFacilityTerms(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	in.Manufacturing = complexLab
 	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	te := researchJob(t, r, "2001:3:1")
 	require.Equal(t, int64(3570), te.Seconds)
 	require.Equal(t, int64(8500), te.Modifier.StructureE4)
 	in.Research = nil
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, r.Suggestions, 1)
 	require.Equal(t, int64(20230), r.Suggestions[0].Seconds)
@@ -377,12 +377,12 @@ func TestResearchTERequestKeepsMESuggestion(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, r.Suggestions, 1)
 	require.Equal(t, int8(4), r.Suggestions[0].Activity)
 	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, r.Suggestions)
 }
@@ -394,7 +394,7 @@ func TestResearchSuggestionSumsAllJobsOfANode(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1001, 50})
 	in.Split.MaxProductionLimit = true
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 1001), 2)
 	require.Len(t, r.Suggestions, 1)
@@ -405,7 +405,7 @@ func TestResearchSuggestionSumsAllJobsOfANode(t *testing.T) {
 // (2.91 -> 3) and the 50 become 49 (48.5 -> 49): only Material A is listed.
 func TestResearchSuggestionOmitsUnsavedTypes(t *testing.T) {
 	d := labPack(t)
-	r, err := Plan(d, miniInput(Target{1002, 1}))
+	r, err := Plan(d, miniInput(Target{1002, 1}), Snapshots{})
 	require.NoError(t, err)
 	var s *PlanSuggestion
 	for i := range r.Suggestions {
@@ -424,7 +424,7 @@ func TestResearchJobFacilityWarnings(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{99999}, Security: "high"}
 	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var onBlueprint int
 	for _, w := range warnCodes(r, "rig_unknown") {
@@ -452,7 +452,7 @@ func TestResearchMaterialsOncePerJob(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	for _, to := range []int64{1, 3} {
 		in.Research = []ResearchRequest{{2001, 4, 0, to}}
-		r, err := Plan(d, in)
+		r, err := Plan(d, in, Snapshots{})
 		require.NoError(t, err)
 		me := researchJob(t, r, "2001:4:1")
 		require.Equal(t, []PlanQty{{3001, 6}, {3002, 2}}, me.Inputs)
@@ -461,7 +461,7 @@ func TestResearchMaterialsOncePerJob(t *testing.T) {
 	}
 	// The TE research of the same blueprint has no materials.
 	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, researchJob(t, r, "2001:3:1").Inputs)
 	require.Equal(t, int64(173), buyOf(r.BuyList, 3001))
@@ -473,7 +473,7 @@ func TestResearchNodeActivityAndEmptyListsMarshal(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 3, 0, 1}, {2001, 4, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var acts []int8
 	for _, n := range r.Nodes {
@@ -494,7 +494,7 @@ func TestCopyJobWithoutMatsInputsMarshal(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1003, 1})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var copies int
 	for _, j := range r.Jobs {
@@ -536,7 +536,7 @@ func TestCopyMaterialsBoughtOncePerJob(t *testing.T) {
 	require.Equal(t, []Qty{{3002, 4}, {3004, 2}}, cr.Mats)
 	in := miniInput(Target{1003, 1})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var copies int
 	for _, j := range r.Jobs {
@@ -598,7 +598,7 @@ func TestCopyMaterialAlsoTargetOneBuyLine(t *testing.T) {
 	d := copyMatsPack(t)
 	in := miniInput(Target{1003, 1}, Target{3004, 5})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var copies int64
 	for _, j := range r.Jobs {
@@ -625,7 +625,7 @@ func TestCopyMaterialAlsoInventionInputOneBuyLine(t *testing.T) {
 	})
 	in := miniInput(Target{1003, 1})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var copies, attempts int64
 	for _, j := range r.Jobs {
@@ -657,7 +657,7 @@ func TestBuyListOneLinePerTypeMultiTarget(t *testing.T) {
 	in := miniInput(Target{1003, 3}, Target{1001, 2}, Target{3004, 5}, Target{3002, 7})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	var copies int64
 	for _, j := range r.Jobs {
@@ -690,7 +690,7 @@ func TestResearchMaterialsRuleRecorded(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 4, 0, 2}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, 1, countRule(r, "research_materials"))
 	for _, w := range warnCodes(r, "rule_unverified") {
@@ -701,7 +701,7 @@ func TestResearchMaterialsRuleRecorded(t *testing.T) {
 		}
 	}
 	in.Research = nil
-	r, err = Plan(d, in)
+	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Zero(t, countRule(r, "research_materials"))
 }
@@ -716,7 +716,7 @@ func TestResearchMaterialMarketOnly(t *testing.T) {
 	})
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(7), buyOf(r.BuyList, 3004))
 	for _, b := range r.BuyList {
@@ -736,7 +736,7 @@ func TestResearchMaterialBuyOverflow(t *testing.T) {
 	})
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Equal(t, int64(173), buyOf(r.BuyList, 3001))
 	ws := blockingCodes(r, "int64_overflow")
@@ -757,7 +757,7 @@ func TestResearchMaterialMergeOverflow(t *testing.T) {
 	})
 	in := miniInput(Target{1001, 1})
 	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
-	r, err := Plan(d, in)
+	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	ws := blockingCodes(r, "int64_overflow")
 	require.Len(t, ws, 1)

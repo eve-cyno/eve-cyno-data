@@ -38,7 +38,7 @@ func avatarsPlan(t *testing.T, n int64) (*industry.PlanResult, time.Duration) {
 	done := make(chan outcome, 1)
 	start := time.Now()
 	go func() {
-		r, err := industry.Plan(d, in)
+		r, err := industry.Plan(d, in, industry.Snapshots{})
 		done <- outcome{r, err}
 	}()
 	var r *industry.PlanResult

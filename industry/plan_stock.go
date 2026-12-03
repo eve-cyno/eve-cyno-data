@@ -1,0 +1,378 @@
+package industry
+
+import (
+	"encoding/json"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Snapshots is what the plugin knows of the user's assets when it asks for a
+// plan (spec 10.3). Plan nets the demand against Stock, Blueprints and WIP;
+// Prices, Indices and Skills are carried for the pricing task and get
+// input_not_used until it reads them.
+//
+// Stock maps a place (a station or structure id) to the quantity of each type
+// there. Only the places PlanInput.StockPlaces lists count, in that order.
+// WIP maps a job key "<typeId>:<activity>:<ordinal>" (a job id) to the units
+// that job of this project has made (Done) and already delivered to stock
+// (Delivered, at most Done). Skills maps a character id, an opaque number, to
+// that character's skills.
+type Snapshots struct {
+	Stock      map[int64]map[int32]int64 `json:"stock,omitempty"`
+	Blueprints []BlueprintSnap           `json:"blueprints,omitempty"`
+	WIP        map[string]WIPEntry       `json:"wip,omitempty"`
+	Prices     json.RawMessage           `json:"prices,omitempty"`
+	Indices    json.RawMessage           `json:"indices,omitempty"`
+	Skills     map[int64]Skills          `json:"skills,omitempty"`
+}
+
+// BlueprintSnap is one blueprint the user owns: an original (IsCopy false,
+// Runs ignored) or a copy with Runs runs left, at the place Place. Only
+// blueprints at a listed stock place are used.
+type BlueprintSnap struct {
+	Type   int32 `json:"type"`
+	ME     int64 `json:"me"`
+	TE     int64 `json:"te"`
+	Runs   int64 `json:"runs"`
+	IsCopy bool  `json:"isCopy"`
+	Place  int64 `json:"place"`
+}
+
+// WIPEntry is the progress of one job of the project: units made and units
+// already delivered to stock.
+type WIPEntry struct {
+	Done      int64 `json:"done"`
+	Delivered int64 `json:"delivered"`
+}
+
+// HaulItem is one move of stock the plan uses: Quantity of TypeID from the
+// place From to the place To of the job that consumes it. The lines are merged
+// by (type, from, to) and sorted that way.
+type HaulItem struct {
+	TypeID   int32 `json:"typeId"`
+	From     int64 `json:"from"`
+	To       int64 `json:"to"`
+	Quantity int64 `json:"quantity"`
+}
+
+// wipKey reads a WIP job key "<typeId>:<activity>:<ordinal>".
+func wipKey(s string) (typ int32, act int8, ok bool) {
+	parts := strings.Split(s, ":")
+	if len(parts) != 3 {
+		return 0, 0, false
+	}
+	t, err1 := strconv.ParseInt(parts[0], 10, 32)
+	a, err2 := strconv.ParseInt(parts[1], 10, 8)
+	_, err3 := strconv.ParseInt(parts[2], 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return 0, 0, false
+	}
+	return int32(t), int8(a), true
+}
+
+// validateSnap checks the shape of the snapshots. Like validate, an error
+// never echoes a string the caller sent.
+func validateSnap(snap Snapshots) error {
+	for _, place := range sortedMapKeys(snap.Stock) {
+		for _, typ := range sortedMapKeys(snap.Stock[place]) {
+			if n := snap.Stock[place][typ]; n < 0 || n > maxDemand {
+				return badf("snapshots.stock[%d][%d] out of range 0..%d", place, typ, int64(maxDemand))
+			}
+		}
+	}
+	for i, b := range snap.Blueprints {
+		if b.ME < 0 || b.ME > 10 || b.TE < 0 || b.TE > 20 {
+			return badf("snapshots.blueprints[%d] me or te out of range 0..10, 0..20", i)
+		}
+		if b.Runs < 0 || b.Runs > maxDemand {
+			return badf("snapshots.blueprints[%d].runs out of range 0..%d", i, int64(maxDemand))
+		}
+	}
+	for _, k := range sortedMapKeys(snap.WIP) {
+		if _, _, ok := wipKey(k); !ok {
+			return badf("snapshots.wip: a key is not <typeId>:<activity>:<ordinal>")
+		}
+		w := snap.WIP[k]
+		if w.Done < 0 || w.Done > maxDemand || w.Delivered < 0 || w.Delivered > w.Done {
+			return badf("snapshots.wip: done out of range 0..%d or delivered not in 0..done", int64(maxDemand))
+		}
+	}
+	return nil
+}
+
+// validateBlueprintInputs checks the assumed levels of PlanInput.Blueprints.
+func validateBlueprintInputs(in PlanInput) error {
+	for _, bp := range sortedMapKeys(in.Blueprints) {
+		b := in.Blueprints[bp]
+		if b.ME < 0 || b.ME > 10 || b.TE < 0 || b.TE > 20 {
+			return badf("blueprints[%d] me or te out of range 0..10, 0..20", bp)
+		}
+	}
+	return nil
+}
+
+// snapCarried names the carried parts of the snapshots and the input that the
+// plan sets, in a fixed order.
+func snapCarried(in PlanInput, snap Snapshots) []string {
+	var out []string
+	runs := false
+	for _, b := range in.Blueprints {
+		runs = runs || b.Runs != 0
+	}
+	if runs {
+		out = append(out, "blueprints[].runs")
+	}
+	if len(snap.Prices) > 0 {
+		out = append(out, "snapshots.prices")
+	}
+	if len(snap.Indices) > 0 {
+		out = append(out, "snapshots.indices")
+	}
+	if len(snap.Skills) > 0 {
+		out = append(out, "snapshots.skills")
+	}
+	return out
+}
+
+type ordered interface {
+	~int8 | ~int32 | ~int64 | ~string
+}
+
+// sortedMapKeys lists the keys of a map in order.
+func sortedMapKeys[K ordered, V any](m map[K]V) []K {
+	keys := make([]K, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	return keys
+}
+
+// ownedBP is what the user owns of one blueprint at the listed places: the
+// best original (highest ME, then TE, then first listed) and the copies with
+// runs left, in snapshot order.
+type ownedBP struct {
+	bpo    *BlueprintSnap
+	copies []BlueprintSnap
+}
+
+// haulSrc is one place stock of a type is taken from, with what is left there
+// for the consumers.
+type haulSrc struct {
+	place int64
+	left  int64
+}
+
+// stockPlaces is the listed stock places in order, each once.
+func stockPlaces(in PlanInput) []int64 {
+	seen := map[int64]bool{}
+	var out []int64
+	for _, pl := range in.StockPlaces {
+		if !seen[pl] {
+			seen[pl] = true
+			out = append(out, pl)
+		}
+	}
+	return out
+}
+
+// initSnap reads the snapshots into the planner: the owned blueprints, the
+// target goals and the WIP by type.
+func (p *planner) initSnap(snap Snapshots) {
+	p.snap = snap
+	p.places = stockPlaces(p.in)
+	listed := map[int64]bool{}
+	for _, pl := range p.places {
+		listed[pl] = true
+	}
+	p.owned = map[int32]*ownedBP{}
+	for _, b := range snap.Blueprints {
+		if !listed[b.Place] {
+			continue
+		}
+		o := p.owned[b.Type]
+		if o == nil {
+			o = &ownedBP{}
+			p.owned[b.Type] = o
+		}
+		switch {
+		case b.IsCopy:
+			if b.Runs > 0 {
+				o.copies = append(o.copies, b)
+			}
+		case o.bpo == nil || b.ME > o.bpo.ME || (b.ME == o.bpo.ME && b.TE > o.bpo.TE):
+			bc := b
+			o.bpo = &bc
+		}
+	}
+	p.keep, p.build = map[int32]int64{}, map[int32]int64{}
+	for _, t := range p.in.Targets {
+		// mergeTargets has bounded every type's sum.
+		if t.Goal == GoalKeep {
+			p.keep[t.TypeID] += t.Quantity
+		} else {
+			p.build[t.TypeID] += t.Quantity
+		}
+	}
+	p.src = map[int32][]haulSrc{}
+}
+
+// levels is the ME and TE of an owned blueprint, unless the input overrides
+// them.
+func (p *planner) levels(bp int32, me, te int64) (int64, int64) {
+	if ov, ok := p.in.Blueprints[bp]; ok {
+		return ov.ME, ov.TE
+	}
+	return me, te
+}
+
+// satAdd adds two non-negative quantities, stopping at the int64 maximum: a
+// sum of stock that large meets any demand the plan allows.
+func satAdd(a, b int64) int64 {
+	if s, ok := addChecked(a, b); ok {
+		return s
+	}
+	return math.MaxInt64
+}
+
+func min64(a, b int64) int64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// placeOf is the place of the facility an activity runs at, 0 when unknown.
+func (p *planner) placeOf(act int8) int64 {
+	switch act {
+	case 1, 5, 8:
+		return p.in.Manufacturing.PlaceID
+	case 11:
+		return p.in.Reactions.PlaceID
+	}
+	return 0
+}
+
+// net nets the demand dem of a type against stock and WIP (spec 10.3), once
+// per plan, and returns what is left to build or buy. The demand has three
+// parts: keep (the keep targets of the type), build (its build targets) and
+// the inner demand of the plan's own jobs. Free stock is the stock at the
+// listed places less what the project's WIP has already delivered there (it
+// is counted as WIP, never twice). Stock meets keep, then the inner demand; a
+// build target is never taken from stock. WIP, the units the project's jobs
+// of the type have made, then meets keep, the inner demand and build, in that
+// order. The stock and WIP that meet the inner demand are handed to the
+// consumer jobs first (see Need) and hauled from where they are; what meets
+// keep stays where it is.
+func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
+	typ := gn.TypeID
+	keep := min64(p.keep[typ], dem)
+	build := min64(p.build[typ], dem-keep)
+	inner := dem - keep - build
+	var srcs []haulSrc
+	var stock int64
+	for _, pl := range p.places {
+		if n := p.snap.Stock[pl][typ]; n > 0 {
+			srcs = append(srcs, haulSrc{pl, n})
+			stock = satAdd(stock, n)
+		}
+	}
+	var wipDone, delivered int64
+	var wipSrcs []haulSrc
+	for _, k := range sortedMapKeys(p.snap.WIP) {
+		t, act, _ := wipKey(k)
+		if t != typ {
+			continue
+		}
+		w := p.snap.WIP[k]
+		wipDone = satAdd(wipDone, w.Done)
+		delivered = satAdd(delivered, w.Delivered)
+		if w.Done > 0 {
+			wipSrcs = append(wipSrcs, haulSrc{p.placeOf(act), w.Done})
+		}
+	}
+	free := stock - min64(delivered, stock)
+	keepS := min64(free, keep)
+	innerS := min64(free-keepS, inner)
+	keepW := min64(wipDone, keep-keepS)
+	innerW := min64(wipDone-keepW, inner-innerS)
+	buildW := min64(wipDone-keepW-innerW, build)
+	pn.Stock = keepS + innerS
+	pn.WIP = keepW + innerW + buildW
+	if innerS+innerW > 0 {
+		if p.stock == nil {
+			p.stock = map[int32]int64{}
+		}
+		p.stock[typ] = innerS + innerW
+		// The delivered units and the keep claim come off the front of the
+		// stock, the keep claim off the front of the WIP.
+		p.src[typ] = append(cut(srcs, stock-free+keepS, innerS), cut(wipSrcs, keepW, innerW)...)
+	}
+	return dem - pn.Stock - pn.WIP
+}
+
+// cut skips skip units of the sources in order and returns the next n.
+func cut(srcs []haulSrc, skip, n int64) []haulSrc {
+	var out []haulSrc
+	for _, s := range srcs {
+		d := min64(skip, s.left)
+		skip -= d
+		s.left -= d
+		if take := min64(n, s.left); take > 0 {
+			out = append(out, haulSrc{s.place, take})
+			n -= take
+		}
+	}
+	return out
+}
+
+// haulKey merges haul lines.
+type haulKey struct {
+	typ      int32
+	from, to int64
+}
+
+// hauler hands the netted stock of each type to the consumer jobs in job
+// order, as the feeds do, and records a haul line wherever the job runs at a
+// known place other than the stock's.
+type hauler struct {
+	p     *planner
+	at    map[int32]int
+	lines map[haulKey]int64
+}
+
+func (h *hauler) take(typ int32, n, to int64) {
+	srcs := h.p.src[typ]
+	for n > 0 && h.at[typ] < len(srcs) {
+		s := &srcs[h.at[typ]]
+		d := min64(n, s.left)
+		s.left -= d
+		n -= d
+		if to != 0 && s.place != to && d > 0 {
+			h.lines[haulKey{typ, s.place, to}] += d
+		}
+		if s.left == 0 {
+			h.at[typ]++
+		}
+	}
+}
+
+func (h *hauler) list() []HaulItem {
+	out := make([]HaulItem, 0, len(h.lines))
+	for k, q := range h.lines {
+		out = append(out, HaulItem{TypeID: k.typ, From: k.from, To: k.to, Quantity: q})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.TypeID != b.TypeID {
+			return a.TypeID < b.TypeID
+		}
+		if a.From != b.From {
+			return a.From < b.From
+		}
+		return a.To < b.To
+	})
+	return out
+}

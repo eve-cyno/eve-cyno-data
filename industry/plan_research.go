@@ -168,8 +168,8 @@ func (p *planner) researchRules(jobs bool) {
 }
 
 // suggestResearch lists the ME research that would cut the material of the
-// plan's manufacturing jobs, per blueprint, from the plan's ME to the top of
-// the research table. Nothing is applied. Invented blueprints are left out
+// plan's manufacturing jobs, per blueprint, from the owned original's ME (or
+// the plan's ME) to the top of the research table. Nothing is applied. Invented blueprints are left out
 // (their ME comes from invention), as are blueprints that a research request
 // already names and blueprints without an ME research recipe.
 func (p *planner) suggestResearch() {
@@ -195,7 +195,15 @@ func (p *planner) suggestResearch() {
 			continue
 		}
 		bp := gn.Producer.BlueprintID
-		if _, invented := p.invByBP[bp]; invented || asked[bp] || done[bp] || p.in.ME >= top {
+		from, src := p.in.ME, "assumed"
+		if o := p.owned[bp]; o != nil {
+			if o.bpo == nil {
+				continue // copies only: a copy cannot be researched
+			}
+			from, _ = p.levels(bp, o.bpo.ME, o.bpo.TE)
+			src = "owned"
+		}
+		if _, invented := p.invByBP[bp]; invented || asked[bp] || done[bp] || from >= top {
 			continue
 		}
 		rr, ok := p.d.ResearchRecipe(bp, 4)
@@ -206,14 +214,14 @@ func (p *planner) suggestResearch() {
 		if len(saved) == 0 {
 			continue
 		}
-		secs, _, ok := p.researchTime(rr, p.in.ME, top)
+		secs, _, ok := p.researchTime(rr, from, top)
 		if !ok {
 			continue
 		}
 		done[bp] = true
 		p.res.Suggestions = append(p.res.Suggestions, PlanSuggestion{
-			Kind: "me_research", BlueprintTypeID: bp, Activity: 4, Source: "assumed",
-			FromLevel: p.in.ME, ToLevel: top, Seconds: secs, MaterialSaved: saved,
+			Kind: "me_research", BlueprintTypeID: bp, Activity: 4, Source: src,
+			FromLevel: from, ToLevel: top, Seconds: secs, MaterialSaved: saved,
 		})
 	}
 	sort.Slice(p.res.Suggestions, func(i, j int) bool {

@@ -33,7 +33,7 @@ func rigPlan(t *testing.T, overlap RigOverlap, rigs ...int32) *PlanResult {
 	in.ME = 10
 	in.RigOverlap = overlap
 	in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: rigs, Security: "null"}
-	r, err := Plan(rigPlanPack(t), in)
+	r, err := Plan(rigPlanPack(t), in, Snapshots{})
 	require.NoError(t, err)
 	return r
 }
@@ -69,7 +69,7 @@ func timeRigPlan(t *testing.T, overlap RigOverlap) *PlanResult {
 	in.RigOverlap = overlap
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 	in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001, 5002}, Security: "null"}
-	r, err := Plan(timeRigPlanPack(t), in)
+	r, err := Plan(timeRigPlanPack(t), in, Snapshots{})
 	require.NoError(t, err)
 	return r
 }
@@ -188,7 +188,7 @@ func TestRigApplicabilityOnlyWithRigs(t *testing.T) {
 	// The reactions facility holds a rig but no reaction is planned.
 	in := miniInput(Target{1001, 10})
 	in.Reactions = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001}, Security: "null"}
-	r, err := Plan(rigPlanPack(t), in)
+	r, err := Plan(rigPlanPack(t), in, Snapshots{})
 	require.NoError(t, err)
 	require.Empty(t, ruleWarnings(r, "rig_applicability"))
 }
