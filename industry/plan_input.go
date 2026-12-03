@@ -169,7 +169,11 @@ type PlanInput struct {
 	Manufacturing Facility                 `json:"manufacturing"`
 	Reactions     Facility                 `json:"reactions"`
 	Skills        Skills                   `json:"skills"`
-	Invention     InventionInput           `json:"invention"`
+	// Invention is plan-global in 2.0.0: one decryptor and one skill triple
+	// (science1, science2, encryption) serve every invention node (planner
+	// decryptor() and invent() read the plan input, never a node decision).
+	// Per-node settings would be a later additive minor.
+	Invention InventionInput `json:"invention"`
 	// Research lists the research jobs to plan; empty plans none.
 	Research []ResearchRequest `json:"research,omitempty"`
 	// Alpha marks an alpha-clone character, whose jobs pay the pack's

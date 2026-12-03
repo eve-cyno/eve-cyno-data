@@ -229,6 +229,12 @@
 //   - rigOverlap, both "sum" (EVE Ref's reading) and "strongest";
 //   - the reading of the rig applicability filter.
 //
+// Limit of 2.0.0: invention settings are plan-global. PlanInput.Invention
+// holds one decryptor and one skill triple (science1, science2, encryption);
+// the planner reads them for every invention node (decryptor, inventedMETE
+// and invent in plan_jobs.go), and a node decision cannot override them.
+// Per-node settings would be a later additive minor.
+//
 // Known gap: one blueprint serves one job at a time in the game, but 1.0
 // starts every job of a node at once, so the makespan is understated where a
 // node has several jobs on one blueprint.
