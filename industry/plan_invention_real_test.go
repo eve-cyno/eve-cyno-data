@@ -263,7 +263,7 @@ func TestNoT1BlueprintOnBuyList(t *testing.T) {
 // 0.85. A job of 9 attempts is 1152900 s before modifiers. High sec: x 0.85 x
 // 0.85 x (1 - 0.20 x 1.0) = 0.578, 1152900 x 0.578 = 666376.2, ceiled to
 // 666377 s a job, 1999131 s over 3 jobs. Null sec: x 0.7225 x (1 - 0.20 x
-// 2.1 = 0.58), 1152900 x 0.41905 = 483122.4, ceiled to 483123 s a job,
+// 2.1 = 0.58), 1152900 x 0.41905 = 483122.745, ceiled to 483123 s a job,
 // 1449369 s over 3 jobs. No rig_unmodelled.
 func TestInventionScienceRigFilterZeroIshtar(t *testing.T) {
 	for _, c := range []struct {

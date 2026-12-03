@@ -56,8 +56,8 @@ func TestRealStructureGoldensNoRig(t *testing.T) {
 	}
 }
 
-// Rig 47883 has none of the security attributes 2355-2357 (an unscaled rig, not
-// modelled in M1): its bonus counts as 0 and rig_unmodelled says so.
+// Rig 47883 has none of the security attributes 2355-2357 (an Outpost Conversion rig,
+// group 1984, whose bonus is not security-scaled; not modelled in M1): its bonus counts as 0 and rig_unmodelled says so.
 func TestRealRigWithoutSecurityScaleWarns(t *testing.T) {
 	d := realPack(t)
 	found := false
@@ -75,4 +75,33 @@ func TestRealRigWithoutSecurityScaleWarns(t *testing.T) {
 		}
 	}
 	require.True(t, found, "rig 47883 never warned")
+}
+
+// The XL-set laboratory rigs (group 1870) have crossed SDE rows: the
+// researchMaterial rows (ME research, activity 4) point at structure
+// attributes 2567/2568, the TE attributes, and the researchTime rows (TE
+// research, activity 3) at 2565/2566, the ME attributes; the M and L sets
+// are the other way round. The engine resolves rigs by activity, not by the
+// structure attribute, and both XL time rows take their value from the same
+// rig attribute (2593, -24 percent for rig 37182), so ME and TE research
+// get the same bonus either way and the crossing cannot change a result.
+// Hand: null sec x 2.1: 1 + (-24.0 x 2.1 = -50.4 %) = 0.496; high sec x 1.0.
+func TestRealXLScienceRigResearch(t *testing.T) {
+	d := realPack(t)
+	prod := firstProduct(d, 1)
+	require.NotZero(t, prod)
+	for _, act := range []int8{3, 4} {
+		for _, c := range []struct {
+			sec string
+			e4  int64
+		}{{"high", 10000}, {"low", 19000}, {"null", 21000}} {
+			f := industry.Facility{StructureTypeID: 35827, RigTypeIDs: []int32{37182}, Security: c.sec}
+			tm := d.FacilityTerms(prod, act, f, 0, 0, industry.Skills{})
+			require.Empty(t, tm.Warnings, "act %d %s", act, c.sec)
+			require.Equal(t, []int32{37182}, tm.RigTypeIDs, "act %d %s", act, c.sec)
+			require.Equal(t, int64(-240000), tm.Time.RigE4, "act %d %s", act, c.sec)
+			require.Equal(t, c.e4, tm.Time.SecurityE4, "act %d %s", act, c.sec)
+			require.Equal(t, int64(7000), tm.Time.StructureE4, "act %d %s", act, c.sec)
+		}
+	}
 }

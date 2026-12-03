@@ -371,8 +371,9 @@ func TestReactorRigHighSecDisallowed(t *testing.T) {
 	require.Equal(t, int64(7500), tm.Time.StructureE4)
 }
 
-// A rig with none of the security attributes 2355-2357 (the SDE's unscaled rig
-// rows, for example type 47883) is not modelled in M1: the engine counts no
+// A rig with none of the security attributes 2355-2357 (the SDE's Outpost Conversion
+// rig rows, group 1984, whose bonus is not security-scaled, for example type
+// 47883) is not modelled in M1: the engine counts no
 // bonus for it and says rig_unmodelled; it does not call the rig disallowed in
 // high sec.
 func TestRigWithoutSecurityAttributesWarns(t *testing.T) {

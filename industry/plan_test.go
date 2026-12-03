@@ -386,6 +386,35 @@ func TestInventionConfidenceOutOfRangeBadRequest(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// With one copy the confidence search still refuses when it has no answer:
+// the refusal guard is copies > 0, not copies > 1. Decryptor 7001 is changed
+// to a probability multiplier of 0.1 and the T1 inventor's base to 0.0001, so
+// P = 0.0001 x 0.1 = 1/100000 with no skills; one copy at confidence 9000 needs
+// 230259 attempts, past the 20000-attempt bound (confNoAnswer).
+func TestInventionConfidenceOneCopyRefusal(t *testing.T) {
+	raw, err := os.ReadFile("testdata/mini.json")
+	require.NoError(t, err)
+	s := string(raw)
+	require.Equal(t, 1, strings.Count(s, `"ProbE4":2600`))
+	require.Equal(t, 1, strings.Count(s, `"ProbE4":12000`))
+	s = strings.Replace(s, `"ProbE4":2600`, `"ProbE4":1`, 1)
+	s = strings.Replace(s, `"ProbE4":12000`, `"ProbE4":1000`, 1)
+	d, err := LoadPack(gz(t, []byte(s)))
+	require.NoError(t, err)
+	in := miniInput(Target{1003, 1})
+	in.Invention = InventionInput{Enabled: true, DecryptorTypeID: 7001, ConfidenceE4: 9000,
+		Products: map[int32]int32{2001: 2003}}
+	_, err = Plan(d, in)
+	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
+	require.Contains(t, err.Error(), "for 1 copies")
+	require.Contains(t, err.Error(), confNoAnswer)
+	// The expected rule at the same size still plans: 1 copy, 100000 attempts.
+	in.Invention.ConfidenceE4 = 0
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Equal(t, int64(100000), inventionNode(t, r).Invention.Attempts)
+}
+
 func TestInventionConfidenceBeyondBoundIsBadRequest(t *testing.T) {
 	// 30000 copies exceed the 20000-copy bound of AttemptsForConfidence, so
 	// the rule has no answer; the expected rule at the same size still plans.

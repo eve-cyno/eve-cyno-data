@@ -104,8 +104,9 @@ const (
 // product filter. On a rig that carries the security attributes 2355-2357
 // and has a material or time kind (the standard science rigs, for example
 // groups 1843, 1845, 1847 and 1849) it means "all blueprints" and matches
-// every product. Other Filter 0 rows are not rig bonuses: a structure's own
-// rows, and cost rows, are not returned.
+// every product. Other Filter 0 rows are not returned: a structure's own rows,
+// cost rows (the cost pass reads them) and rows of rigs without security
+// attributes (FacilityTermsOpt reports those with rig_unmodelled).
 func (d *Data) ApplicableRigs(productTypeID int32, activity int8) []RigMatch {
 	tr, ok := d.types[productTypeID]
 	if !ok {
@@ -332,7 +333,8 @@ func (d *Data) FacilityTerms(productTypeID int32, activity int8, f Facility, me,
 // as type 47883) is not an engineering or reactor rig of
 // the usual kind: standard rigs carry effect 6842, which scales the bonus by
 // attribute 2358, whereas these rigs have only effects 2663, 7098, 7099 and
-// 7100, so their bonus is unscaled (the SDE defaults 2355-2357 to 1.0). The
+// 7100, so their bonus is not security-scaled (the SDE defaults 2355-2357 to
+// 1.0); they are the Outpost Conversion rigs (group 1984). The
 // engine does not model them: it counts no bonus and adds rig_unmodelled.
 // Only "all three absent" marks such a rig: a rig that has just one of the
 // attributes (a null-only or low-only rig) is a normal rig. A rig with the
