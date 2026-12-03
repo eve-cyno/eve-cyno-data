@@ -218,13 +218,15 @@ func TestBlockedSplitNodeDropsItsJobs(t *testing.T) {
 }
 
 // The invention node splits its attempts into jobs of at most the copy limit
-// (40 for 2001): 1.52e6 Tech II runs need about 4.01e6 attempts, just past
-// 40 x 100,000, so the invention node is blocked with job_limit and the copy
-// node gets no demand. The size is just past the limit so that a regression of
-// the guard fails cleanly instead of building millions of jobs.
+// (patched to 1 for 2001): 40,000 Tech II runs are 40,000 copies of 1 run, so
+// manufacturing is 40,000 jobs (inside the limit), and ceil(40,000 x 240 / 91)
+// = 105,495 attempts are just past 1 x 100,000, so the invention node is
+// blocked with job_limit and the copy node gets no demand. The size is just
+// past the limit so that a regression of the guard fails cleanly instead of
+// building millions of jobs.
 func TestInventionJobLimit(t *testing.T) {
-	d := loadTestPack(t, "mini.json")
-	in := miniInput(Target{1003, 1_520_000})
+	d := patchedPack(t, func(tree map[string]any) { blueprintOf(tree, 2001)["MaxRuns"] = 1.0 })
+	in := miniInput(Target{1003, 40_000})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 	r, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
@@ -236,7 +238,7 @@ func TestInventionJobLimit(t *testing.T) {
 		require.NotEqual(t, int8(8), j.Activity)
 		require.NotEqual(t, int8(5), j.Activity)
 	}
-	require.Len(t, jobsOf(r, 1003), 1)
+	require.Len(t, jobsOf(r, 1003), 40_000)
 }
 
 // The copy node blocks when the invention jobs it serves need more copies
@@ -273,10 +275,10 @@ func TestRunCapJobLimitEdge(t *testing.T) {
 	p := &planner{rules: map[string]string{}}
 	p.in.Split.MaxProductionLimit = true
 	gn := GraphNode{TypeID: 1001, Kind: KindManufacturing, Producer: &Producer{MaxRuns: 1, Time: 60}}
-	c, be := p.runCap(gn, maxJobsPerNode, Terms{})
+	c, be := p.runCap(gn, maxJobsPerNode, Terms{}, 0)
 	require.Nil(t, be)
 	require.Equal(t, int64(1), c)
-	_, be = p.runCap(gn, maxJobsPerNode+1, Terms{})
+	_, be = p.runCap(gn, maxJobsPerNode+1, Terms{}, 0)
 	require.NotNil(t, be)
 	require.Equal(t, "job_limit", be.code)
 }

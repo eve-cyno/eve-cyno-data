@@ -283,8 +283,8 @@ func TestPlanInputCarriedFieldList(t *testing.T) {
 		AssistPins:     json.RawMessage(`{}`),
 		PriceBasis:     "x",
 	}
-	// blueprints and stockPlaces are read since T20.
-	require.Equal(t, []string{"facilities", "splits", "reserve",
+	// blueprints and stockPlaces are read since T20, splits since T24.
+	require.Equal(t, []string{"facilities", "reserve",
 		"assignmentUnit", "assistPins", "priceBasis"}, carriedFields(in))
 	// rigOverlap is read by the planner, so setting it alone carries nothing.
 	require.Empty(t, carriedFields(PlanInput{RigOverlap: RigOverlapStrongest}))

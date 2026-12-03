@@ -10,10 +10,25 @@ import (
 // ErrBadInput marks a rejected PlanInput; Task 6 maps it to bad_request.
 var ErrBadInput = errors.New("bad input")
 
-// SplitPolicy says how a node's runs are cut into jobs.
+// SplitPolicy says how a node's runs are cut into jobs. MaxRuns is a run cap
+// per job and Jobs asks for at most that many jobs (a cap of ceil(runs/Jobs));
+// 0 sets neither. The caps apply in this order, and each only tightens the
+// ones before it: the runs of an invented copy, then MaxRuns and Jobs, then the
+// thirty-day cap, then the blueprint's maxProductionLimit. A policy in
+// PlanInput.Splits replaces the plan-wide one for its node.
 type SplitPolicy struct {
-	MaxProductionLimit bool `json:"maxProductionLimit"`
-	ThirtyDays         bool `json:"thirtyDays"`
+	MaxProductionLimit bool  `json:"maxProductionLimit"`
+	ThirtyDays         bool  `json:"thirtyDays"`
+	MaxRuns            int64 `json:"maxRuns,omitempty"`
+	Jobs               int64 `json:"jobs,omitempty"`
+}
+
+// validSplit rejects a negative run cap or job count.
+func validSplit(name string, s SplitPolicy) error {
+	if s.MaxRuns < 0 || s.Jobs < 0 {
+		return badf("%s: maxRuns and jobs must not be negative", name)
+	}
+	return nil
 }
 
 // InventionInput switches invention on and gives the skill levels, the
@@ -137,7 +152,7 @@ type AssignmentUnit struct {
 // The fields from Facilities down are accepted and carried but not read yet;
 // a plan that sets one gets the warning input_not_used for it (see
 // carriedFields) until the task that reads it removes the field from that
-// list. Blueprints (ME and TE) and StockPlaces are read: StockPlaces lists the
+// list. Blueprints (ME and TE), Splits and StockPlaces are read: StockPlaces lists the
 // places whose stock and blueprints count, in netting order (see Snapshots).
 type PlanInput struct {
 	Targets       []TargetInput            `json:"targets"`
@@ -186,7 +201,6 @@ func carriedFields(in PlanInput) []string {
 		}
 	}
 	add(len(in.Facilities) > 0, "facilities")
-	add(len(in.Splits) > 0, "splits")
 	add(in.Reserve != nil, "reserve")
 	add(len(in.AssignmentUnit) > 0, "assignmentUnit")
 	add(len(in.AssistPins) > 0, "assistPins")
@@ -252,6 +266,14 @@ func validate(in PlanInput) error {
 		case "", "user", "default", "assist":
 		default:
 			return badf("decisions[%d:%d].decidedBy is none of user, default, assist", k.Type, k.Activity)
+		}
+	}
+	if err := validSplit("split", in.Split); err != nil {
+		return err
+	}
+	for _, k := range sortedNodeKeys(in.Splits) {
+		if err := validSplit(fmt.Sprintf("splits[%d:%d]", k.Type, k.Activity), in.Splits[k]); err != nil {
+			return err
 		}
 	}
 	if in.ME < 0 || in.ME > 10 {

@@ -69,6 +69,10 @@ func overlapText(ovs []RigOverlapNote) string {
 type runSeg struct {
 	runs, me, te int64
 	invented     bool
+	// copyRuns is the runs of one invented copy (the SDE quantity plus the
+	// decryptor's runs): a job uses one copy, so it carries at most that many.
+	// 0 for any other segment.
+	copyRuns int64
 }
 
 // segments cuts the runs of a manufacturing or reaction node by the blueprint
@@ -98,9 +102,10 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 				left -= segs[len(segs)-1].runs
 			}
 		}
-		if _, ok := p.invByBP[bp]; ok {
+		if k, ok := p.invByBP[bp]; ok {
 			me, te := p.inventedMETE()
-			base = runSeg{runs: left, me: me, te: te, invented: true}
+			base = runSeg{runs: left, me: me, te: te, invented: true,
+				copyRuns: p.g.Nodes[k].Producer.OutQty + p.decryptor().Runs}
 		} else {
 			me, te := p.levels(bp, p.in.ME, p.in.TE)
 			base = runSeg{runs: left, me: me, te: te}
@@ -151,7 +156,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			}
 		}
 		var be *blockErr
-		if caps[si], be = p.runCap(gn, sg.runs, terms[si]); be != nil {
+		if caps[si], be = p.runCap(gn, sg.runs, terms[si], sg.copyRuns); be != nil {
 			return be
 		}
 		// Owned copies are one segment each, so the limit counts the jobs of

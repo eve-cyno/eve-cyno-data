@@ -480,9 +480,9 @@ func miniCopyPlan(t *testing.T, qty, maxRuns int64, mod func(*PlanInput)) *PlanR
 
 // A consumer of an invention node waits for the last invention job of the
 // node, not for the job whose maximum yield covers its runs. 1003 x 25 splits
-// into three jobs (10, 10, 5 runs). At the default copy limit the invention
-// node has 2 jobs, at a copy limit of 2 it has 33. Each T2 job needs the
-// last invention job: index 1, and index 32.
+// into 25 jobs of 1 run (an invented copy has 1 run, T24). At the default copy
+// limit the invention node has 2 jobs, at a copy limit of 2 it has 33. Each T2
+// job needs the last invention job: index 1, and index 32.
 func TestInventionConsumerWaitsForLastJob(t *testing.T) {
 	split := func(in *PlanInput) { in.Split = SplitPolicy{MaxProductionLimit: true} }
 	// Default copy limit: two invention jobs, each with a maximum yield of 33
@@ -490,14 +490,15 @@ func TestInventionConsumerWaitsForLastJob(t *testing.T) {
 	r, err := miniInvention(t, 25, split)
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r, 2003), 2)
+	require.Len(t, jobsOf(r, 1003), 25)
 	for _, j := range jobsOf(r, 1003) {
 		require.Equal(t, 1, throughOf(r, j.ID, "2003:8"), j.ID)
 	}
-	// Copy limit 2: 33 invention jobs of 2 runs; the T2 job of 10 runs
-	// exceeds the first job's yield (2) and still waits for the last (32).
+	// Copy limit 2: 33 invention jobs of 2 runs; a T2 job past the first
+	// job's yield (2) still waits for the last (32).
 	r = miniCopyPlan(t, 25, 2, split)
 	require.Len(t, jobsOf(r, 2003), 33)
-	require.Len(t, jobsOf(r, 1003), 3)
+	require.Len(t, jobsOf(r, 1003), 25)
 	for _, j := range jobsOf(r, 1003) {
 		require.Equal(t, 32, throughOf(r, j.ID, "2003:8"), j.ID)
 	}

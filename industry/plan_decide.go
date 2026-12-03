@@ -235,16 +235,33 @@ func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem, left int64) *block
 
 // runCap is the most runs one job of a node may carry. A node that would
 // need more than maxJobsPerNode jobs is blocked with job_limit.
-func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, *blockErr) {
+//
+// The caps apply in this order, each only tightening the cap so far: copyCap
+// (the runs of one invented copy; 0 for none), the split policy (MaxRuns, then
+// Jobs), the thirty-day cap, then maxProductionLimit. The policy is the
+// node's own in PlanInput.Splits when it has one, else the plan-wide Split.
+func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms, copyCap int64) (int64, *blockErr) {
 	pr := gn.Producer
+	pol := p.in.Split
+	if s, ok := p.in.Splits[gn.Key()]; ok {
+		pol = s
+	}
 	cap := runsTotal
 	if cap < 1 {
 		cap = 1
 	}
-	if p.in.Split.MaxProductionLimit && pr.MaxRuns > 0 && pr.MaxRuns < cap {
-		cap = pr.MaxRuns
+	if copyCap > 0 && copyCap < cap {
+		cap = copyCap
 	}
-	if p.in.Split.ThirtyDays {
+	if pol.MaxRuns > 0 && pol.MaxRuns < cap {
+		cap = pol.MaxRuns
+	}
+	if pol.Jobs > 0 {
+		if jc := ceilDiv64(runsTotal, pol.Jobs); jc < cap {
+			cap = jc
+		}
+	}
+	if pol.ThirtyDays {
 		p.rules["thirty_day"] = "thirty-day run cap reads " + RuleThirtyDay
 		if s, ok := JobSecondsChecked(1, pr.Time, terms.Time); pr.Time > 0 && ok && s > 0 {
 			// With a positive time per run, ThirtyDayCap is !ok only when the
@@ -256,6 +273,9 @@ func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, *bl
 		} else {
 			p.warns.add("thirty_day_unbounded", gn.TypeID, "", "zero time per run; no thirty-day cap applied")
 		}
+	}
+	if pol.MaxProductionLimit && pr.MaxRuns > 0 && pr.MaxRuns < cap {
+		cap = pr.MaxRuns
 	}
 	p.rules["time_rounding"] = "job seconds round " + RuleTimeRounding
 	if cap < 1 {
