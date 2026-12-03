@@ -27,7 +27,7 @@ func realInventionWith(t *testing.T, edit func(*industry.PlanInput), targets ...
 	golden.SkipIfBuildMoved(t, d.SDEBuild())
 	npc := industry.Facility{Security: "high"}
 	in := industry.PlanInput{
-		Targets: industry.TargetInputs(targets...), PI: industry.PIBought, Manufacturing: npc, Reactions: npc,
+		Targets: industry.TargetInputs(targets...), PI: industry.PIBought, Manufacturing: npc, Reactions: industry.Facility{Security: "null"},
 		Skills:    industry.Skills{AdvancedIndustry: 5},
 		Invention: industry.InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5},
 	}

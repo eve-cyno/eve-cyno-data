@@ -1,0 +1,158 @@
+//go:build industrypack
+
+package industry_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"eve-cyno.dev/go/data/industry"
+)
+
+// Real-pack facts behind the validate pass (spec s6): the ids the plan names
+// were checked against the pack, and the rules hold for the real hulls.
+const (
+	realAvatar     int32 = 11567 // Titan, group 30
+	realNyx        int32 = 23913 // Supercarrier, group 659
+	realRevenant   int32 = 3514  // Supercarrier, group 659
+	realRevelation int32 = 19720 // Carrier-class dreadnought, group 485
+	realRaitaru    int32 = 35825
+	realAzbel      int32 = 35826
+	realSotiyo     int32 = 35827
+	realTatara     int32 = 35836
+)
+
+// validateWarns plans one target with the manufacturing facility and returns
+// the warnings that name the target type.
+func validateWarns(t *testing.T, d *industry.Data, typ int32, man, rea industry.Facility) (*industry.PlanResult, map[string]industry.PlanWarning) {
+	t.Helper()
+	r := realPlan(t, d, industry.PlanInput{
+		Targets: []industry.TargetInput{{TypeID: typ, Quantity: 1}}, PI: industry.PIBought,
+		Manufacturing: man, Reactions: rea,
+	})
+	on := map[string]industry.PlanWarning{}
+	for _, w := range r.Warnings {
+		if w.TypeID == typ {
+			on[w.Code] = w
+		}
+	}
+	return r, on
+}
+
+func TestRealPlacementIDs(t *testing.T) {
+	d := realPack(t)
+	sp := d.Special()
+	require.Equal(t, int32(35877), sp.SupercapShipyard)
+	require.Equal(t, int32(35881), sp.CapShipyard)
+	require.Equal(t, int32(81623), sp.SovUpgrade)
+	for id, group := range map[int32]int32{realAvatar: 30, realNyx: 659, realRevenant: 659, realRevelation: 485} {
+		tr, ok := d.Type(id)
+		require.True(t, ok, id)
+		require.Equal(t, group, tr.Group, "type %d", id)
+	}
+	for _, s := range d.Structures() {
+		switch s.Type {
+		case realRaitaru, realAzbel, realSotiyo:
+			require.Equal(t, int32(1404), s.Group, s.Type)
+		case realTatara:
+			require.Equal(t, int32(1406), s.Group, s.Type)
+		}
+	}
+}
+
+func TestRealAvatarNeedsSotiyo(t *testing.T) {
+	d := realPack(t)
+	null := func(st int32) industry.Facility { return industry.Facility{StructureTypeID: st, Security: "null"} }
+	rea := industry.Facility{Security: "null"}
+
+	for _, typ := range []int32{realAvatar, realNyx, realRevenant} {
+		for _, f := range []industry.Facility{null(realRaitaru), null(realAzbel),
+			{StructureTypeID: realSotiyo, Security: "high"}} {
+			r, on := validateWarns(t, d, typ, f, rea)
+			w, ok := on["supercap_requires_sotiyo"]
+			require.True(t, ok, "type %d in %+v", typ, f)
+			require.Equal(t, industry.SeverityBlocking, w.Severity)
+			require.True(t, r.Totals.Incomplete)
+			require.Empty(t, r.Jobs, "a blocked supercap leaves no job")
+		}
+	}
+
+	// A Sotiyo outside high sec passes; the sov upgrade is unconfirmed.
+	r, on := validateWarns(t, d, realAvatar, null(realSotiyo), rea)
+	require.NotContains(t, on, "supercap_requires_sotiyo")
+	w, ok := on["sov_upgrade_unconfirmed"]
+	require.True(t, ok)
+	require.Equal(t, industry.SeverityWarn, w.Severity)
+	for _, bw := range r.Warnings {
+		require.NotEqual(t, industry.SeverityBlocking, bw.Severity, "%+v", bw)
+	}
+	require.NotEmpty(t, r.Jobs)
+
+	conf := null(realSotiyo)
+	conf.SovUpgradeConfirmed = true
+	_, on = validateWarns(t, d, realAvatar, conf, rea)
+	require.NotContains(t, on, "sov_upgrade_unconfirmed")
+	require.NotContains(t, on, "supercap_requires_sotiyo")
+}
+
+func TestRealRevelationNeedsShipyard(t *testing.T) {
+	d := realPack(t)
+	rea := industry.Facility{Security: "null"}
+	for _, f := range []industry.Facility{
+		{StructureTypeID: realRaitaru, Security: "null"},
+		{StructureTypeID: realAzbel, Security: "high"},
+		{StructureTypeID: realSotiyo, Security: "high"},
+	} {
+		r, on := validateWarns(t, d, realRevelation, f, rea)
+		w, ok := on["capital_requires_35881"]
+		require.True(t, ok, "%+v", f)
+		require.Equal(t, industry.SeverityBlocking, w.Severity)
+		require.True(t, r.Totals.Incomplete)
+	}
+	for _, st := range []int32{realAzbel, realSotiyo} {
+		_, on := validateWarns(t, d, realRevelation, industry.Facility{StructureTypeID: st, Security: "null"}, rea)
+		require.NotContains(t, on, "capital_requires_35881", st)
+		require.NotContains(t, on, "supercap_requires_sotiyo", st)
+	}
+	// A dreadnought is a capital ship, not a supercapital: no sov warning.
+	_, on := validateWarns(t, d, realRevelation, industry.Facility{StructureTypeID: realAzbel, Security: "low"}, rea)
+	require.NotContains(t, on, "sov_upgrade_unconfirmed")
+}
+
+// Capital rig 37173 targets filter 11 (Capital Ships), which holds no titan;
+// 37180 targets all ships.
+func TestRealRigFilterExcludesTitan(t *testing.T) {
+	d := realPack(t)
+	rea := industry.Facility{Security: "null"}
+	fac := func(rig int32) industry.Facility {
+		return industry.Facility{StructureTypeID: realSotiyo, RigTypeIDs: []int32{rig}, Security: "null"}
+	}
+	r, on := validateWarns(t, d, realAvatar, fac(37173), rea)
+	w, ok := on["rig_filter_excludes"]
+	require.True(t, ok)
+	require.Equal(t, industry.SeverityWarn, w.Severity)
+	require.Contains(t, w.Detail, "37173")
+	require.NotEmpty(t, r.Jobs, "a rig that does not apply does not block")
+
+	_, on = validateWarns(t, d, realAvatar, fac(37180), rea)
+	require.NotContains(t, on, "rig_filter_excludes")
+}
+
+func TestRealReactionHighSec(t *testing.T) {
+	d := realPack(t)
+	prod := firstProduct(d, 11)
+	require.NotZero(t, prod)
+	man := industry.Facility{Security: "high"}
+
+	r, on := validateWarns(t, d, prod, man, industry.Facility{StructureTypeID: realTatara, Security: "high"})
+	w, ok := on["reaction_highsec"]
+	require.True(t, ok)
+	require.Equal(t, industry.SeverityBlocking, w.Severity)
+	require.True(t, r.Totals.Incomplete)
+
+	r, on = validateWarns(t, d, prod, man, industry.Facility{StructureTypeID: realTatara, Security: "null"})
+	require.NotContains(t, on, "reaction_highsec")
+	require.NotContains(t, on, "facility_activity_unsupported")
+	require.NotEmpty(t, r.Jobs)
+}

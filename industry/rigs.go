@@ -25,6 +25,11 @@ type Facility struct {
 	// Exordium marks a facility under the Exordium fee rules, which the
 	// engine does not model: the plan only warns fee_rule_unverified.
 	Exordium bool `json:"exordium,omitempty"`
+	// SovUpgradeConfirmed is the user's word that the system holds the
+	// sovereignty upgrade (SDE type 81623, Special.SovUpgrade) a supercapital
+	// build needs. The engine cannot read it, so false or unset on a
+	// supercapital in a Sotiyo only warns sov_upgrade_unconfirmed.
+	SovUpgradeConfirmed bool `json:"sovUpgradeConfirmed,omitempty"`
 }
 
 // Skills holds the trained levels (0 to 5) that shorten jobs, and the

@@ -21,7 +21,7 @@ func ishtarInvention(t *testing.T, mod func(*industry.PlanInput)) (*industry.Pla
 	npc := industry.Facility{Security: "high"}
 	in := industry.PlanInput{
 		Targets: []industry.TargetInput{{TypeID: 12005, Quantity: 10}}, PI: industry.PIBought,
-		Manufacturing: npc, Reactions: npc,
+		Manufacturing: npc, Reactions: industry.Facility{Security: "null"},
 		Skills:    industry.Skills{AdvancedIndustry: 5},
 		Invention: industry.InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5},
 	}

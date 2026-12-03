@@ -28,7 +28,7 @@ func avatarsPlan(t *testing.T, n int64) (*industry.PlanResult, time.Duration) {
 	npc := industry.Facility{Security: "high"}
 	in := industry.PlanInput{
 		Targets: industry.TargetInputs(industry.Target{TypeID: 11567, Quantity: n}),
-		PI:      industry.PIBought, Manufacturing: npc, Reactions: npc,
+		PI:      industry.PIBought, Manufacturing: npc, Reactions: industry.Facility{Security: "null"},
 		Split: industry.SplitPolicy{MaxProductionLimit: true},
 	}
 	type outcome struct {

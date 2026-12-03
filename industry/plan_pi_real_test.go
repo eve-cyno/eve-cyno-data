@@ -16,7 +16,7 @@ func TestRealAvatarPICycles(t *testing.T) {
 	d := realPack(t)
 	npc := industry.Facility{Security: "high"}
 	in := industry.PlanInput{Targets: []industry.TargetInput{{TypeID: 11567, Quantity: 1}},
-		PI: industry.PIPlanned, Manufacturing: npc, Reactions: npc}
+		PI: industry.PIPlanned, Manufacturing: npc, Reactions: industry.Facility{Security: "null"}}
 	r := realPlan(t, d, in)
 	require.Equal(t, int64(1817861), r.Totals.SchematicCycles)
 	var sum, nodes int64

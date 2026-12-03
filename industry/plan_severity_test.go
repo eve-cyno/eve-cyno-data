@@ -192,6 +192,11 @@ func TestWarningSeverityByCode(t *testing.T) {
 		"price_top_of_book": SeverityWarn, "price_depth_short": SeverityWarn,
 		"fee_rule_unverified": SeverityWarn, "tax_capped": SeverityWarn,
 		"cheapest_price_only": SeverityWarn,
+		// the validate pass (T23): the placement rules block, a rig that
+		// the product's filter excludes only warns.
+		"facility_activity_unsupported": SeverityBlocking, "supercap_requires_sotiyo": SeverityBlocking,
+		"capital_requires_35881": SeverityBlocking, "reaction_highsec": SeverityBlocking,
+		"rig_filter_excludes": SeverityWarn,
 	}
 	for c, s := range want {
 		require.Equal(t, s, warningSeverity[c], c)

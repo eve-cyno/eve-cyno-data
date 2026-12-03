@@ -131,6 +131,9 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if gn.Kind == KindReaction {
 		act, fac = 11, in.Reactions
 	}
+	if be := p.validate(gn, act, fac); be != nil {
+		return be
+	}
 	segs, owned := p.segments(gn, runsTotal)
 	terms := make([]Terms, len(segs))
 	caps := make([]int64, len(segs))

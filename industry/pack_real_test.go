@@ -327,7 +327,7 @@ func TestRealPlanGoldens(t *testing.T) {
 	t1Rea := industry.Facility{StructureTypeID: 35836, RigTypeIDs: []int32{46496}, Security: "null"}
 	skills := industry.Skills{Industry: 5, AdvancedIndustry: 5, Reactions: 5}
 	base := func(pi industry.PIPolicy, ts ...industry.Target) industry.PlanInput {
-		return industry.PlanInput{Targets: industry.TargetInputs(ts...), PI: pi, Manufacturing: npc, Reactions: npc}
+		return industry.PlanInput{Targets: industry.TargetInputs(ts...), PI: pi, Manufacturing: npc, Reactions: industry.Facility{Security: "null"}}
 	}
 	t1 := func(in industry.PlanInput) industry.PlanInput {
 		in.Manufacturing, in.Reactions, in.Skills = t1Man, t1Rea, skills
@@ -496,7 +496,7 @@ func TestRealAvatarJobLimit(t *testing.T) {
 	require.Equal(t, int64(1), pr.MaxRuns)
 	in := industry.PlanInput{Targets: industry.TargetInputs(industry.Target{TypeID: 11567, Quantity: 100_001}),
 		PI: industry.PIBought, Manufacturing: industry.Facility{Security: "high"},
-		Reactions: industry.Facility{Security: "high"}, Split: industry.SplitPolicy{MaxProductionLimit: true}}
+		Reactions: industry.Facility{Security: "null"}, Split: industry.SplitPolicy{MaxProductionLimit: true}}
 	r := realPlan(t, d, in)
 	var blocking []industry.PlanWarning
 	for _, w := range r.Warnings {

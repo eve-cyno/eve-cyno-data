@@ -476,7 +476,7 @@ func TestFeeReactionFacility(t *testing.T) {
 	const reactSystem = 30000144
 	in := miniInput(Target{1101, 200})
 	in.Manufacturing = raitaru(0)
-	in.Reactions = Facility{Security: "high", SystemID: reactSystem}
+	in.Reactions = Facility{Security: "null", SystemID: reactSystem}
 	snap := Snapshots{AdjustedPrices: map[int32]int64{3002: 100, 3003: 1000},
 		Indices: map[int64]map[int8]int64{costSystem: {1: 500}, reactSystem: {11: 500}}}
 	r, err := Plan(costPack(t, 0), in, snap)

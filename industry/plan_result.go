@@ -354,34 +354,44 @@ var warningSeverity = map[string]string{
 	"index_missing": SeverityBlocking,
 	// a fee constant or the recipe a fee is based on is missing: no fee.
 	"fee_incomplete": SeverityBlocking,
+	// the validate pass (plan_validate.go): the placement the plan was asked
+	// for cannot build the product, so the node has no job.
+	"facility_activity_unsupported": SeverityBlocking,
+	"supercap_requires_sotiyo":      SeverityBlocking,
+	"capital_requires_35881":        SeverityBlocking,
+	"reaction_highsec":              SeverityBlocking,
 	// info
 	"structure_unknown": SeverityInfo,
 	"slots_short":       SeverityInfo,
 	// warn
-	"input_not_used":          SeverityWarn,
-	"rule_unverified":         SeverityWarn,
-	"no_rig":                  SeverityWarn,
-	"product_pick_default":    SeverityWarn,
-	"copy_recipe_missing":     SeverityWarn,
-	"blueprint_assumed":       SeverityWarn,
-	"blueprint_runs_short":    SeverityWarn,
-	"thirty_day_unbounded":    SeverityWarn,
-	"market_only":             SeverityWarn,
-	"rig_disallowed_highsec":  SeverityWarn,
-	"rig_overlap":             SeverityWarn,
-	"rig_unknown":             SeverityWarn,
-	"rig_size_mismatch":       SeverityWarn,
-	"rig_unmodelled":          SeverityWarn,
-	"implant_unknown":         SeverityWarn,
-	"implant_slot_conflict":   SeverityWarn,
-	"product_type_unknown":    SeverityWarn,
-	"security_unknown":        SeverityWarn,
-	"sov_upgrade_unconfirmed": SeverityWarn, // not emitted yet
-	"price_top_of_book":       SeverityWarn,
-	"price_depth_short":       SeverityWarn,
-	"fee_rule_unverified":     SeverityWarn,
-	"tax_capped":              SeverityWarn,
-	"cheapest_price_only":     SeverityWarn,
+	"input_not_used":         SeverityWarn,
+	"rule_unverified":        SeverityWarn,
+	"no_rig":                 SeverityWarn,
+	"product_pick_default":   SeverityWarn,
+	"copy_recipe_missing":    SeverityWarn,
+	"blueprint_assumed":      SeverityWarn,
+	"blueprint_runs_short":   SeverityWarn,
+	"thirty_day_unbounded":   SeverityWarn,
+	"market_only":            SeverityWarn,
+	"rig_disallowed_highsec": SeverityWarn,
+	"rig_overlap":            SeverityWarn,
+	"rig_unknown":            SeverityWarn,
+	"rig_size_mismatch":      SeverityWarn,
+	"rig_unmodelled":         SeverityWarn,
+	"implant_unknown":        SeverityWarn,
+	"implant_slot_conflict":  SeverityWarn,
+	"product_type_unknown":   SeverityWarn,
+	"security_unknown":       SeverityWarn,
+	// a supercapital in a Sotiyo whose sovereignty upgrade the user has not
+	// confirmed (Facility.SovUpgradeConfirmed): the engine cannot know it.
+	"sov_upgrade_unconfirmed": SeverityWarn,
+	// an installed rig has activity rows but its filters exclude the product.
+	"rig_filter_excludes": SeverityWarn,
+	"price_top_of_book":   SeverityWarn,
+	"price_depth_short":   SeverityWarn,
+	"fee_rule_unverified": SeverityWarn,
+	"tax_capped":          SeverityWarn,
+	"cheapest_price_only": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

@@ -13,8 +13,13 @@ import (
 
 var npc = Facility{Security: "high"}
 
+// npcReact is the facility of the reaction jobs of the mini plans: reactions
+// never run in high security space (reaction_highsec), so it is a null-sec
+// station-like facility with no structure.
+var npcReact = Facility{Security: "null"}
+
 func miniInput(ts ...Target) PlanInput {
-	return PlanInput{Targets: TargetInputs(ts...), PI: PIPlanned, Manufacturing: npc, Reactions: npc}
+	return PlanInput{Targets: TargetInputs(ts...), PI: PIPlanned, Manufacturing: npc, Reactions: npcReact}
 }
 
 func jobsOf(r *PlanResult, typ int32) []PlanJob {

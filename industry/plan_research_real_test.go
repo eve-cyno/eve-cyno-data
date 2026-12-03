@@ -31,7 +31,7 @@ func TestRealResearchBlueprint971(t *testing.T) {
 	plan := func(rq ...industry.ResearchRequest) *industry.PlanResult {
 		r, err := industry.Plan(d, industry.PlanInput{
 			Targets: []industry.TargetInput{{TypeID: target, Quantity: 1}}, PI: industry.PIBought,
-			Manufacturing: npc, Reactions: npc, Research: rq,
+			Manufacturing: npc, Reactions: industry.Facility{Security: "null"}, Research: rq,
 		}, industry.Snapshots{})
 		require.NoError(t, err)
 		return r
