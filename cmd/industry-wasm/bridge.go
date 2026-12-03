@@ -130,15 +130,36 @@ func (h *handler) handle(line []byte) (out []byte) {
 	}
 	switch req.Op {
 	case "Info":
-		return succeed(id, info(d))
-	case "Rigs":
-		var p struct {
-			TypeIDs []int32 `json:"typeIds"`
+		return succeed(id, industry.Info(d))
+	case "Catalog":
+		// Params are optional: no params, or null, is the whole catalog.
+		var in industry.CatalogInput
+		if len(req.Params) > 0 && string(bytes.TrimSpace(req.Params)) != "null" {
+			if err := strict(req.Params, &in); err != nil {
+				return fail(id, "bad_request", "catalog params are invalid")
+			}
 		}
-		if err := strict(req.Params, &p); err != nil {
-			return fail(id, "bad_request", "rigs params are invalid")
+		return succeed(id, industry.Catalog(d, in))
+	case "Search":
+		var in industry.SearchInput
+		if err := strict(req.Params, &in); err != nil {
+			return fail(id, "bad_request", "search params are invalid")
 		}
-		return succeed(id, rigs(d, p.TypeIDs))
+		hits, err := industry.Search(d, in)
+		if err != nil {
+			return mapErr(id, err)
+		}
+		return succeed(id, hits)
+	case "Recipe":
+		var in industry.RecipeInput
+		if err := strict(req.Params, &in); err != nil {
+			return fail(id, "bad_request", "recipe params are invalid")
+		}
+		res, err := industry.Recipe(d, in)
+		if err != nil {
+			return mapErr(id, err)
+		}
+		return succeed(id, res)
 	case "Plan":
 		var in planParams
 		if err := strict(req.Params, &in); err != nil {
@@ -175,43 +196,6 @@ func mapErr(id string, err error) []byte {
 		return fail(id, "cycle", err.Error())
 	}
 	return fail(id, "internal", "plan failed")
-}
-
-func info(d *industry.Data) any {
-	w := d.LoadWarnings()
-	if w == nil {
-		w = []string{}
-	}
-	return struct {
-		EngineVersion string             `json:"engineVersion"`
-		SDEBuild      string             `json:"sdeBuild"`
-		PackSHA256    string             `json:"packSha256"`
-		PackFormat    int                `json:"packFormat"`
-		Rules         industry.PlanRules `json:"rules"`
-		LoadWarnings  []string           `json:"loadWarnings"`
-	}{industry.EngineVersion, d.SDEBuild(), d.SHA256(), d.Format(),
-		industry.Rules(), w}
-}
-
-type rigRow struct {
-	TypeID   int32               `json:"typeId"`
-	Activity int8                `json:"activity"`
-	Rigs     []industry.RigMatch `json:"rigs"`
-}
-
-func rigs(d *industry.Data, ids []int32) []rigRow {
-	out := make([]rigRow, 0, len(ids))
-	for _, id := range ids {
-		row := rigRow{TypeID: id, Rigs: []industry.RigMatch{}}
-		if p, ok := d.Producer(id); ok {
-			row.Activity = p.Activity
-			if m := d.ApplicableRigs(id, p.Activity); m != nil {
-				row.Rigs = m
-			}
-		}
-		out = append(out, row)
-	}
-	return out
 }
 
 // reqID reads the id of a request line for log output; "?" when unreadable.

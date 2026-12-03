@@ -102,6 +102,54 @@ func TestHandlerFramingAndErrors(t *testing.T) {
 	require.True(t, call(t, h, []byte(infoLine)).OK)
 }
 
+// The read ops against the mini pack: response shapes and error codes.
+func TestHandlerReadOps(t *testing.T) {
+	h := newHandler(miniLoad(t, new(int)), okPlan)
+
+	// Catalog without params, with null and with a rig list.
+	for _, line := range []string{
+		`{"id":"c","op":"Catalog"}`, `{"id":"c","op":"Catalog","params":null}`,
+		`{"id":"c","op":"Catalog","params":{}}`,
+	} {
+		r := call(t, h, []byte(line))
+		require.True(t, r.OK, line)
+		var c struct {
+			Rigs    []struct{ TypeID int32 }
+			Unknown []int32
+		}
+		require.NoError(t, json.Unmarshal(r.Result, &c))
+		require.Len(t, c.Rigs, 1, line)
+		require.NotNil(t, c.Unknown, line)
+	}
+	r := call(t, h, []byte(`{"id":"c","op":"Catalog","params":{"rigTypeIds":[99,5001]}}`))
+	require.True(t, r.OK)
+	require.Contains(t, string(r.Result), `"unknown":[99]`)
+	require.False(t, call(t, h, []byte(`{"id":"c","op":"Catalog","params":{"bogus":1}}`)).OK)
+
+	r = call(t, h, []byte(`{"id":"s","op":"Search","params":{"text":"mini product","kind":"buildable"}}`))
+	require.True(t, r.OK)
+	require.JSONEq(t, `[{"typeId":1001,"name":"Mini Product","group":100,"category":10},`+
+		`{"typeId":1002,"name":"Mini Product B","group":101,"category":10}]`, string(r.Result))
+
+	r = call(t, h, []byte(`{"id":"r","op":"Recipe","params":{"typeId":3004}}`))
+	require.True(t, r.OK)
+	require.Contains(t, string(r.Result), `"marketOnly":true`)
+	require.Contains(t, string(r.Result), `"activities":[]`)
+
+	for _, c := range []struct{ line, code string }{
+		{`{"id":"x","op":"Search","params":{"text":""}}`, "bad_request"},
+		{`{"id":"x","op":"Search","params":{"text":"a","kind":"all"}}`, "bad_request"},
+		{`{"id":"x","op":"Search"}`, "bad_request"},
+		{`{"id":"x","op":"Recipe","params":{"typeId":999999}}`, "unknown_type"},
+		{`{"id":"x","op":"Recipe","params":{"typeId":1,"extra":2}}`, "bad_request"},
+		{`{"id":"x","op":"Rigs","params":{"typeIds":[1001]}}`, "unknown_op"},
+	} {
+		r := call(t, h, []byte(c.line))
+		require.False(t, r.OK, c.line)
+		require.Equal(t, c.code, r.Error.Code, c.line)
+	}
+}
+
 func TestHandlerMapsPlanErrors(t *testing.T) {
 	for _, c := range []struct {
 		err  error

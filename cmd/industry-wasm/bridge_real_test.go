@@ -42,7 +42,7 @@ func readLines(t *testing.T) map[string][]byte {
 		out[h.ID] = line
 		order = append(order, h.ID)
 	}
-	require.Len(t, order, 18)
+	require.Len(t, order, 21)
 	return out
 }
 
@@ -52,6 +52,7 @@ func TestRealHandleErrorsAndRecovers(t *testing.T) {
 	for _, c := range []struct{ id, code string }{
 		{"bad-json", "bad_request"}, {"unknown-op", "unknown_op"},
 		{"unknown-type", "unknown_type"}, {"zero-qty", "bad_request"},
+		{"rigs-removed", "unknown_op"},
 	} {
 		r := call(t, h, ls[c.id])
 		require.False(t, r.OK, c.id)
@@ -84,16 +85,17 @@ func TestRealHandleSuccessLines(t *testing.T) {
 	require.NotEmpty(t, info.PackSha256)
 	require.NotNil(t, info.LoadWarnings)
 
-	r = call(t, h, ls["rigs-capitals"])
+	// The Rigs op is gone; Catalog answers for rig ids, unknown ones apart.
+	r = call(t, h, ls["catalog-rigs"])
 	require.True(t, r.OK)
-	var rigs []struct {
-		TypeID   int32
-		Activity int
-		Rigs     []json.RawMessage
+	var cat struct {
+		Rigs    []struct{ TypeID int32 }
+		Unknown []int32
 	}
-	require.NoError(t, json.Unmarshal(r.Result, &rigs))
-	require.Len(t, rigs, 4)
-	require.Equal(t, int32(11567), rigs[0].TypeID)
+	require.NoError(t, json.Unmarshal(r.Result, &cat))
+	require.Len(t, cat.Rigs, 1)
+	require.Equal(t, int32(37146), cat.Rigs[0].TypeID)
+	require.Equal(t, []int32{999999999}, cat.Unknown)
 
 	r = call(t, h, ls["avatar-pi-bought"])
 	require.True(t, r.OK)
@@ -160,4 +162,40 @@ func TestRealHandleMapsErrors(t *testing.T) {
 		return nil, errors.Join(industry.ErrCycle)
 	})
 	require.Equal(t, "cycle", call(t, h, ls["avatar-pi-bought"]).Error.Code)
+}
+
+// Response shapes of Search and Recipe on the real pack.
+func TestBridgeOps(t *testing.T) {
+	skipIfBuildMoved(t)
+	ls := readLines(t)
+	h := realHandler()
+
+	r := call(t, h, ls["search-ishtar"])
+	require.True(t, r.OK)
+	var hits []struct {
+		TypeID int32
+		Name   string
+	}
+	require.NoError(t, json.Unmarshal(r.Result, &hits))
+	require.NotEmpty(t, hits)
+	require.LessOrEqual(t, len(hits), 5)
+	require.Equal(t, int32(12005), hits[0].TypeID, "the exact name comes first")
+	require.Equal(t, "Ishtar", hits[0].Name)
+
+	r = call(t, h, ls["recipe-ishtar-bp"])
+	require.True(t, r.OK)
+	var rec struct {
+		TypeID     int32
+		Blueprint  bool
+		Activities []struct {
+			Kind        string
+			BlueprintID int32
+			Seconds     int64
+		}
+	}
+	require.NoError(t, json.Unmarshal(r.Result, &rec))
+	require.Equal(t, int32(12006), rec.TypeID)
+	require.True(t, rec.Blueprint)
+	require.Equal(t, "manufacturing", rec.Activities[0].Kind)
+	require.Equal(t, int64(240000), rec.Activities[0].Seconds)
 }

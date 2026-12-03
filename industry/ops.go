@@ -1,0 +1,460 @@
+package industry
+
+// The read-only operations of the line protocol (spec §5.2): Info, Catalog,
+// Search and Recipe. Plan is in plan.go. Each takes the loaded Data and plain
+// input and returns plain data that serializes to JSON.
+//
+// What the pack does not carry, and so no op reports:
+//   - service modules: the pack has no service-module data. Catalog lists only
+//     the three types the capital rules name (Pack.Special).
+//   - per-blueprint required skills: the pack has no such table. Recipe lists,
+//     per activity, the pack's job-time skills (Pack.Skills) whose Activities
+//     include the activity.
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// InfoFee is a fee constant with the patch and source it comes from.
+type InfoFee struct {
+	Key    string `json:"key"`
+	E4     int64  `json:"e4"`
+	Patch  string `json:"patch"`
+	Source string `json:"source"`
+}
+
+// InfoResult is the Info answer. PackSHA256 is the data hash.
+type InfoResult struct {
+	EngineVersion string    `json:"engineVersion"`
+	SDEBuild      string    `json:"sdeBuild"`
+	PackSHA256    string    `json:"packSha256"`
+	PackFormat    int       `json:"packFormat"`
+	Rules         PlanRules `json:"rules"`
+	Fees          []InfoFee `json:"fees"`
+	LoadWarnings  []string  `json:"loadWarnings"`
+}
+
+// Info describes the engine and the pack it runs on.
+func Info(d *Data) InfoResult {
+	w := d.LoadWarnings()
+	if w == nil {
+		w = []string{}
+	}
+	fees := make([]InfoFee, 0, len(d.pack.Fees))
+	for _, f := range d.Fees() {
+		fees = append(fees, InfoFee{Key: f.Key, E4: f.E4, Patch: f.Patch, Source: f.Source})
+	}
+	return InfoResult{EngineVersion: EngineVersion, SDEBuild: d.SDEBuild(), PackSHA256: d.SHA256(),
+		PackFormat: d.Format(), Rules: Rules(), Fees: fees, LoadWarnings: w}
+}
+
+// ActivityName is the name of an activity id: 0 is the planetary schematic.
+func ActivityName(id int8) string {
+	switch id {
+	case 0:
+		return "planetary"
+	case 1:
+		return "manufacturing"
+	case 3:
+		return "te_research"
+	case 4:
+		return "me_research"
+	case 5:
+		return "copying"
+	case 8:
+		return "invention"
+	case 11:
+		return "reactions"
+	}
+	return ""
+}
+
+// CatalogInput is the optional Catalog input. A nil RigTypeIDs lists every
+// rig; a non-nil list (even an empty one) lists those rigs and reports the ids
+// that are not rigs of the pack in Unknown.
+type CatalogInput struct {
+	RigTypeIDs []int32 `json:"rigTypeIds"`
+}
+
+// CatalogStructure is an Upwell industry structure with its multipliers times
+// 10000.
+type CatalogStructure struct {
+	TypeID         int32  `json:"typeId"`
+	Name           string `json:"name"`
+	Group          int32  `json:"group"`
+	RigSize        int32  `json:"rigSize"`
+	MaterialE4     int64  `json:"materialE4"`
+	CostE4         int64  `json:"costE4"`
+	TimeE4         int64  `json:"timeE4"`
+	ReactionTimeE4 int64  `json:"reactionTimeE4"`
+}
+
+// CatalogRigSource is one bonus row of a rig. BonusE4 is the rig's own bonus
+// for the row (0 when the pack has none), FilterID the target filter (0 for
+// none).
+type CatalogRigSource struct {
+	Activity   int8   `json:"activity"`
+	Kind       string `json:"kind"`
+	StructAttr int32  `json:"structAttr"`
+	FilterID   int32  `json:"filterId"`
+	BonusE4    int64  `json:"bonusE4"`
+}
+
+// CatalogRig is a structure rig with its security multipliers and bonus rows.
+type CatalogRig struct {
+	TypeID  int32              `json:"typeId"`
+	Name    string             `json:"name"`
+	Size    int32              `json:"size"`
+	HighE4  int64              `json:"highE4"`
+	LowE4   int64              `json:"lowE4"`
+	NullE4  int64              `json:"nullE4"`
+	Sources []CatalogRigSource `json:"sources"`
+}
+
+// CatalogFilter is a rig target filter.
+type CatalogFilter struct {
+	ID         int32   `json:"id"`
+	Name       string  `json:"name"`
+	Groups     []int32 `json:"groups"`
+	Categories []int32 `json:"categories"`
+}
+
+// CatalogServiceModule is one of the types the capital rules name; Role is
+// "supercap_shipyard", "cap_shipyard" or "sov_upgrade".
+type CatalogServiceModule struct {
+	TypeID int32  `json:"typeId"`
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+}
+
+// CatalogDecryptor is an invention decryptor.
+type CatalogDecryptor struct {
+	TypeID int32  `json:"typeId"`
+	Name   string `json:"name"`
+	ProbE4 int64  `json:"probE4"`
+	ME     int64  `json:"me"`
+	TE     int64  `json:"te"`
+	Runs   int64  `json:"runs"`
+}
+
+// CatalogBonus is a job-time implant or skill: its bonus attribute, the value
+// (per level for a skill) times 10000 and the activities it applies to.
+type CatalogBonus struct {
+	TypeID     int32  `json:"typeId"`
+	Name       string `json:"name"`
+	Attr       int32  `json:"attr"`
+	E4         int64  `json:"e4"`
+	Activities []int8 `json:"activities"`
+}
+
+// CatalogActivity is one activity of the activity list.
+type CatalogActivity struct {
+	ID   int8   `json:"id"`
+	Name string `json:"name"`
+}
+
+// CatalogResult is the Catalog answer. Unknown lists the requested rig ids
+// that are not rigs of the pack, in request order (duplicates kept once).
+type CatalogResult struct {
+	Structures     []CatalogStructure     `json:"structures"`
+	Rigs           []CatalogRig           `json:"rigs"`
+	Unknown        []int32                `json:"unknown"`
+	Filters        []CatalogFilter        `json:"filters"`
+	ServiceModules []CatalogServiceModule `json:"serviceModules"`
+	Decryptors     []CatalogDecryptor     `json:"decryptors"`
+	Implants       []CatalogBonus         `json:"implants"`
+	Skills         []CatalogBonus         `json:"skills"`
+	Activities     []CatalogActivity      `json:"activities"`
+}
+
+// catalogActivityIDs is the activity list in id order.
+var catalogActivityIDs = []int8{0, 1, 3, 4, 5, 8, 11}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// Catalog lists the facility and wizard data of the pack. With in.RigTypeIDs
+// set it lists only those rigs, in request order, and reports unknown ids.
+func Catalog(d *Data, in CatalogInput) CatalogResult {
+	r := CatalogResult{Unknown: []int32{}}
+	for _, s := range d.pack.Structures {
+		r.Structures = append(r.Structures, CatalogStructure{s.Type, d.Name(s.Type), s.Group, s.RigSize,
+			s.MaterialE4, s.CostE4, s.TimeE4, s.ReactionTimeE4})
+	}
+	rigRow := func(ra RigAttr) CatalogRig {
+		row := CatalogRig{TypeID: ra.Type, Name: d.Name(ra.Type), Size: ra.Size,
+			HighE4: ra.HighE4, LowE4: ra.LowE4, NullE4: ra.NullE4, Sources: []CatalogRigSource{}}
+		for _, i := range d.modSourcesByType[ra.Type] {
+			m := d.pack.ModSources[i]
+			var bonus int64
+			if m.BonusAttr != 0 {
+				bonus = d.attrs[attrKey{m.Type, m.BonusAttr}]
+			}
+			row.Sources = append(row.Sources, CatalogRigSource{m.Activity, m.Kind, m.StructAttr, m.Filter, bonus})
+		}
+		return row
+	}
+	if in.RigTypeIDs == nil {
+		for _, ra := range d.pack.RigAttrs {
+			r.Rigs = append(r.Rigs, rigRow(ra))
+		}
+	} else {
+		seen := map[int32]bool{}
+		for _, id := range in.RigTypeIDs {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			i := slices.IndexFunc(d.pack.RigAttrs, func(a RigAttr) bool { return a.Type == id })
+			if i < 0 {
+				r.Unknown = append(r.Unknown, id)
+				continue
+			}
+			r.Rigs = append(r.Rigs, rigRow(d.pack.RigAttrs[i]))
+		}
+	}
+	for _, f := range d.pack.Filters {
+		r.Filters = append(r.Filters, CatalogFilter{f.ID, f.Name, nonNil(slices.Clone(f.Groups)), nonNil(slices.Clone(f.Categories))})
+	}
+	sp := d.pack.Special
+	for _, m := range []CatalogServiceModule{
+		{sp.SupercapShipyard, "", "supercap_shipyard"},
+		{sp.CapShipyard, "", "cap_shipyard"},
+		{sp.SovUpgrade, "", "sov_upgrade"},
+	} {
+		if m.TypeID != 0 {
+			m.Name = d.Name(m.TypeID)
+			r.ServiceModules = append(r.ServiceModules, m)
+		}
+	}
+	for _, x := range d.pack.Decryptors {
+		r.Decryptors = append(r.Decryptors, CatalogDecryptor{x.Type, d.Name(x.Type), x.ProbE4, x.ME, x.TE, x.Runs})
+	}
+	for _, x := range d.Implants() {
+		r.Implants = append(r.Implants, CatalogBonus{x.Type, d.Name(x.Type), x.Attr, x.E4, nonNil(x.Activities)})
+	}
+	for _, x := range d.Skills() {
+		r.Skills = append(r.Skills, CatalogBonus{x.Type, d.Name(x.Type), x.Attr, x.E4, nonNil(x.Activities)})
+	}
+	for _, a := range catalogActivityIDs {
+		r.Activities = append(r.Activities, CatalogActivity{a, ActivityName(a)})
+	}
+	r.Structures = nonNil(r.Structures)
+	r.Rigs = nonNil(r.Rigs)
+	r.Filters = nonNil(r.Filters)
+	r.ServiceModules = nonNil(r.ServiceModules)
+	r.Decryptors = nonNil(r.Decryptors)
+	r.Implants = nonNil(r.Implants)
+	r.Skills = nonNil(r.Skills)
+	return r
+}
+
+// Search kinds.
+const (
+	SearchBuildable = "buildable"
+	SearchPlannable = "plannable"
+	SearchAny       = "any"
+)
+
+const (
+	searchDefaultLimit = 20
+	searchMaxLimit     = 50
+)
+
+// SearchInput is the Search input. Kind "" means "any"; Limit 0 means 20 and
+// more than 50 is cut to 50.
+type SearchInput struct {
+	Text  string `json:"text"`
+	Limit int    `json:"limit"`
+	Kind  string `json:"kind"`
+}
+
+// SearchHit is one matching type.
+type SearchHit struct {
+	TypeID   int32  `json:"typeId"`
+	Name     string `json:"name"`
+	Group    int32  `json:"group"`
+	Category int32  `json:"category"`
+}
+
+// Search finds types by name. Kinds: "buildable" (the type has a producer),
+// "plannable" (buildable, or a market-only leaf) and "any" (every type of the
+// pack). Blueprint ids are not searched. Matching is a case-insensitive
+// substring of the name. The order is: an exact name match, then names that
+// start with the text, then other substring matches, then a type whose id is
+// the text (as a number); each bucket is sorted by case-folded name, then id.
+// An empty text, a negative limit or an unknown kind is ErrBadInput.
+func Search(d *Data, in SearchInput) ([]SearchHit, error) {
+	text := strings.ToLower(strings.TrimSpace(in.Text))
+	if text == "" {
+		return nil, fmt.Errorf("%w: search text is empty", ErrBadInput)
+	}
+	if in.Limit < 0 {
+		return nil, fmt.Errorf("%w: search limit is negative", ErrBadInput)
+	}
+	kind := in.Kind
+	switch kind {
+	case "":
+		kind = SearchAny
+	case SearchBuildable, SearchPlannable, SearchAny:
+	default:
+		return nil, fmt.Errorf("%w: unknown search kind %q", ErrBadInput, in.Kind)
+	}
+	limit := in.Limit
+	if limit == 0 {
+		limit = searchDefaultLimit
+	}
+	limit = min(limit, searchMaxLimit)
+	var wantID int64 = -1
+	if n, err := strconv.ParseInt(text, 10, 32); err == nil && n >= 0 {
+		wantID = n
+	}
+	type cand struct {
+		t      TypeRow
+		bucket int
+		fold   string
+	}
+	var cs []cand
+	for _, t := range d.pack.Types {
+		switch kind {
+		case SearchBuildable:
+			if len(d.producers[t.ID]) == 0 {
+				continue
+			}
+		case SearchPlannable:
+			if len(d.producers[t.ID]) == 0 && !d.IsMarketOnly(t.ID) {
+				continue
+			}
+		}
+		fold := strings.ToLower(t.Name)
+		b := -1
+		switch {
+		case fold != "" && fold == text:
+			b = 0
+		case fold != "" && strings.HasPrefix(fold, text):
+			b = 1
+		case fold != "" && strings.Contains(fold, text):
+			b = 2
+		case int64(t.ID) == wantID:
+			b = 3
+		}
+		if b >= 0 {
+			cs = append(cs, cand{t, b, fold})
+		}
+	}
+	slices.SortFunc(cs, func(a, b cand) int {
+		return cmp.Or(cmp.Compare(a.bucket, b.bucket), cmp.Compare(a.fold, b.fold), cmp.Compare(a.t.ID, b.t.ID))
+	})
+	out := []SearchHit{}
+	for _, c := range cs {
+		if len(out) == limit {
+			break
+		}
+		out = append(out, SearchHit{c.t.ID, c.t.Name, c.t.Group, c.t.Category})
+	}
+	return out, nil
+}
+
+// RecipeInput is the Recipe input: a type id or a blueprint id.
+type RecipeInput struct {
+	TypeID int32 `json:"typeId"`
+}
+
+// RecipeSkill is a job-time skill that applies to a recipe's activity.
+type RecipeSkill struct {
+	TypeID int32  `json:"typeId"`
+	Name   string `json:"name"`
+	Attr   int32  `json:"attr"`
+	E4     int64  `json:"e4"`
+}
+
+// RecipeActivity is one recipe. For a type it is a producer (manufacturing,
+// reaction or schematic); for a blueprint id it is each activity of the
+// blueprint. BlueprintID is the schematic id for a schematic. Seconds is the
+// base time (a schematic's cycle). RunsPerCopy is the blueprint's maximum
+// runs per copy (0 for a schematic). ProbE4 is set for invention only.
+type RecipeActivity struct {
+	Kind          string        `json:"kind"`
+	Activity      int8          `json:"activity"`
+	BlueprintID   int32         `json:"blueprintId"`
+	BlueprintName string        `json:"blueprintName"`
+	Seconds       int64         `json:"seconds"`
+	Inputs        []PlanQty     `json:"inputs"`
+	Outputs       []PlanQty     `json:"outputs"`
+	RunsPerCopy   int64         `json:"runsPerCopy"`
+	ProbE4        int64         `json:"probE4"`
+	Skills        []RecipeSkill `json:"skills"`
+}
+
+// RecipeResult is the Recipe answer. Blueprint is true when TypeID is a
+// blueprint id.
+type RecipeResult struct {
+	TypeID     int32            `json:"typeId"`
+	Name       string           `json:"name"`
+	Blueprint  bool             `json:"blueprint"`
+	MarketOnly bool             `json:"marketOnly"`
+	Activities []RecipeActivity `json:"activities"`
+}
+
+func qtys(in []Qty) []PlanQty {
+	out := make([]PlanQty, 0, len(in))
+	for _, q := range in {
+		out = append(out, PlanQty{TypeID: q.Type, Quantity: q.N})
+	}
+	return out
+}
+
+func (d *Data) recipeSkills(activity int8) []RecipeSkill {
+	out := []RecipeSkill{}
+	for _, s := range d.pack.Skills {
+		if slices.Contains(s.Activities, activity) {
+			out = append(out, RecipeSkill{s.Type, d.Name(s.Type), s.Attr, s.E4})
+		}
+	}
+	return out
+}
+
+// Recipe describes one node: for a type its producers (manufacturing,
+// reaction, schematic, in that order), for a blueprint id its activities in
+// pack order, each with inputs, outputs, runs per copy and skills. An id that
+// is neither is ErrUnknownType.
+func Recipe(d *Data, in RecipeInput) (*RecipeResult, error) {
+	id := in.TypeID
+	// Blueprints are checked first: a real pack lists them in Types too.
+	for _, bp := range d.pack.Blueprints {
+		if bp.ID != id {
+			continue
+		}
+		r := &RecipeResult{TypeID: id, Name: d.Name(id), Blueprint: true, Activities: []RecipeActivity{}}
+		for _, act := range bp.Acts {
+			kind := ActivityName(act.ID)
+			if kind == "" {
+				kind = "activity_" + strconv.Itoa(int(act.ID))
+			}
+			r.Activities = append(r.Activities, RecipeActivity{Kind: kind, Activity: act.ID, BlueprintID: id,
+				BlueprintName: d.Name(id), Seconds: act.Time, Inputs: qtys(act.Mats), Outputs: qtys(act.Prods),
+				RunsPerCopy: bp.MaxRuns, ProbE4: act.ProbE4, Skills: d.recipeSkills(act.ID)})
+		}
+		return r, nil
+	}
+	if _, ok := d.types[id]; ok {
+		r := &RecipeResult{TypeID: id, Name: d.Name(id), MarketOnly: d.IsMarketOnly(id), Activities: []RecipeActivity{}}
+		for _, p := range d.producers[id] {
+			a := RecipeActivity{Kind: string(p.Kind), Activity: p.Activity, BlueprintID: p.BlueprintID,
+				BlueprintName: d.Name(p.BlueprintID), Seconds: p.Time, Inputs: qtys(p.Inputs),
+				Outputs: []PlanQty{{TypeID: id, Quantity: p.OutQty}}, RunsPerCopy: p.MaxRuns, ProbE4: p.ProbE4,
+				Skills: d.recipeSkills(p.Activity)}
+			r.Activities = append(r.Activities, a)
+		}
+		return r, nil
+	}
+	return nil, fmt.Errorf("%w: %d", ErrUnknownType, id)
+}
