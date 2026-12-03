@@ -206,8 +206,6 @@ func TestRecipeMini(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnknownType)
 }
 
-// Blueprint 2001 lists its activities in pack order: manufacturing, copying
-// (480 s, no products) and invention (3600 s, 8 of 3005 into 2003, 2600).
 // The same activity has the same kind whether asked by product or by blueprint.
 func TestRecipeKindsAgree(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
@@ -246,6 +244,7 @@ func TestRecipeResearchAndFallbackKinds(t *testing.T) {
 	require.Equal(t, []int8{3, 4, 9}, []int8{r.Activities[0].Activity, r.Activities[1].Activity, r.Activities[2].Activity})
 }
 
+// A zero or negative type id is bad input, not an unknown type.
 func TestRecipeRejectsZeroID(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	for _, id := range []int32{0, -5} {
@@ -255,6 +254,8 @@ func TestRecipeRejectsZeroID(t *testing.T) {
 	}
 }
 
+// Blueprint 2001 lists its activities in pack order: manufacturing, copying
+// (480 s, no products) and invention (3600 s, 8 of 3005 into 2003, 2600).
 func TestRecipeBlueprintMini(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	r, err := Recipe(d, RecipeInput{TypeID: 2001})

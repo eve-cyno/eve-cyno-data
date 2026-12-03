@@ -18,6 +18,11 @@ package industry
 // Recipe of a blueprint id lists that blueprint's own activities. A T2
 // blueprint lists its own manufacturing; the invention that makes it is read
 // from the T1 blueprint id (or from the T2 product's Recipe).
+//
+// Two vocabularies, kept apart: Catalog activities[].name uses ActivityName
+// (te_research, copying, reactions, planetary), while Recipe kind uses the
+// node-kind names (research, copy, reaction, schematic). Never join them by
+// name; join on the numeric activity id.
 
 import (
 	"cmp"
@@ -389,7 +394,7 @@ func Search(d *Data, in SearchInput) ([]SearchHit, error) {
 func activityKind(id int8) string {
 	switch id {
 	case 0:
-		return string(ProducerSchematic)
+		return string(KindSchematic)
 	case 1:
 		return string(KindManufacturing)
 	case 3, 4:
@@ -420,9 +425,10 @@ type RecipeSkill struct {
 // RecipeActivity is one recipe. For a type it is a producer (manufacturing,
 // reaction or schematic); for a blueprint id it is each activity of the
 // blueprint. Kind is the node-kind name (see activityKind), the same for an
-// activity whichever way it is asked. BlueprintID is the schematic id for a schematic. Seconds is the
-// base time (a schematic's cycle). RunsPerCopy is the blueprint's maximum
-// runs per copy (0 for a schematic). ProbE4 is set for invention only.
+// activity whichever way it is asked. BlueprintID is the schematic id for a
+// schematic. Seconds is the base time (a schematic's cycle). RunsPerCopy is
+// the blueprint's maximum runs per copy (0 for a schematic). ProbE4 is set for
+// invention only.
 type RecipeActivity struct {
 	Kind          string        `json:"kind"`
 	Activity      int8          `json:"activity"`
