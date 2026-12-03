@@ -341,3 +341,18 @@ func TestSeverityAlwaysOnTheWire(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(b), `"severity":`)
 }
+
+// Warnings that differ only in node tie on code, type, job and detail; they
+// still come out in one fixed order (by node), never in map order.
+func TestWarnSetSortedOrdersByNode(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		w := warnSet{}
+		for _, act := range []ActivityID{5, 3, 4} {
+			w.addNode("price_missing", 100, NodeKey{100, act}, "", "same detail")
+		}
+		got := w.sorted()
+		require.Len(t, got, 3)
+		require.Equal(t, []string{"100:3", "100:4", "100:5"},
+			[]string{got[0].Node, got[1].Node, got[2].Node}, "iteration %d", i)
+	}
+}

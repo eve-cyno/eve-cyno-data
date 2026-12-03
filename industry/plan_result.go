@@ -517,6 +517,9 @@ func (w warnSet) sorted() []PlanWarning {
 		if a.JobID != b.JobID {
 			return a.JobID < b.JobID
 		}
+		if a.Node != b.Node {
+			return a.Node < b.Node
+		}
 		return a.Detail < b.Detail
 	})
 	return out
