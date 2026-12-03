@@ -1,5 +1,5 @@
 {
-  "doc": "Oracle layer 2 (spec 13): values recorded from EVE Ref (https://api.everef.net/v1/industry/cost, MIT-0) on 2026-12-01 (analysis 34 section 13, analysis 35). They are asserted as recorded constants; none was copied from engine output. Money is not involved; seconds are whole seconds. A row with a divergence names the recorded EVE Ref value and the engine value the test asserts instead.",
+  "doc": "Oracle layer 2 (spec 13): values recorded from EVE Ref (https://api.everef.net/v1/industry/cost, MIT-0) on 2026-12-01 (analysis 34 section 13, analysis 35). They are asserted as recorded constants; none was copied from engine output. Money is not involved; seconds are whole seconds. A row with a divergence names the recorded EVE Ref value and the engine value the test asserts instead. Type ids come from the SDE, not from EVE Ref.",
   "sdeBuild": "3682781_20261110",
   "setup": {
     "manufacturing": {"structureTypeId": 35827, "rigTypeIds": [37180, 43704], "security": "null"},
@@ -15,7 +15,10 @@
      "seconds": {"recorded": 673920, "engine": 505440, "divergence": "known, analysis 35"},
      "why": "analysis 34 section 13 and analysis 35: 100 runs in a Tatara with the Tech I reactor rig 46496, Reactions V: quantities equal (four intermediates of 9,780 and 489 of fuel block 4247, asserted by type id). EVE Ref's time is 187 h 12 min = 673,920 s; the SDE's Tatara reaction factor 0.75 (attr 2721) gives 140 h 24 min = 505,440 s, which the engine asserts. Which of the two is right is UNVERIFIED (plan, UNVERIFIED list)."},
     {"id": "ishtar-invention-me-te", "source": "EVE Ref 2026-12-01", "target": 12005, "quantity": 1, "me": 10, "te": 20,
-     "job": {"typeId": 12005, "me": 2, "te": 4},
-     "why": "analysis 34 section 13: Ishtar with automatic invention (no decryptor): the invented blueprint reads ME 2 and TE 4, equal to the model."}
+     "job": {"typeId": 12005, "me": 2, "te": 4}, "probNum": 91, "probDen": 240,
+     "why": "analysis 34 section 13 (line 518 area) and the Ishtar line 315: Ishtar with automatic invention (no decryptor), Science 5/5, Encryption 5: probability 91/240, and the invented blueprint reads ME 2 and TE 4, equal to the model."},
+    {"id": "avatar-x1", "source": "EVE Ref 2026-12-01", "target": 11567, "quantity": 1, "me": 10, "te": 20, "rigs": [37180],
+     "job": {"typeId": 11567, "runs": 1, "seconds": 1987776, "inputLines": 21},
+     "why": "analysis 34 line 265: the Avatar job in a Sotiyo with the Tech I XL ship rig 37180 in null sec, TE 20, Industry V, Advanced Industry V: 9,000,000 x 0.8 x 0.8 x 0.85 x 0.7 x 0.58 = 1,987,776 s; EVE Ref returns PT552H9M36S, the same value. Line 518: all 21 quantities equal the model (the test counts the 21 input lines; their values are not recorded in the analysis)."}
   ]
 }
