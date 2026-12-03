@@ -92,6 +92,21 @@ func JobSeconds(runs, baseTime int64, t TimeModifier) int64 {
 	return ceilDiv(n, d).Int64()
 }
 
+// ResearchSeconds is the exact time of a research job, rounded up once:
+// baseTime x delta / level1 with the job modifiers. delta is the difference of
+// the research table between the two levels and level1 the table's first entry,
+// the multiplier at which the SDE base time is stated. ok is false when level1
+// or delta is not positive or the seconds leave int64.
+func ResearchSeconds(delta, level1, baseTime int64, t TimeModifier) (int64, bool) {
+	if delta <= 0 || level1 <= 0 {
+		return 0, false
+	}
+	n, d := timeFrac(delta, baseTime, t)
+	d.Mul(d, bi(level1))
+	c := ceilDiv(n, d)
+	return c.Int64(), c.IsInt64()
+}
+
 // ThirtyDaySeconds is the longest job the game accepts.
 const ThirtyDaySeconds = 2_592_000
 

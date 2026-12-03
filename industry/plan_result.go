@@ -53,6 +53,31 @@ type PlanNode struct {
 	TE          *int64             `json:"te,omitempty"`
 	Invention   *PlanInventionInfo `json:"invention,omitempty"`
 	Blueprint   *PlanBlueprint     `json:"blueprint,omitempty"`
+	Research    *PlanResearchInfo  `json:"research,omitempty"`
+}
+
+// PlanResearchInfo is the research block of a research node: the levels the
+// job takes the blueprint from and to.
+type PlanResearchInfo struct {
+	FromLevel int64 `json:"fromLevel"`
+	ToLevel   int64 `json:"toLevel"`
+}
+
+// PlanSuggestion is research the plan does not apply. Kind "me_research": ME
+// research of a blueprint that is manufactured in the plan, from the plan's ME
+// to the top of the research table. Seconds is the research time with the
+// plan's facility and skills; MaterialSaved is the material the plan's jobs
+// would save at the top level. Source is "assumed" while no blueprint
+// snapshot lists the original.
+type PlanSuggestion struct {
+	Kind            string    `json:"kind"`
+	BlueprintTypeID int32     `json:"blueprintTypeId"`
+	Activity        int8      `json:"activity"`
+	Source          string    `json:"source"`
+	FromLevel       int64     `json:"fromLevel"`
+	ToLevel         int64     `json:"toLevel"`
+	Seconds         int64     `json:"seconds"`
+	MaterialSaved   []PlanQty `json:"materialSaved"`
 }
 
 // PlanModifier is the modifier set a job ran with.
@@ -124,6 +149,9 @@ type PlanWarning struct {
 	TypeID int32  `json:"typeId,omitempty"`
 	JobID  string `json:"jobId,omitempty"`
 	Detail string `json:"detail"`
+	// Severity is "blocking" when the warning stops the thing it names (a
+	// research request, here) and empty otherwise.
+	Severity string `json:"severity,omitempty"`
 }
 
 // PlanRules names the rounding rules in use.
@@ -135,17 +163,18 @@ type PlanRules struct {
 
 // PlanResult is the Plan JSON (engine section 6.3, cut to M0).
 type PlanResult struct {
-	EngineVersion string        `json:"engineVersion"`
-	SDEBuild      string        `json:"sdeBuild"`
-	PackSHA256    string        `json:"packSha256"`
-	Rules         PlanRules     `json:"rules"`
-	Targets       []Target      `json:"targets"`
-	Nodes         []PlanNode    `json:"nodes"`
-	Jobs          []PlanJob     `json:"jobs"`
-	BuyList       []BuyItem     `json:"buyList"`
-	Surplus       []PlanQty     `json:"surplus"`
-	Totals        PlanTotals    `json:"totals"`
-	Warnings      []PlanWarning `json:"warnings"`
+	EngineVersion string           `json:"engineVersion"`
+	SDEBuild      string           `json:"sdeBuild"`
+	PackSHA256    string           `json:"packSha256"`
+	Rules         PlanRules        `json:"rules"`
+	Targets       []Target         `json:"targets"`
+	Nodes         []PlanNode       `json:"nodes"`
+	Jobs          []PlanJob        `json:"jobs"`
+	BuyList       []BuyItem        `json:"buyList"`
+	Surplus       []PlanQty        `json:"surplus"`
+	Totals        PlanTotals       `json:"totals"`
+	Warnings      []PlanWarning    `json:"warnings"`
+	Suggestions   []PlanSuggestion `json:"suggestions,omitempty"`
 }
 
 type warnKey struct {
@@ -160,6 +189,12 @@ type warnSet map[warnKey]PlanWarning
 func (w warnSet) add(code string, typeID int32, jobID, detail string) {
 	k := warnKey{code, typeID, jobID, detail}
 	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail}
+}
+
+// addBlocking adds a warning that stops the request it names.
+func (w warnSet) addBlocking(code string, typeID int32, jobID, detail string) {
+	k := warnKey{code, typeID, jobID, detail}
+	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail, Severity: "blocking"}
 }
 
 func (w warnSet) sorted() []PlanWarning {

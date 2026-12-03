@@ -32,6 +32,17 @@ type InventionInput struct {
 	ConfidenceE4    int32           `json:"confidenceE4,omitempty"`
 }
 
+// ResearchRequest asks for one research job: Activity 3 (TE research) or 4
+// (ME research) of a blueprint from FromLevel to ToLevel, levels 0 to 10. It
+// is an explicit opt-in; without it the plan only suggests research. A bad
+// request gives a blocking warning, not a refusal.
+type ResearchRequest struct {
+	Blueprint int32 `json:"blueprint"`
+	Activity  int8  `json:"activity"`
+	FromLevel int64 `json:"fromLevel"`
+	ToLevel   int64 `json:"toLevel"`
+}
+
 // PlanInput is the whole request of one plan.
 type PlanInput struct {
 	Targets       []Target       `json:"targets"`
@@ -44,6 +55,8 @@ type PlanInput struct {
 	Skills        Skills         `json:"skills"`
 	Invention     InventionInput `json:"invention"`
 	Pad           bool           `json:"pad"`
+	// Research lists the research jobs to plan; empty plans none.
+	Research []ResearchRequest `json:"research,omitempty"`
 }
 
 const maxQuantity = 1_000_000_000_000

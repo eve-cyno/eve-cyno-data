@@ -23,6 +23,8 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 	if err := p.decideNodes(); err != nil {
 		return nil, err
 	}
+	p.suggestResearch()
+	p.planResearch()
 	p.linkJobs()
 	p.finish()
 	return p.res, nil

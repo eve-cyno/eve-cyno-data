@@ -57,6 +57,39 @@ func (d *Data) CopyRecipe(blueprintID int32) (CopyRecipe, bool) {
 	return c, ok
 }
 
+// ResearchRecipe is a research activity (3 TE, 4 ME) of a blueprint: the base
+// seconds of the first level (level 1 of the research table) and the type the
+// blueprint manufactures (0 when it has no manufacturing product), which keys
+// the facility's rig filters.
+type ResearchRecipe struct {
+	BlueprintID int32
+	Activity    int8
+	Time        int64
+	Product     int32
+}
+
+type researchKey struct {
+	bp  int32
+	act int8
+}
+
+// mfgProduct is the first product of the blueprint's manufacturing activity.
+func mfgProduct(bp Blueprint) int32 {
+	for _, a := range bp.Acts {
+		if a.ID == 1 && len(a.Prods) > 0 {
+			return a.Prods[0].Type
+		}
+	}
+	return 0
+}
+
+// ResearchRecipe is the research recipe of a blueprint and activity (3 or 4),
+// when the pack has one.
+func (d *Data) ResearchRecipe(blueprintID int32, activity int8) (ResearchRecipe, bool) {
+	r, ok := d.research[researchKey{blueprintID, activity}]
+	return r, ok
+}
+
 // Schematic is a planetary-industry schematic.
 type Schematic struct {
 	ID           int32
@@ -270,6 +303,7 @@ type Data struct {
 	producers        map[int32][]Producer
 	inventors        map[int32][]Producer
 	copies           map[int32]CopyRecipe
+	research         map[researchKey]ResearchRecipe
 	seeded           map[int32]bool
 	attrs            map[attrKey]int64
 	modSourcesByType map[int32][]int
@@ -324,6 +358,7 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		producers:        map[int32][]Producer{},
 		inventors:        map[int32][]Producer{},
 		copies:           map[int32]CopyRecipe{},
+		research:         map[researchKey]ResearchRecipe{},
 		seeded:           make(map[int32]bool, len(p.Seeded)),
 		attrs:            make(map[attrKey]int64, len(p.Attrs)),
 		modSourcesByType: map[int32][]int{},
@@ -345,6 +380,10 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		for _, act := range bp.Acts {
 			if act.ID == 5 && act.Time > 0 {
 				d.copies[bp.ID] = CopyRecipe{BlueprintID: bp.ID, Time: act.Time, MaxRuns: bp.MaxRuns}
+			}
+			if (act.ID == 3 || act.ID == 4) && act.Time > 0 {
+				d.research[researchKey{bp.ID, act.ID}] = ResearchRecipe{
+					BlueprintID: bp.ID, Activity: act.ID, Time: act.Time, Product: mfgProduct(bp)}
 			}
 			if act.ID != 1 && act.ID != 11 && act.ID != 8 {
 				continue
