@@ -414,11 +414,87 @@ func TestWIPHaulSourcePlace(t *testing.T) {
 	require.Equal(t, WIPEntry{Done: 1, Place: placeB}, snap.WIP["1201:0:1"])
 }
 
+// buildable3001 is the mini pack with a manufacturing recipe for 3001 (the
+// blueprint 2004: 2 of 3002 a run), so a WIP entry 3001:1:n is the work of a
+// job that makes it.
+func buildable3001(t *testing.T) *Data {
+	t.Helper()
+	return patchedPack(t, func(tree map[string]any) {
+		tree["Blueprints"] = append(tree["Blueprints"].([]any), map[string]any{
+			"ID": 2004, "MaxRuns": 1000, "Acts": []any{map[string]any{
+				"ID": 1, "Time": 60, "Mats": []any{map[string]any{"Type": 3002, "N": 2}},
+				"Prods": []any{map[string]any{"Type": 3001, "N": 1}}, "ProbE4": 0}}})
+	})
+}
+
+func planBuildable3001(t *testing.T, in PlanInput, snap Snapshots) *PlanResult {
+	t.Helper()
+	r, err := Plan(buildable3001(t), in, snap)
+	require.NoError(t, err)
+	return r
+}
+
+// A WIP entry nets only the node of its own type and activity (C10). 1001 x1
+// at ME 9 needs 158 of 3001, built by default: of the WIP 3001:11:1 (100 done)
+// and 3001:1:1 (30 done) only the manufacturing entry counts, so 128 are left
+// to build.
+func TestWIPNetsOnlyItsActivity(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	r := planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{
+		"3001:11:1": {Done: 100},
+		"3001:1:1":  {Done: 30},
+	}})
+	n := nodeOf(t, r, 3001)
+	require.Equal(t, KindManufacturing, n.Kind)
+	require.Equal(t, int64(158), n.Demand)
+	require.Equal(t, int64(30), n.WIP)
+	require.Equal(t, int64(128), n.Runs)
+
+	r = planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{"3001:11:1": {Done: 100}}})
+	n = nodeOf(t, r, 3001)
+	require.Zero(t, n.WIP)
+	require.Equal(t, int64(158), n.Runs)
+}
+
+// A buildable type the policy buys is a leaf with the rebuild key {3001, 1}:
+// the WIP of an earlier revision's job 3001:1:1 still nets it, a WIP entry of
+// another activity does not.
+func TestWIPNetsBoughtBuildableLeaf(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.DefaultPolicy = PolicyBuy
+	r := planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 30}}})
+	n := nodeOf(t, r, 3001)
+	require.Equal(t, KindLeaf, n.Kind)
+	require.Equal(t, &NodeKey{3001, 1}, n.Key)
+	require.Equal(t, int64(30), n.WIP)
+	require.Equal(t, int64(128), buyOf(r.BuyList, 3001))
+
+	r = planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{"3001:11:1": {Done: 30}}})
+	require.Zero(t, nodeOf(t, r, 3001).WIP)
+	require.Equal(t, int64(158), buyOf(r.BuyList, 3001))
+}
+
+// A leaf with no recipe has no job that makes it, so no WIP entry nets it,
+// not even one with activity 0.
+func TestWIPRecipelessLeafNetsNothing(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	for _, k := range []string{"3001:1:1", "3001:0:1", "3001:11:1"} {
+		r := planSnap(t, in, Snapshots{WIP: map[string]WIPEntry{k: {Done: 50}}})
+		n := nodeOf(t, r, 3001)
+		require.Nil(t, n.Key, k)
+		require.Zero(t, n.WIP, k)
+		require.Equal(t, int64(158), buyOf(r.BuyList, 3001), k)
+	}
+}
+
 // The delivered WIP comes off the front of the stock before the consumers
-// take it. 1001 x1 at ME 9 needs 158 of 3001 at the facility C; 100 sit at A
-// and 100 at B, and the job 3001:1:1 made 50 at B and delivered them. Free
-// stock is 150: A gives 100 - 50 = 50, B 100; the WIP gives the last 8, from
-// B.
+// take it. 1001 x1 at ME 9 needs 158 of 3001 (buildable, see buildable3001)
+// at the facility C; 100 sit at A and 100 at B, and the job 3001:1:1 made 50
+// at B and delivered them. Free stock is 150: A gives 100 - 50 = 50, B 100;
+// the WIP gives the last 8, from B. Nothing is left to build or buy.
 func TestHaulSkipsDeliveredWIP(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	in.ME = 9
@@ -428,8 +504,10 @@ func TestHaulSkipsDeliveredWIP(t *testing.T) {
 		Stock: map[int64]map[int32]int64{placeA: {3001: 100}, placeB: {3001: 100}},
 		WIP:   map[string]WIPEntry{"3001:1:1": {Done: 50, Delivered: 50, Place: placeB}},
 	}
-	r := planSnap(t, in, snap)
+	r := planBuildable3001(t, in, snap)
 	n := nodeOf(t, r, 3001)
+	require.Equal(t, KindManufacturing, n.Kind)
+	require.Zero(t, n.Runs)
 	require.Equal(t, int64(150), n.Stock)
 	require.Equal(t, int64(8), n.WIP)
 	require.Equal(t, int64(-1), buyOf(r.BuyList, 3001))
@@ -440,7 +518,8 @@ func TestHaulSkipsDeliveredWIP(t *testing.T) {
 }
 
 // The keep claim comes off the front of the WIP sources, so the inner demand
-// is hauled from the later job, not from the first job's place.
+// is hauled from the later job, not from the first job's place. 3001 is
+// buildable here (buildable3001), so its jobs' WIP counts.
 func TestHaulSkipsKeepWIPOffset(t *testing.T) {
 	in := miniInput(Target{1001, 1})
 	in.ME = 9
@@ -453,7 +532,8 @@ func TestHaulSkipsKeepWIPOffset(t *testing.T) {
 			"3001:1:2": {Done: 200, Place: placeB},
 		},
 	}
-	r := planSnap(t, in, snap)
+	r := planBuildable3001(t, in, snap)
+	require.Zero(t, nodeOf(t, r, 3001).Runs)
 	require.Equal(t, []HaulItem{
 		{TypeID: 3001, From: placeB, To: placeC, Quantity: 158},
 	}, r.HaulList)

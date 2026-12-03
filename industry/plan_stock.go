@@ -358,10 +358,10 @@ func (p *planner) placeOf(act int8) int64 {
 // listed places less what the project's WIP has already delivered there (it
 // is counted as WIP, never twice). Stock meets keep, then the inner demand; a
 // build target is never taken from stock. WIP, the units the project's jobs
-// of the type have made, then meets keep, the inner demand and build, in that
-// order. The stock and WIP that meet the inner demand are handed to the
-// consumer jobs first (see Need) and hauled from where they are; what meets
-// keep stays where it is.
+// of the node's type and activity have made (wipNetKey), then meets keep, the
+// inner demand and build, in that order. The stock and WIP that meet the
+// inner demand are handed to the consumer jobs first (see Need) and hauled
+// from where they are; what meets keep stays where it is.
 func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 	typ := gn.TypeID
 	keep := min64(p.keep[typ], dem)
@@ -377,9 +377,10 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 	}
 	var wipDone, delivered int64
 	var wipSrcs []haulSrc
+	key, made := wipNetKey(gn)
 	for _, k := range sortedMapKeys(p.snap.WIP) {
-		t, _, _ := wipKey(k)
-		if t != typ {
+		t, act, ok := wipKey(k)
+		if !made || !ok || t != key.Type || ActivityID(act) != key.Activity {
 			continue
 		}
 		w := p.snap.WIP[k]
@@ -409,6 +410,20 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 		p.src[typ] = append(cut(srcs, stock-free+keepS, innerS), cut(wipSrcs, keepW, innerW)...)
 	}
 	return dem - pn.Stock - pn.WIP
+}
+
+// wipNetKey is the (type, activity) of the jobs whose WIP nets the node
+// (C10): its own key for a producer, the rebuild key for a leaf that has a
+// recipe (a job of an earlier revision may have made it). A leaf with no
+// recipe has no job that makes it, so no WIP nets it.
+func wipNetKey(gn GraphNode) (NodeKey, bool) {
+	if gn.Kind != KindLeaf {
+		return gn.Key(), true
+	}
+	if gn.Rebuild != nil {
+		return *gn.Rebuild, true
+	}
+	return NodeKey{}, false
 }
 
 // cut skips skip units of the sources in order and returns the next n.

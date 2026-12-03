@@ -153,6 +153,53 @@ func TestFableRigOverlapStrongestUnchanged(t *testing.T) {
 	require.False(t, r.Totals.Incomplete)
 }
 
+// fableNode returns the plan node of a type.
+func fableNode(t *testing.T, r *industry.PlanResult, typ int32) industry.PlanNode {
+	t.Helper()
+	for _, n := range r.Nodes {
+		if n.TypeID == typ {
+			return n
+		}
+	}
+	t.Fatalf("no node for type %d", typ)
+	return industry.PlanNode{}
+}
+
+// Fable I2a (C10): the WIP entry 89607:8:1 is the work of an invention job,
+// not of the manufacturing of 89607, so it nets neither the manufacturing node
+// {89607, 1} nor, when a decision buys the target, the bought leaf whose
+// rebuild key is {89607, 1}. The plan equals the plan with no WIP.
+func TestFableWIPOtherActivityKey(t *testing.T) {
+	d := realPack(t)
+	in, snap := fableLine(t, "req2.jsonl", "wip-other-activity-key")
+	require.Contains(t, snap.WIP, "89607:8:1")
+	base, err := industry.Plan(d, in, industry.Snapshots{})
+	require.NoError(t, err)
+	r, err := industry.Plan(d, in, snap)
+	require.NoError(t, err)
+	n := fableNode(t, r, 89607)
+	require.Equal(t, industry.KindManufacturing, n.Kind)
+	require.Equal(t, int64(25), n.Demand)
+	require.Zero(t, n.WIP)
+	require.Equal(t, fableNode(t, base, 89607).Runs, n.Runs)
+	require.Equal(t, base.Jobs, r.Jobs)
+
+	in.Decisions = map[industry.NodeKey]industry.NodeDecision{{Type: 89607, Activity: 1}: {Choice: industry.ChoiceBuy}}
+	r, err = industry.Plan(d, in, snap)
+	require.NoError(t, err)
+	n = fableNode(t, r, 89607)
+	require.Equal(t, industry.KindLeaf, n.Kind)
+	require.Equal(t, &industry.NodeKey{Type: 89607, Activity: 1}, n.Key)
+	require.Zero(t, n.WIP)
+	var bought int64 = -1
+	for _, b := range r.BuyList {
+		if b.TypeID == 89607 {
+			bought = b.Quantity
+		}
+	}
+	require.Equal(t, int64(25), bought)
+}
+
 // Request 1 with rigOverlap sum: the two null-sec time rigs give a factor at
 // or below zero, so the node is blocked with rig_factor_nonpositive and has
 // no job.
