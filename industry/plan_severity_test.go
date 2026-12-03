@@ -77,11 +77,11 @@ func emittedCodes(t *testing.T) map[string]string {
 					}
 				case *ast.CallExpr:
 					name := ""
-					switch fn := x.Fun.(type) {
+					switch callee := x.Fun.(type) {
 					case *ast.SelectorExpr:
-						name = fn.Sel.Name
+						name = callee.Sel.Name
 					case *ast.Ident:
-						name = fn.Name
+						name = callee.Name
 					}
 					if (name == "add" || name == "block") && len(x.Args) > 0 {
 						first := x.Args[0]
@@ -185,7 +185,7 @@ func TestWarningSeverityByCode(t *testing.T) {
 		"job_limit": SeverityBlocking, "int64_overflow": SeverityBlocking,
 		"demand_implausible": SeverityBlocking, "recipe_cycle": SeverityBlocking,
 		"research_invalid": SeverityBlocking, "research_overflow": SeverityBlocking,
-		"confidence_unreachable":  SeverityBlocking,
+		"confidence_unreachable": SeverityBlocking, "invention_probability_zero": SeverityBlocking,
 		"sov_upgrade_unconfirmed": SeverityWarn, "rig_overlap": SeverityWarn,
 		"price_missing": SeverityWarn, "rule_unverified": SeverityWarn,
 	}
@@ -203,6 +203,117 @@ func TestWarningSeverityByCode(t *testing.T) {
 		sev[x.Code] = x.Severity
 	}
 	require.Equal(t, map[string]string{"structure_unknown": "info", "job_limit": "blocking", "rig_overlap": "warn"}, sev)
+}
+
+// Ruling: every warning code that sets Totals.Incomplete is blocking, and every
+// blocking code sets it. The scan reads the non-test plan_*.go files, statement
+// list by statement list: next to an Incomplete = true, warns.add may take only
+// blocking literal codes; a blocking literal code in a list that does not set
+// it fails; a block(...) code must be blocking; and the list that forwards
+// be.code (decideNodes, the one place a blockErr becomes a warning) must set
+// it. Each blocking code must also be one the scan sees emitted, so the table
+// cannot carry a dead blocking entry.
+func TestIncompleteIffBlocking(t *testing.T) {
+	files, err := filepath.Glob("plan_*.go")
+	require.NoError(t, err)
+	seen := map[string]bool{}
+	forwarders := 0
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		af, err := parser.ParseFile(token.NewFileSet(), f, nil, 0)
+		require.NoError(t, err)
+		for _, decl := range af.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			// call returns the callee name and the call of an expression.
+			call := func(e ast.Expr) (string, *ast.CallExpr) {
+				c, ok := e.(*ast.CallExpr)
+				if !ok {
+					return "", nil
+				}
+				switch callee := c.Fun.(type) {
+				case *ast.SelectorExpr:
+					return callee.Sel.Name, c
+				case *ast.Ident:
+					return callee.Name, c
+				}
+				return "", nil
+			}
+			// list checks one statement list: its direct statements.
+			list := func(stmts []ast.Stmt) {
+				sets := false
+				for _, s := range stmts {
+					as, ok := s.(*ast.AssignStmt)
+					if !ok {
+						continue
+					}
+					for i, l := range as.Lhs {
+						sel, ok := l.(*ast.SelectorExpr)
+						if !ok || sel.Sel.Name != "Incomplete" || i >= len(as.Rhs) {
+							continue
+						}
+						if id, ok := as.Rhs[i].(*ast.Ident); ok && id.Name == "true" {
+							sets = true
+						}
+					}
+				}
+				for _, s := range stmts {
+					es, ok := s.(*ast.ExprStmt)
+					if !ok {
+						continue
+					}
+					name, c := call(es.X)
+					if name != "add" || len(c.Args) != 4 {
+						continue
+					}
+					bl, isLit := c.Args[0].(*ast.BasicLit)
+					if !isLit {
+						if types.ExprString(c.Args[0]) == "be.code" {
+							forwarders++
+							require.True(t, sets, "%s: %s forwards blocking codes without setting Incomplete", f, fd.Name.Name)
+						}
+						continue
+					}
+					code, err := strconv.Unquote(bl.Value)
+					require.NoError(t, err)
+					seen[code] = true
+					if sets {
+						require.Equal(t, SeverityBlocking, warningSeverity[code], "%s: %s sets Incomplete next to non-blocking code %q", f, fd.Name.Name, code)
+					} else {
+						require.NotEqual(t, SeverityBlocking, warningSeverity[code], "%s: %s adds blocking code %q without setting Incomplete", f, fd.Name.Name, code)
+					}
+				}
+			}
+			ast.Inspect(fd, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.BlockStmt:
+					list(x.List)
+				case *ast.CaseClause:
+					list(x.Body)
+				case *ast.CallExpr:
+					if name, c := call(x); name == "block" && len(c.Args) > 0 {
+						if bl, ok := c.Args[0].(*ast.BasicLit); ok {
+							code, err := strconv.Unquote(bl.Value)
+							require.NoError(t, err)
+							seen[code] = true
+							require.Equal(t, SeverityBlocking, warningSeverity[code], "%s: block(%q) is not a blocking code", f, code)
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	require.Equal(t, 1, forwarders, "the scan no longer sees decideNodes")
+	for c, s := range warningSeverity {
+		if s == SeverityBlocking {
+			require.True(t, seen[c], "blocking code %q is not emitted by a literal add or block call", c)
+		}
+	}
 }
 
 func TestWarnSetUnknownCodePanics(t *testing.T) {

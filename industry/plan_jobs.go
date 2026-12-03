@@ -36,7 +36,7 @@ func (p *planner) termWarnings(terms Terms, typeID int32) {
 	for _, w := range terms.Warnings {
 		detail := "from the facility terms"
 		if w == warnRigOverlap {
-			detail = fmt.Sprintf("several rigs of one kind apply; rigOverlap=%s decides how they combine (UNVERIFIED): %v",
+			detail = fmt.Sprintf("several rigs of one kind apply; rigOverlap=%s decides how they combine (UNVERIFIED): %s",
 				p.overlapSetting(), overlapText(terms.Overlaps))
 		}
 		p.warns.add(w, typeID, "", detail)

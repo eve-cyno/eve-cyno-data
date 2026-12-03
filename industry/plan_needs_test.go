@@ -123,3 +123,30 @@ func TestPlanSharedFeedTwoConsumerNodes(t *testing.T) {
 	require.Equal(t, 10, throughOf(r, "1002:1:1", "1101:11"))
 	require.Equal(t, 13, throughOf(r, "1002:1:2", "1101:11"))
 }
+
+// A job's Needs are ordered numerically by type id, then activity, not by
+// string order. Mini pack patched so 1002 also needs a built type 999: its
+// Needs are 999:1 then 1101:11 ("1101:11" sorts before "999:1" as a string).
+func TestPlanNeedsOrderedNumerically(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		tree["Types"] = append(tree["Types"].([]any),
+			map[string]any{"ID": 999.0, "Group": 201.0, "Category": 4.0, "Name": "Mini Short Id"})
+		tree["Blueprints"] = append(tree["Blueprints"].([]any), map[string]any{
+			"ID": 2201.0, "MaxRuns": 100.0,
+			"Acts": []any{map[string]any{"ID": 1.0, "Time": 600.0, "ProbE4": 0.0,
+				"Mats":  []any{map[string]any{"Type": 3001.0, "N": 1.0}},
+				"Prods": []any{map[string]any{"Type": 999.0, "N": 1.0}}}}})
+		act := activityOf(blueprintOf(tree, 2002), 1)
+		act["Mats"] = append(act["Mats"].([]any),
+			map[string]any{"Type": 999.0, "N": 1.0}, map[string]any{"Type": 1101.0, "N": 1.0})
+	})
+	r, err := Plan(d, miniInput(Target{1002, 5}))
+	require.NoError(t, err)
+	jobs := jobsOf(r, 1002)
+	require.Len(t, jobs, 1)
+	var nodes []string
+	for _, nd := range jobs[0].Needs {
+		nodes = append(nodes, nd.Node)
+	}
+	require.Equal(t, []string{"999:1", "1101:11"}, nodes)
+}

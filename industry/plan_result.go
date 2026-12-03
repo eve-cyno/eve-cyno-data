@@ -165,9 +165,10 @@ type PlanJob struct {
 	Pad          *PlanPad `json:"pad,omitempty"`
 }
 
-// PlanTotals are the job counts of the plan. Incomplete is true when a
-// blocking warning left part of the plan out (ruling 1): the totals count only
-// what the plan carries out.
+// PlanTotals are the job counts of the plan. Incomplete is true exactly when a
+// blocking warning left part of the plan out (ruling 1): every blocking code
+// sets it and no other code does, so the totals count only what the plan
+// carries out. A test enforces the rule in both directions.
 type PlanTotals struct {
 	Jobs              int   `json:"jobs"`
 	ManufacturingRuns int64 `json:"manufacturingRuns"`
@@ -264,33 +265,35 @@ var warningSeverity = map[string]string{
 	"research_invalid":       SeverityBlocking,
 	"research_overflow":      SeverityBlocking,
 	"confidence_unreachable": SeverityBlocking,
+	// zero success probability: the T2 node still plans and buys, so the plan
+	// is not buildable.
+	"invention_probability_zero": SeverityBlocking,
 	// info
 	"structure_unknown": SeverityInfo,
 	"slots_short":       SeverityInfo, // not emitted yet
 	// warn
-	"input_not_used":             SeverityWarn,
-	"rule_unverified":            SeverityWarn,
-	"no_rig":                     SeverityWarn,
-	"product_pick_default":       SeverityWarn,
-	"invention_probability_zero": SeverityWarn,
-	"copy_recipe_missing":        SeverityWarn,
-	"blueprint_assumed":          SeverityWarn,
-	"price_missing":              SeverityWarn,
-	"stock_not_modeled":          SeverityWarn,
-	"thirty_day_unbounded":       SeverityWarn,
-	"market_only":                SeverityWarn,
-	"rig_disallowed_highsec":     SeverityWarn,
-	"rig_overlap":                SeverityWarn,
-	"rig_unknown":                SeverityWarn,
-	"rig_size_mismatch":          SeverityWarn,
-	"rig_unmodelled":             SeverityWarn,
-	"implant_unknown":            SeverityWarn,
-	"implant_slot_conflict":      SeverityWarn,
-	"product_type_unknown":       SeverityWarn,
-	"security_unknown":           SeverityWarn,
-	"sov_upgrade_unconfirmed":    SeverityWarn, // not emitted yet
-	"price_top_of_book":          SeverityWarn, // not emitted yet
-	"fee_rule_unverified":        SeverityWarn, // not emitted yet
+	"input_not_used":          SeverityWarn,
+	"rule_unverified":         SeverityWarn,
+	"no_rig":                  SeverityWarn,
+	"product_pick_default":    SeverityWarn,
+	"copy_recipe_missing":     SeverityWarn,
+	"blueprint_assumed":       SeverityWarn,
+	"price_missing":           SeverityWarn,
+	"stock_not_modeled":       SeverityWarn,
+	"thirty_day_unbounded":    SeverityWarn,
+	"market_only":             SeverityWarn,
+	"rig_disallowed_highsec":  SeverityWarn,
+	"rig_overlap":             SeverityWarn,
+	"rig_unknown":             SeverityWarn,
+	"rig_size_mismatch":       SeverityWarn,
+	"rig_unmodelled":          SeverityWarn,
+	"implant_unknown":         SeverityWarn,
+	"implant_slot_conflict":   SeverityWarn,
+	"product_type_unknown":    SeverityWarn,
+	"security_unknown":        SeverityWarn,
+	"sov_upgrade_unconfirmed": SeverityWarn, // not emitted yet
+	"price_top_of_book":       SeverityWarn, // not emitted yet
+	"fee_rule_unverified":     SeverityWarn, // not emitted yet
 }
 
 func (w warnSet) sorted() []PlanWarning {
