@@ -363,6 +363,9 @@ var warningSeverity = map[string]string{
 	// info
 	"structure_unknown": SeverityInfo,
 	"slots_short":       SeverityInfo,
+	// a manufacturing node whose blueprint has required skills with attribute
+	// 1982 and Skills.Levels holds none of them: its time skips that term.
+	"time_skills_unset": SeverityInfo,
 	// warn
 	"input_not_used":         SeverityWarn,
 	"rule_unverified":        SeverityWarn,

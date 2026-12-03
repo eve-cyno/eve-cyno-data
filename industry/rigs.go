@@ -41,10 +41,17 @@ type Facility struct {
 // Advanced Industry also copying, research and invention (SDE effects 5903,
 // 5906, 5907, 5909 and 5910 on skill 3388), Reactions shortens reactions,
 // Science copying, Research TE research and Metallurgy ME research. Implants
-// lists implant type ids of the pack's implant table. Levels holds the
-// trained level of other skills by skill type id (a missing skill is level
-// 0): the Tech II time term reads it for a blueprint's required skills with
-// manufactureTimePerLevel (see timeSkillFactors).
+// lists implant type ids of the pack's implant table.
+//
+// Levels vs the named fields: the named fields (Industry, AdvancedIndustry,
+// Reactions, Science, Research, Metallurgy) are the only source of those six
+// skills; Levels is never read for them, even when it carries their type ids
+// (3380, 3388, ...). Levels holds the trained level (0 to 5) of every other
+// skill by skill type id, at most 64 entries; a missing skill is level 0. Only
+// a manufacturing job's required skills with attribute 1982
+// (manufactureTimePerLevel, see timeSkillFactors) are read from it: the ids
+// Recipe lists as timeSkills. A manufacturing node whose blueprint has such
+// skills and none of them in Levels gets the info warning time_skills_unset.
 type Skills struct {
 	Industry         int64           `json:"industry"`
 	AdvancedIndustry int64           `json:"advancedIndustry"`
@@ -239,7 +246,9 @@ func hasActivity(acts []int8, a int8) bool {
 	return false
 }
 
-// timeSkillFactors is the Tech II term of a manufacturing job (analysis 34
+// timeSkillFactors is the term of a manufacturing job's required skills with
+// attribute 1982 (manufactureTimePerLevel; Tech II and other blueprints)
+// (analysis 34
 // section 4.3, industry spec 2026-12-02 section 6.1): one factor 10000 + E4*level/100
 // per required skill of the product's blueprint that carries
 // manufactureTimePerLevel, in skill id order, at the level Skills.Levels

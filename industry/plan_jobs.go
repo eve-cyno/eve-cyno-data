@@ -43,6 +43,27 @@ func (p *planner) termWarnings(terms Terms, typeID int32) {
 	}
 }
 
+// timeSkillsUnsetWarn adds time_skills_unset (info) when the blueprint that
+// manufactures the type has TimeSkills and Skills.Levels names none of them:
+// the caller most likely forgot Levels, and the job time is then the
+// untrained one. Any one level given, even 0, counts as set.
+func (p *planner) timeSkillsUnsetWarn(typeID int32) {
+	ts := p.d.mfgTimeSkills(typeID)
+	if len(ts) == 0 {
+		return
+	}
+	ids := make([]string, len(ts))
+	for i, s := range ts {
+		if _, ok := p.in.Skills.Levels[s.Type]; ok {
+			return
+		}
+		ids[i] = strconv.Itoa(int(s.Type))
+	}
+	p.warns.add("time_skills_unset", typeID, "",
+		"the blueprint's required skills with attribute 1982 ("+strings.Join(ids, ", ")+
+			") have no level in skills.levels; their time term is left out")
+}
+
 // overlapSetting is the rig overlap in force: the input's, sum when unset.
 func (p *planner) overlapSetting() RigOverlap {
 	if p.in.RigOverlap == "" {
@@ -195,6 +216,9 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			p.termWarnings(terms[0], gn.TypeID)
 			if len(fac.RigTypeIDs) > 0 && len(terms[0].RigTypeIDs) == 0 {
 				p.noRigWarn(gn.TypeID, act, fac)
+			}
+			if act == 1 && runsTotal > 0 {
+				p.timeSkillsUnsetWarn(gn.TypeID)
 			}
 		}
 		var be *blockErr

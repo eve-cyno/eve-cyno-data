@@ -3,6 +3,7 @@ package industry
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -34,7 +35,7 @@ func timeSkillPack(t *testing.T) *Data {
 	return d
 }
 
-// The Tech II term (analysis 34, spec 2026-12-02 line 327): each required skill
+// The term of required skills with attribute 1982 (analysis 34, spec 2026-12-02 line 327): each required skill
 // with manufactureTimePerLevel adds a factor (1 + attr x level / 100), here
 // 1 - 0.01 x level, after Industry and Advanced Industry.
 func TestTimeSkillsTechII(t *testing.T) {
@@ -81,6 +82,122 @@ func TestTimeSkillsTechII(t *testing.T) {
 
 	require.Equal(t, []TimeSkill{{Type: 3397, E4: -10000}, {Type: 11452, E4: -10000}}, d.TimeSkills(2000))
 	require.Empty(t, d.TimeSkills(1000))
+}
+
+// The loader takes TimeSkills only on manufacturing, sorted strictly by skill
+// id, with E4 in -100000..0 (at most -10 % per level, never a slowdown).
+func TestLoadPackRejectsBadTimeSkills(t *testing.T) {
+	bp := func(act int, ts string) string {
+		return `{"ID":100,"MaxRuns":1,"Acts":[{"ID":` + strconv.Itoa(act) +
+			`,"Time":10,"Mats":[{"Type":1,"N":1}],"Prods":[{"Type":2,"N":1}],"ProbE4":0,"TimeSkills":[` + ts + `]}]}`
+	}
+	for _, c := range []struct {
+		name, bp, err string
+	}{
+		{"copying", bp(5, `{"Type":3397,"E4":-10000}`), "activity 5 has TimeSkills"},
+		{"reaction", bp(11, `{"Type":3397,"E4":-10000}`), "activity 11 has TimeSkills"},
+		{"duplicate", bp(1, `{"Type":3397,"E4":-10000},{"Type":3397,"E4":-10000}`), "not strictly increasing"},
+		{"descending", bp(1, `{"Type":11452,"E4":-10000},{"Type":3397,"E4":-10000}`), "not strictly increasing"},
+		{"slowdown", bp(1, `{"Type":3397,"E4":1}`), "E4 1 out of range"},
+		{"too fast", bp(1, `{"Type":3397,"E4":-100001}`), "E4 -100001 out of range"},
+	} {
+		_, err := loadJSON(t, packWith(c.bp, ``))
+		require.ErrorContains(t, err, c.err, c.name)
+		require.ErrorContains(t, err, "blueprint 100", c.name)
+	}
+	// The bounds are accepted.
+	d, err := loadJSON(t, packWith(bp(1, `{"Type":3397,"E4":-100000},{"Type":3398,"E4":0}`), ``))
+	require.NoError(t, err)
+	require.Equal(t, []TimeSkill{{Type: 3397, E4: -100000}, {Type: 3398, E4: 0}}, d.TimeSkills(100))
+}
+
+// Two manufacturing blueprints make one product: the loader keeps the lower
+// id, and the time term reads the TimeSkills of that kept blueprint only.
+func TestTimeSkillsTwoProducers(t *testing.T) {
+	act := func(ts []TimeSkill) []Activity {
+		return []Activity{{ID: 1, Time: 10000, Mats: []Qty{{2, 1}}, Prods: []Qty{{20, 1}}, TimeSkills: ts}}
+	}
+	for _, c := range []struct {
+		name     string
+		bps      []Blueprint
+		wantE4   []int64
+		wantKept int32
+	}{
+		{"low id has the skill", []Blueprint{
+			{ID: 2000, MaxRuns: 1, Acts: act([]TimeSkill{{Type: 3397, E4: -10000}})},
+			{ID: 2500, MaxRuns: 1, Acts: act([]TimeSkill{{Type: 81896, E4: -20000}})},
+		}, []int64{10000, 10000, 9500}, 2000},
+		{"high id listed first", []Blueprint{
+			{ID: 2500, MaxRuns: 1, Acts: act([]TimeSkill{{Type: 3397, E4: -10000}})},
+			{ID: 2000, MaxRuns: 1, Acts: act([]TimeSkill{{Type: 81896, E4: -20000}})},
+		}, []int64{10000, 10000, 9000}, 2000},
+		{"kept has none", []Blueprint{
+			{ID: 2000, MaxRuns: 1, Acts: act(nil)},
+			{ID: 2500, MaxRuns: 1, Acts: act([]TimeSkill{{Type: 3397, E4: -10000}})},
+		}, []int64{10000, 10000}, 2000},
+	} {
+		p := Pack{Format: 2, SDEBuild: "ts",
+			Types:      []TypeRow{{ID: 2, Group: 18, Category: 4, Name: "Mineral"}, {ID: 20, Group: 358, Category: 6, Name: "T2"}},
+			Blueprints: c.bps, Skills: testSkills}
+		raw, err := json.Marshal(p)
+		require.NoError(t, err)
+		d, err := LoadPack(gz(t, raw))
+		require.NoError(t, err)
+		pr, ok := d.Producer(20)
+		require.True(t, ok)
+		require.Equal(t, c.wantKept, pr.BlueprintID, c.name)
+		s := Skills{Levels: map[int32]int64{3397: 5, 81896: 5}}
+		require.Equal(t, c.wantE4, d.FacilityTerms(20, 1, Facility{}, 0, 0, s).Time.SkillsE4, c.name)
+	}
+}
+
+// Recipe lists the manufacturing TimeSkills (attribute 1982, E4 per level),
+// asked by blueprint id or by product; other activities have none.
+func TestRecipeTimeSkills(t *testing.T) {
+	d := timeSkillPack(t)
+	want := []RecipeSkill{{TypeID: 3397, Attr: 1982, E4: -10000}, {TypeID: 11452, Attr: 1982, E4: -10000}}
+	for _, id := range []int32{2000, 20} {
+		r, err := Recipe(d, RecipeInput{TypeID: id})
+		require.NoError(t, err)
+		require.Len(t, r.Activities, 1)
+		require.Equal(t, want, r.Activities[0].TimeSkills, "%d", id)
+	}
+	r, err := Recipe(d, RecipeInput{TypeID: 10})
+	require.NoError(t, err)
+	require.Nil(t, r.Activities[0].TimeSkills)
+	raw, err := json.Marshal(r.Activities[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "timeSkills")
+	r, err = Recipe(d, RecipeInput{TypeID: 2000})
+	require.NoError(t, err)
+	raw, err = json.Marshal(r.Activities[0])
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"timeSkills":[{"typeId":3397,"name":"","attr":1982,"e4":-10000}`)
+}
+
+// time_skills_unset (info) names a manufacturing node whose blueprint has
+// TimeSkills when Skills.Levels holds none of them; one level given, even 0,
+// silences it.
+func TestTimeSkillsUnsetWarning(t *testing.T) {
+	d := timeSkillPack(t)
+	plan := func(target int32, lv map[int32]int64) []PlanWarning {
+		in := PlanInput{Targets: []TargetInput{{TypeID: target, Quantity: 1}}, PI: PIPlanned,
+			Skills: Skills{Industry: 5, Levels: lv}}
+		r, err := Plan(d, in, Snapshots{})
+		require.NoError(t, err)
+		return warnCodes(r, "time_skills_unset")
+	}
+	for _, lv := range []map[int32]int64{nil, {11450: 5}} {
+		ws := plan(20, lv)
+		require.Len(t, ws, 1, "%v", lv)
+		require.Equal(t, int32(20), ws[0].TypeID)
+		require.Equal(t, SeverityInfo, ws[0].Severity)
+		require.Contains(t, ws[0].Detail, "3397, 11452")
+	}
+	require.Empty(t, plan(20, map[int32]int64{11452: 0}))
+	require.Empty(t, plan(20, map[int32]int64{3397: 5}))
+	require.Empty(t, plan(10, nil), "a Tech I blueprint has no TimeSkills")
+	require.Equal(t, SeverityInfo, warningSeverity["time_skills_unset"])
 }
 
 func TestValidateSkillLevels(t *testing.T) {

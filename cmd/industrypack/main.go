@@ -241,8 +241,8 @@ func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	// Tech II time term: manufacturing's required skills that carry
-	// manufactureTimePerLevel (attribute 1982), by skill id.
+	// Time-skill term: manufacturing's required skills with attribute 1982
+	// (manufactureTimePerLevel), by skill id; not only Tech II blueprints.
 	rows, err = db.Query(`SELECT s.blueprint_typeID, s.skill_typeID, a.valueInt, a.valueFloat
 		FROM industryActivitySkills s JOIN dgmTypeAttributes a ON a.typeID = s.skill_typeID AND a.attributeID = 1982
 		WHERE s.activityID = 1 ORDER BY 1, 2`)

@@ -400,6 +400,9 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 	}
 	for _, bp := range p.Blueprints {
 		for _, act := range bp.Acts {
+			if err := checkTimeSkills(bp.ID, act); err != nil {
+				return nil, err
+			}
 			if act.ID == 5 && act.Time > 0 {
 				d.copies[bp.ID] = CopyRecipe{BlueprintID: bp.ID, Time: act.Time, MaxRuns: bp.MaxRuns,
 					Product: mfgProduct(bp), Mats: act.Mats}
@@ -616,8 +619,33 @@ func (d *Data) TimeSkills(blueprintID int32) []TimeSkill {
 	return slices.Clone(d.timeSkills[blueprintID])
 }
 
+// checkTimeSkills rejects TimeSkills the time term cannot read: on an activity
+// other than manufacturing (1), not strictly increasing by skill id (the
+// builder sorts them, and a repeated skill would apply twice), or with an E4
+// outside -100000..0 (at most -10 % per level; a positive value would slow
+// the job).
+func checkTimeSkills(bpID int32, act Activity) error {
+	if len(act.TimeSkills) == 0 {
+		return nil
+	}
+	if act.ID != 1 {
+		return fmt.Errorf("industry pack: blueprint %d activity %d has TimeSkills; only manufacturing (1) may", bpID, act.ID)
+	}
+	for i, ts := range act.TimeSkills {
+		if i > 0 && ts.Type <= act.TimeSkills[i-1].Type {
+			return fmt.Errorf("industry pack: blueprint %d TimeSkills are not strictly increasing by skill id", bpID)
+		}
+		if ts.E4 < -100000 || ts.E4 > 0 {
+			return fmt.Errorf("industry pack: blueprint %d TimeSkills skill %d E4 %d out of range -100000..0", bpID, ts.Type, ts.E4)
+		}
+	}
+	return nil
+}
+
 // mfgTimeSkills is the TimeSkills of the blueprint that manufactures a type:
-// the manufacturing producer the planner uses.
+// the manufacturing producer the planner uses. The loader keeps one producer
+// per kind (the lowest blueprint id, addProducer), so it is the blueprint of
+// every manufacturing job of the type (TestTimeSkillsTwoProducers).
 func (d *Data) mfgTimeSkills(productTypeID int32) []TimeSkill {
 	for _, pr := range d.producers[productTypeID] {
 		if pr.Kind == ProducerManufacturing {

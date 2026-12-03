@@ -11,7 +11,9 @@ package industry
 //     ones that shorten the job (Activity.TimeSkills, SDE attribute 1982),
 //     which the plan applies; it has no full requirement table. Recipe lists,
 //     per activity, the pack's job-time skills (Pack.Skills) whose Activities
-//     include the activity, not the TimeSkills.
+//     include the activity (skills), and for manufacturing also the
+//     blueprint's TimeSkills (timeSkills): the skill ids a caller sets in
+//     Skills.Levels.
 //   - names of skills, implants and decryptors: the pack's Names section holds
 //     only types and blueprints, so those names are empty strings in Catalog
 //     and Recipe (the type ids are present). Follow-up: add the names to the
@@ -430,7 +432,11 @@ type RecipeSkill struct {
 // activity whichever way it is asked. BlueprintID is the schematic id for a
 // schematic. Seconds is the base time (a schematic's cycle). RunsPerCopy is
 // the blueprint's maximum runs per copy (0 for a schematic). ProbE4 is set for
-// invention only.
+// invention only. Skills are the job-time skills of Pack.Skills for the
+// activity; TimeSkills, on manufacturing only (absent from the JSON when
+// none), are the blueprint's required skills with attribute 1982
+// (manufactureTimePerLevel): Attr is 1982 and E4 the change per level, and
+// the plan reads their levels from Skills.Levels.
 type RecipeActivity struct {
 	Kind          string        `json:"kind"`
 	Activity      int8          `json:"activity"`
@@ -442,6 +448,7 @@ type RecipeActivity struct {
 	RunsPerCopy   int64         `json:"runsPerCopy"`
 	ProbE4        int64         `json:"probE4"`
 	Skills        []RecipeSkill `json:"skills"`
+	TimeSkills    []RecipeSkill `json:"timeSkills,omitempty"`
 }
 
 // RecipeResult is the Recipe answer. Blueprint is true when TypeID is a
@@ -472,6 +479,23 @@ func (d *Data) recipeSkills(activity int8) []RecipeSkill {
 	return out
 }
 
+// attrManufactureTimePerLevel is the SDE attribute of a required skill that
+// shortens manufacturing per level (Activity.TimeSkills).
+const attrManufactureTimePerLevel = 1982
+
+// recipeTimeSkills lists a manufacturing activity's TimeSkills; nil for any
+// other activity or when there are none.
+func (d *Data) recipeTimeSkills(activity int8, ts []TimeSkill) []RecipeSkill {
+	if activity != 1 || len(ts) == 0 {
+		return nil
+	}
+	out := make([]RecipeSkill, 0, len(ts))
+	for _, s := range ts {
+		out = append(out, RecipeSkill{s.Type, d.Name(s.Type), attrManufactureTimePerLevel, s.E4})
+	}
+	return out
+}
+
 // Recipe describes one node: for a type its producers (manufacturing,
 // reaction, schematic, in that order), for a blueprint id its activities in
 // pack order, each with inputs, outputs, runs per copy and skills. An id that
@@ -492,7 +516,8 @@ func Recipe(d *Data, in RecipeInput) (*RecipeResult, error) {
 		for _, act := range bp.Acts {
 			r.Activities = append(r.Activities, RecipeActivity{Kind: activityKind(act.ID), Activity: act.ID, BlueprintID: id,
 				BlueprintName: d.Name(id), Seconds: act.Time, Inputs: qtys(act.Mats), Outputs: qtys(act.Prods),
-				RunsPerCopy: bp.MaxRuns, ProbE4: act.ProbE4, Skills: d.recipeSkills(act.ID)})
+				RunsPerCopy: bp.MaxRuns, ProbE4: act.ProbE4, Skills: d.recipeSkills(act.ID),
+				TimeSkills: d.recipeTimeSkills(act.ID, act.TimeSkills)})
 		}
 		return r, nil
 	}
@@ -503,6 +528,9 @@ func Recipe(d *Data, in RecipeInput) (*RecipeResult, error) {
 				BlueprintName: d.Name(p.BlueprintID), Seconds: p.Time, Inputs: qtys(p.Inputs),
 				Outputs: []PlanQty{{TypeID: id, Quantity: p.OutQty}}, RunsPerCopy: p.MaxRuns, ProbE4: p.ProbE4,
 				Skills: d.recipeSkills(p.Activity)}
+			if p.Kind == ProducerManufacturing {
+				a.TimeSkills = d.recipeTimeSkills(p.Activity, d.timeSkills[p.BlueprintID])
+			}
 			r.Activities = append(r.Activities, a)
 		}
 		return r, nil
