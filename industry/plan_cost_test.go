@@ -246,8 +246,12 @@ func TestFeeIndexOrPriceMissing(t *testing.T) {
 	r, err = Plan(costPack(t, 100), in, snap)
 	require.NoError(t, err)
 	require.Nil(t, jobsOf(r, 1001)[0].Fee)
-	require.Len(t, warnCodes(r, "price_missing"), 1)
+	// Market prices are present; only the adjusted price is missing, so the
+	// code is adjusted_price_missing and not price_missing (I-ASK4).
+	require.Len(t, warnCodes(r, "adjusted_price_missing"), 1)
+	require.Empty(t, warnCodes(r, "price_missing"))
 	require.True(t, r.Totals.Incomplete)
+	require.Len(t, jobsOf(r, 1001), 1, "the job stays in place")
 }
 
 func ladderPlan(t *testing.T, mats int, e PriceEntry) *PlanResult {

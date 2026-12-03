@@ -189,7 +189,8 @@ func TestWarningSeverityByCode(t *testing.T) {
 		"sov_upgrade_unconfirmed": SeverityWarn, "rig_overlap": SeverityWarn,
 		"price_missing": SeverityBlocking, "rule_unverified": SeverityWarn,
 		"index_missing": SeverityBlocking, "fee_incomplete": SeverityBlocking,
-		"price_top_of_book": SeverityWarn, "price_depth_short": SeverityWarn,
+		"adjusted_price_missing": SeverityBlocking,
+		"price_top_of_book":      SeverityWarn, "price_depth_short": SeverityWarn,
 		"fee_rule_unverified": SeverityWarn, "tax_capped": SeverityWarn,
 		"cheapest_price_only": SeverityWarn,
 		// the validate pass (T23): the placement rules block, a rig that

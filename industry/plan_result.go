@@ -295,11 +295,11 @@ type PlanWarning struct {
 	// Severity is one of SeverityInfo, SeverityWarn and SeverityBlocking, set
 	// by the code (warningSeverity) and always on the wire. Every blocking
 	// warning sets Totals.Incomplete. Most also stop the thing they name (a node
-	// then has no jobs and pushes no demand, a research request no job); four
+	// then has no jobs and pushes no demand, a research request no job); five
 	// keep the jobs in place and only mark what is missing: price_missing,
-	// fee_incomplete and index_missing (a cost or fee left out of the totals)
-	// and invention_probability_zero (the node plans and buys, but the plan
-	// cannot succeed).
+	// adjusted_price_missing, fee_incomplete and index_missing (a cost or fee
+	// left out of the totals) and invention_probability_zero (the node plans
+	// and buys, but the plan cannot succeed).
 	Severity string `json:"severity"`
 }
 
@@ -426,10 +426,10 @@ func nodeText(k NodeKey) string {
 // warningSeverity is the severity of every warning code: a property of the
 // code, part of the wire contract (frozen at 1.0.0; a new code is additive). A
 // blocking code always leaves the totals incomplete. It stops the thing it
-// names (a node has no jobs, a research request no job), except four that
-// keep the jobs in place: price_missing, fee_incomplete, index_missing and
-// invention_probability_zero (rig_factor_nonpositive on cost rigs, too,
-// stops only the fee). Codes the engine does not emit yet are
+// names (a node has no jobs, a research request no job), except five that
+// keep the jobs in place: price_missing, adjusted_price_missing,
+// fee_incomplete, index_missing and invention_probability_zero
+// (rig_factor_nonpositive on cost rigs, too, stops only the fee). Codes the engine does not emit yet are
 // registered ahead.
 var warningSeverity = map[string]string{
 	// blocking
@@ -446,6 +446,9 @@ var warningSeverity = map[string]string{
 	// a price the plan needs is missing: the item or fee is left out of the
 	// cost totals, which are then incomplete.
 	"price_missing": SeverityBlocking,
+	// the adjusted price of a job input is missing: no EIV, so no fee for the
+	// jobs that use it (the market price is price_missing).
+	"adjusted_price_missing": SeverityBlocking,
 	// the cost index of a job's system and activity is missing: no fee.
 	"index_missing": SeverityBlocking,
 	// a fee constant or the recipe a fee is based on is missing: no fee.

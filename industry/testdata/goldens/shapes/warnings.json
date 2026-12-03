@@ -1,4 +1,5 @@
 {
+  "adjusted_price_missing": "blocking",
   "blueprint_assumed": "warn",
   "blueprint_runs_short": "warn",
   "capital_requires_35881": "blocking",

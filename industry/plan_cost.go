@@ -317,7 +317,8 @@ func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
 // fee_rule_unverified), rounded half up: invention the EIV of the blueprint
 // it invents (the job's TypeID, the Tech II blueprint, not the Tech I one it
 // runs on), copy and research that of the blueprint they run on. A missing
-// adjusted price warns the blocking price_missing; a missing recipe or
+// adjusted price warns the blocking adjusted_price_missing (price_missing is
+// the market price); a missing recipe or
 // constant fee_incomplete.
 func (p *planner) jobEIV(j PlanJob) (int64, bool) {
 	switch j.Activity {
@@ -384,7 +385,7 @@ func (p *planner) matsEIV(j PlanJob, mats []Qty, runs int64) (int64, bool) {
 	for _, m := range mats {
 		price, has := p.snap.AdjustedPrices[m.Type]
 		if !has {
-			p.warns.add("price_missing", m.Type, "", "no adjusted price; the jobs that use it have no fee")
+			p.warns.add("adjusted_price_missing", m.Type, "", "no adjusted price; the jobs that use it have no fee")
 			p.res.Totals.Incomplete = true
 			ok = false
 			continue
