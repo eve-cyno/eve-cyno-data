@@ -11,10 +11,10 @@ import (
 var ErrBadInput = errors.New("bad input")
 
 // SplitPolicy says how a node's runs are cut into jobs. MaxRuns is a run cap
-// per job and Jobs asks for about that many jobs: a cap of ceil(node runs/Jobs)
-// on the runs of the whole node, so the segments of owned copies or of invented
-// copies (one chunk per copy, never a job across two copies) can still add
-// jobs. 0 sets neither. The caps apply in this order, and each only tightens
+// per job. Jobs N sets a run cap of ceil(node runs/N) on the runs of the whole
+// node; it does not promise N jobs: copy boundaries (owned copies, or invented
+// copies cut into one chunk per copy so no job spans two copies) can add jobs
+// beyond N. 0 sets neither. The caps apply in this order, and each only tightens
 // the ones before it: the runs of an invented copy, then MaxRuns and Jobs, then
 // the thirty-day cap, then the blueprint's maxProductionLimit. A policy in
 // PlanInput.Splits replaces the plan-wide one for its node; a key that names no

@@ -15,9 +15,14 @@ func runsOf(js []PlanJob) []int64 {
 }
 
 func miniCopySplit(t *testing.T, runs int64, sp SplitPolicy) *PlanResult {
+	return miniCopySplitDec(t, runs, 3, sp) // copies of 1 + 3 = 4 runs
+}
+
+// miniCopySplitDec plans 1003 x runs with invented copies of 1 + decRuns runs.
+func miniCopySplitDec(t *testing.T, runs int64, decRuns float64, sp SplitPolicy) *PlanResult {
 	d := patchedPack(t, func(tree map[string]any) {
 		for _, x := range tree["Decryptors"].([]any) {
-			x.(map[string]any)["Runs"] = 3.0 // copies of 1 + 3 = 4 runs
+			x.(map[string]any)["Runs"] = decRuns
 		}
 	})
 	in := miniInput(Target{1003, runs})
@@ -84,9 +89,62 @@ func TestSplitsUnusedKeyWarns(t *testing.T) {
 	require.Len(t, ws, 1)
 	require.Contains(t, ws[0].Detail, "99999")
 	require.False(t, r.Totals.Incomplete)
+
+	// The invention node (the T2 blueprint 2003, activity 8) ignores a key too.
+	ic := miniInput(Target{1003, 4})
+	ic.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5, DecryptorTypeID: 7001}
+	ic.Splits = map[NodeKey]SplitPolicy{{1003, 1}: {Jobs: 2}, {2003, 8}: {Jobs: 2}}
+	rc, err := Plan(d, ic, Snapshots{})
+	require.NoError(t, err)
+	ws = warnCodes(rc, "input_not_used")
+	require.Len(t, ws, 1, "%+v", rc.Warnings)
+	require.Contains(t, ws[0].Detail, "2003:8")
+	require.False(t, rc.Totals.Incomplete)
 }
 
-// "jobs N" cuts the runs into at most N jobs of ceil(runs/N), larger first.
+// Copy boundaries add jobs beyond N: 12 runs on invented copies of 5 runs
+// under jobs 3 give cap ceil(12/3) = 4, and the chunks 5, 5, 2 cut into
+// 4+1, 4+1, 2: five jobs, not three.
+func TestSplitJobsCopyBoundaryAddsJobs(t *testing.T) {
+	r := miniCopySplitDec(t, 12, 4, SplitPolicy{Jobs: 3})
+	require.Equal(t, []int64{4, 1, 4, 1, 2}, runsOf(jobsOf(r, 1003)))
+}
+
+// segJobs counts the jobs of cutRuns without cutting, and the runs add back up.
+func TestSegJobsMatchesCutRuns(t *testing.T) {
+	for runs := int64(0); runs <= 80; runs++ {
+		for copyRuns := int64(0); copyRuns <= 13; copyRuns++ {
+			for cap := int64(1); cap <= 14; cap++ {
+				sg := runSeg{runs: runs, copyRuns: copyRuns, invented: copyRuns > 0}
+				cut := cutRuns(sg, cap)
+				var sum int64
+				for _, c := range cut {
+					require.LessOrEqual(t, c, cap)
+					require.Positive(t, c)
+					sum += c
+				}
+				require.Equal(t, runs, sum, "runs %d copy %d cap %d", runs, copyRuns, cap)
+				require.Equal(t, int64(len(cut)), segJobs(sg, cap), "runs %d copy %d cap %d", runs, copyRuns, cap)
+			}
+		}
+	}
+}
+
+// The job_limit count follows the chunked jobs, not ceil(runs/cap): 240,000
+// runs on copies of 4 under maxRuns 3 are 80,000 jobs by ceil(runs/cap) but
+// 120,000 cut per copy (3 + 1 each), past the limit of 100,000.
+func TestSplitJobLimitCountsChunks(t *testing.T) {
+	r := miniCopySplit(t, 240_000, SplitPolicy{MaxRuns: 3})
+	requireBlocked(t, r, "job_limit", 1003)
+	// Whole copies at cap 4 are 60,000 jobs: inside the limit.
+	r = miniCopySplit(t, 240_000, SplitPolicy{MaxRuns: 4})
+	require.Len(t, jobsOf(r, 1003), 60_000)
+	require.Empty(t, blockingCodes(r, "job_limit"))
+}
+
+// "jobs N" sets a run cap of ceil(node runs/N); with one blueprint segment that
+// is at most N jobs, larger first, but copy boundaries (owned or invented) can
+// add jobs beyond N (see TestSplitJobsCopyBoundaryAddsJobs).
 // 1001 x 10 on the mini pack, hand derived:
 //
 //	N=1 -> 10; N=3 -> cap 4 -> 4, 4, 2; N=4 -> cap 3 -> 3, 3, 3, 1;

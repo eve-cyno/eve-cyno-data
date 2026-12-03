@@ -79,6 +79,11 @@ type runSeg struct {
 // segment is cut into one chunk per copy first (copyRuns each, the last may be
 // short) and the cap applies inside each chunk, so no job spans two copies:
 // copies of 4 runs under a cap of 3 give 3, 1, 3, 1.
+//
+// Known gap: a blueprint item serves one job at a time (analysis 34 line 339,
+// spec line 707, pass 6), but M1 has unlimited slots and starts all jobs of one
+// copy at once, so the makespan is understated. Owned copies and BPO splits
+// already had this gap; invented copies now share it.
 func cutRuns(sg runSeg, cap int64) []int64 {
 	var out []int64
 	for left := sg.runs; left > 0; {
