@@ -34,7 +34,7 @@ func idsOf(jobs []PlanJob, idx []int) []string {
 // makespan and the critical path.
 func TestScheduleNoNeeds(t *testing.T) {
 	jobs := []PlanJob{sj(10, 1, 1, 100), sj(11, 1, 1, 250), sj(12, 1, 1, 40)}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, []int64{0, 0, 0}, s.start)
 	require.Equal(t, []int64{100, 250, 40}, s.end)
 	require.Equal(t, int64(250), s.makespan)
@@ -44,7 +44,7 @@ func TestScheduleNoNeeds(t *testing.T) {
 
 // No jobs: makespan 0, no critical path.
 func TestScheduleEmpty(t *testing.T) {
-	s := runSchedule(nil)
+	s := runSchedule(nil, nil)
 	require.Zero(t, s.makespan)
 	require.Empty(t, s.critical)
 }
@@ -58,7 +58,7 @@ func TestScheduleNeedsMaxOverProducers(t *testing.T) {
 		sj(22, 1, 1, 200),
 		sj(30, 1, 1, 50, Need{"20:1", 0}, Need{"21:1", 0}, Need{"22:1", 0}),
 	}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, int64(300), s.start[3])
 	require.Equal(t, int64(350), s.end[3])
 	require.Equal(t, int64(350), s.makespan)
@@ -75,7 +75,7 @@ func TestScheduleThroughIndex(t *testing.T) {
 		sj(41, 1, 1, 10, Need{"40:1", 0}),
 		sj(42, 1, 1, 10, Need{"40:1", 1}),
 	}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, int64(100), s.start[2])
 	require.Equal(t, int64(700), s.start[3])
 	require.Equal(t, int64(710), s.makespan)
@@ -89,7 +89,7 @@ func TestScheduleInventionThroughLastJob(t *testing.T) {
 		sj(50, 8, 1, 900), sj(50, 8, 2, 900), sj(50, 8, 3, 1000),
 		sj(51, 1, 1, 10, Need{"50:8", 2}),
 	}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, int64(1000), s.start[3])
 	require.Equal(t, []string{"50:8:3", "51:1:1"}, idsOf(jobs, s.critical))
 }
@@ -102,7 +102,7 @@ func TestScheduleChainOfThree(t *testing.T) {
 		sj(60, 1, 1, 5, Need{"61:11", 0}),
 		sj(61, 11, 1, 3),
 	}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, []int64{8, 3, 0}, s.start)
 	require.Equal(t, []int64{15, 8, 3}, s.end)
 	require.Equal(t, int64(15), s.makespan)
@@ -113,19 +113,19 @@ func TestScheduleChainOfThree(t *testing.T) {
 // (the string "10:1:1" sorts before "9:1:1"), then activity, then ordinal.
 func TestScheduleTieBreakDeterministic(t *testing.T) {
 	jobs := []PlanJob{sj(10, 1, 1, 100), sj(9, 1, 1, 100), sj(9, 1, 2, 100)}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, []string{"9:1:1"}, idsOf(jobs, s.critical))
 	rev := []PlanJob{jobs[2], jobs[1], jobs[0]}
-	require.Equal(t, []string{"9:1:1"}, idsOf(rev, runSchedule(rev).critical))
+	require.Equal(t, []string{"9:1:1"}, idsOf(rev, runSchedule(rev, nil).critical))
 	// same type: the lower activity, then the lower ordinal
 	jobs = []PlanJob{sj(5, 11, 1, 100), sj(5, 1, 12, 100), sj(5, 1, 2, 100)}
-	require.Equal(t, []string{"5:1:2"}, idsOf(jobs, runSchedule(jobs).critical))
+	require.Equal(t, []string{"5:1:2"}, idsOf(jobs, runSchedule(jobs, nil).critical))
 	// a tie between binding predecessors of the same end
 	jobs = []PlanJob{
 		sj(80, 1, 1, 100), sj(79, 1, 1, 100),
 		sj(90, 1, 1, 5, Need{"80:1", 0}, Need{"79:1", 0}),
 	}
-	require.Equal(t, []string{"79:1:1", "90:1:1"}, idsOf(jobs, runSchedule(jobs).critical))
+	require.Equal(t, []string{"79:1:1", "90:1:1"}, idsOf(jobs, runSchedule(jobs, nil).critical))
 }
 
 // start + seconds past int64 saturates the end and is reported; the pass does
@@ -135,14 +135,14 @@ func TestScheduleOverflowSaturates(t *testing.T) {
 		sj(1, 1, 1, math.MaxInt64-5),
 		sj(2, 1, 1, 100, Need{"1:1", 0}),
 	}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, []int{1}, s.overflow)
 	require.Equal(t, int64(math.MaxInt64), s.end[1])
 	require.Equal(t, int64(math.MaxInt64-5), s.start[1])
 	require.Equal(t, int64(math.MaxInt64), s.makespan)
 	// exactly MaxInt64 fits
 	jobs = []PlanJob{sj(1, 1, 1, math.MaxInt64-5), sj(2, 1, 1, 5, Need{"1:1", 0})}
-	s = runSchedule(jobs)
+	s = runSchedule(jobs, nil)
 	require.Empty(t, s.overflow)
 	require.Equal(t, int64(math.MaxInt64), s.end[1])
 }
@@ -151,7 +151,7 @@ func TestScheduleOverflowSaturates(t *testing.T) {
 // ignored.
 func TestScheduleStrayNeedIgnored(t *testing.T) {
 	jobs := []PlanJob{sj(1, 1, 1, 10), sj(2, 1, 1, 10, Need{"9:9", 0}, Need{"1:1", 5}, Need{"1:1", -1})}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	require.Equal(t, int64(0), s.start[1])
 }
 
@@ -165,7 +165,7 @@ func TestSlotLoadMergeAtEqualTimes(t *testing.T) {
 		sj(5, 0, 1, 99),                // planetary schematic: no family
 		sj(6, 8, 1, 4), sj(7, 5, 1, 4), // science: two jobs 0..4
 	}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	load, peak := slotLoadOf(jobs, s)
 	require.Equal(t, map[string][]SlotPoint{
 		SlotManufacturing: {{0, 1}, {15, 0}},
@@ -180,7 +180,7 @@ func TestSlotLoadPeakIsMax(t *testing.T) {
 	jobs := []PlanJob{
 		sj(1, 1, 1, 100), sj(2, 1, 1, 10), sj(3, 1, 1, 10), sj(4, 1, 1, 10, Need{"2:1", 0}),
 	}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	load, peak := slotLoadOf(jobs, s)
 	require.Equal(t, []SlotPoint{{0, 3}, {10, 2}, {20, 1}, {100, 0}}, load[SlotManufacturing])
 	require.Equal(t, int64(3), peak[SlotManufacturing])
@@ -405,7 +405,7 @@ func TestSlotsRangeCheckPerFamily(t *testing.T) {
 // A job of 0 s holds no slot: a plan of one such job has no slotLoad entry.
 func TestSlotLoadZeroSecondJobAlone(t *testing.T) {
 	jobs := []PlanJob{sj(1, 1, 1, 0)}
-	s := runSchedule(jobs)
+	s := runSchedule(jobs, nil)
 	load, peak := slotLoadOf(jobs, s)
 	require.Empty(t, load)
 	require.Empty(t, peak)

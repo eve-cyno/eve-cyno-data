@@ -123,7 +123,8 @@
 // 0..5, and gives the time skills of a recipe (without it the plan warns
 // time_skills_unset and plans no time skill bonus; snapshots.skills does not
 // supply them); taxE4 0..10000;
-// invention confidenceE4 0..9999; at most 1,000,000 snapshot blueprints. A
+// invention confidenceE4 0..9999; at most 1,000,000 snapshot blueprints; a
+// wip key's ordinal 1..1e12 and its readyAt 0..1e12 seconds. A
 // bad research request is a blocking warning, not a refusal.
 //
 // Carried fields: facilities, reserve {countBuilt, reserve, priority},
@@ -143,14 +144,18 @@
 // A NodeKey's text form is "<typeId>:<activity>", canonical only: decimal,
 // no sign, no leading zeros. It keys decisions and splits and names the node
 // in PlanNode.key, PlanJob needs and the critical path. A job id is
-// "<typeId>:<activity>:<ordinal>". A job's needs is a list of {node, through}:
-// the job needs the named node's output through the given job ordinal.
+// "<typeId>:<activity>:<ordinal>", the ordinal counting from 1, or from the
+// one after the highest ordinal of that type and activity in snapshots.wip, so
+// a job keeps its id across re-plans (C10). A job's needs is a list of
+// {node, through}: the job needs the named node's output through the given
+// index (0-based, job order) of the node's job list, not an ordinal.
 //
 // # Plan result
 //
 // PlanResult JSON names: engineVersion, sdeBuild, packSha256, rules, targets,
 // nodes, jobs, buyList, surplus, haulList, totals, warnings, suggestions,
-// makespan, criticalPath, slotLoad, slotPeak. A PlanJob has id, typeId,
+// makespan, criticalPath, slotLoad, slotPeak, coveredJobs (each {id, typeId,
+// activity, units, readyAt, place, boughtLeaf}). A PlanJob has id, typeId,
 // activity, blueprintTypeId, runs, me, te, seconds, start, end, pad, fee,
 // inputs, outputs, needs, modifier, attemptsRule and confidenceE4. A warning
 // is {code, typeId, jobId, detail, severity}.

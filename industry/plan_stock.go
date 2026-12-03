@@ -81,19 +81,28 @@ type BlueprintSnap struct {
 	Place  int64 `json:"place"`
 }
 
-// WIPEntry is the progress of one job of the project: units made and units
-// already delivered to stock, and the place (a station or structure id) where
-// the made units are. Place is optional: WIP with no place (0) still meets
-// demand but is never hauled, since the engine does not guess where a job's
-// output sits.
+// WIPEntry is the progress of one job of the project: units made (or being
+// made, when ReadyAt is set) and units already delivered to stock, and the
+// place (a station or structure id) where the made units are. Place is
+// optional: WIP with no place (0) still meets demand but is never hauled,
+// since the engine does not guess where a job's output sits. ReadyAt is the
+// time, in seconds from the plan's start, when the units are there (0: now);
+// a job that takes them starts no earlier.
 type WIPEntry struct {
 	Done      int64 `json:"done"`
 	Delivered int64 `json:"delivered"`
 	Place     int64 `json:"place,omitempty"`
+	ReadyAt   int64 `json:"readyAt,omitempty"`
 }
 
-// maxSnapBlueprints bounds the blueprints of one snapshot.
-const maxSnapBlueprints = 1_000_000
+// maxSnapBlueprints bounds the blueprints of one snapshot. maxReadyAt bounds
+// WIPEntry.ReadyAt (about 31 700 years) and maxWIPOrdinal the ordinal of a
+// WIP key, so the ordinals after it and the schedule never overflow.
+const (
+	maxSnapBlueprints = 1_000_000
+	maxReadyAt        = 1_000_000_000_000
+	maxWIPOrdinal     = 1_000_000_000_000
+)
 
 // HaulItem is one move of stock the plan uses: Quantity of TypeID from the
 // place From to the place To of the job that consumes it. The lines are merged
@@ -108,21 +117,22 @@ type HaulItem struct {
 // wipKey reads a WIP job key "<typeId>:<activity>:<ordinal>". Each part must
 // be the canonical decimal of its number (no "+" sign, no leading zero, no
 // "-0"), so one job has one key: "1001:1:01" or "+1001:1:1" would count a job
-// twice. A plain negative such as "-5" round-trips and is accepted.
-func wipKey(s string) (typ int32, act int8, ok bool) {
+// twice. A plain negative such as "-5" round-trips here; validateSnap
+// rejects an ordinal outside 1..maxWIPOrdinal.
+func wipKey(s string) (typ int32, act int8, ord int64, ok bool) {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	var v [3]int64
 	for i, bits := range [3]int{32, 8, 64} {
 		n, err := strconv.ParseInt(parts[i], 10, bits)
 		if err != nil || strconv.FormatInt(n, 10) != parts[i] {
-			return 0, 0, false
+			return 0, 0, 0, false
 		}
 		v[i] = n
 	}
-	return int32(v[0]), int8(v[1]), true
+	return int32(v[0]), int8(v[1]), v[2], true
 }
 
 // validateSnap checks the shape of the snapshots. Like validate, an error
@@ -155,12 +165,19 @@ func validateSnap(snap Snapshots) error {
 		}
 	}
 	for _, k := range sortedMapKeys(snap.WIP) {
-		if _, _, ok := wipKey(k); !ok {
+		_, _, ord, ok := wipKey(k)
+		if !ok {
 			return badf("snapshots.wip: a key is not <typeId>:<activity>:<ordinal>")
+		}
+		if ord < 1 || ord > maxWIPOrdinal {
+			return badf("snapshots.wip: a key's ordinal is out of range 1..%d", int64(maxWIPOrdinal))
 		}
 		w := snap.WIP[k]
 		if w.Done < 0 || w.Done > maxDemand || w.Delivered < 0 || w.Delivered > w.Done {
 			return badf("snapshots.wip: done out of range 0..%d or delivered not in 0..done", int64(maxDemand))
+		}
+		if w.ReadyAt < 0 || w.ReadyAt > maxReadyAt {
+			return badf("snapshots.wip: readyAt out of range 0..%d", int64(maxReadyAt))
 		}
 	}
 	return validatePrices(snap)
@@ -255,10 +272,11 @@ type ownedBP struct {
 }
 
 // haulSrc is one place stock of a type is taken from, with what is left there
-// for the consumers.
+// for the consumers, and when it is there (WIPEntry.ReadyAt; 0 for stock).
 type haulSrc struct {
 	place int64
 	left  int64
+	ready int64
 }
 
 // stockPlaces is the listed stock places in order, each once.
@@ -275,7 +293,7 @@ func stockPlaces(in PlanInput) []int64 {
 }
 
 // initSnap reads the snapshots into the planner: the owned blueprints, the
-// target goals and the WIP by type.
+// target goals and the highest WIP ordinal of each (type, activity).
 func (p *planner) initSnap(snap Snapshots) {
 	p.snap = snap
 	p.places = stockPlaces(p.in)
@@ -313,6 +331,21 @@ func (p *planner) initSnap(snap Snapshots) {
 		}
 	}
 	p.src = map[int32][]haulSrc{}
+	p.wipOrd = map[NodeKey]int64{}
+	p.covered, p.coveredOrd = map[string]PlanCoveredJob{}, map[string]int64{}
+	for k := range snap.WIP {
+		// validateSnap has checked every key.
+		t, act, ord, _ := wipKey(k)
+		nk := NodeKey{Type: t, Activity: ActivityID(act)}
+		p.wipOrd[nk] = max64(p.wipOrd[nk], ord)
+	}
+}
+
+// firstOrd is the ordinal of the first new job of a (type, activity): 1, or
+// the one after the highest in the WIP snapshot, so a job keeps its id across
+// re-plans and no id is used twice (C10).
+func (p *planner) firstOrd(typ int32, act ActivityID) int64 {
+	return p.wipOrd[NodeKey{Type: typ, Activity: act}] + 1
 }
 
 // levels is the ME and TE of an owned blueprint, unless the input overrides
@@ -331,6 +364,13 @@ func satAdd(a, b int64) int64 {
 		return s
 	}
 	return math.MaxInt64
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func min64(a, b int64) int64 {
@@ -371,7 +411,7 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 	var stock int64
 	for _, pl := range p.places {
 		if n := p.snap.Stock[pl][typ]; n > 0 {
-			srcs = append(srcs, haulSrc{pl, n})
+			srcs = append(srcs, haulSrc{place: pl, left: n})
 			stock = satAdd(stock, n)
 		}
 	}
@@ -379,7 +419,7 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 	var wipSrcs []haulSrc
 	key, made := wipNetKey(gn)
 	for _, k := range sortedMapKeys(p.snap.WIP) {
-		t, act, ok := wipKey(k)
+		t, act, ord, ok := wipKey(k)
 		if !made || !ok || t != key.Type || ActivityID(act) != key.Activity {
 			continue
 		}
@@ -389,8 +429,11 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 		if w.Done > 0 {
 			// The units sit where the entry says; place 0 is unknown and
 			// is never hauled (hauler.take).
-			wipSrcs = append(wipSrcs, haulSrc{w.Place, w.Done})
+			wipSrcs = append(wipSrcs, haulSrc{place: w.Place, left: w.Done, ready: w.ReadyAt})
 		}
+		p.covered[k] = PlanCoveredJob{ID: k, TypeID: t, Activity: act, Units: w.Done, ReadyAt: w.ReadyAt,
+			Place: w.Place, BoughtLeaf: gn.Kind == KindLeaf}
+		p.coveredOrd[k] = ord
 	}
 	free := stock - min64(delivered, stock)
 	keepS := min64(free, keep)
@@ -434,10 +477,33 @@ func cut(srcs []haulSrc, skip, n int64) []haulSrc {
 		skip -= d
 		s.left -= d
 		if take := min64(n, s.left); take > 0 {
-			out = append(out, haulSrc{s.place, take})
+			out = append(out, haulSrc{place: s.place, left: take, ready: s.ready})
 			n -= take
 		}
 	}
+	return out
+}
+
+// coveredJobs lists the WIP jobs that net a node, by type, activity and
+// ordinal (the ordinal as a number: 2 before 10).
+func (p *planner) coveredJobs() []PlanCoveredJob {
+	if len(p.covered) == 0 {
+		return nil
+	}
+	out := make([]PlanCoveredJob, 0, len(p.covered))
+	for _, c := range p.covered {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.TypeID != b.TypeID {
+			return a.TypeID < b.TypeID
+		}
+		if a.Activity != b.Activity {
+			return a.Activity < b.Activity
+		}
+		return p.coveredOrd[a.ID] < p.coveredOrd[b.ID]
+	})
 	return out
 }
 
@@ -458,10 +524,16 @@ type hauler struct {
 	lines map[haulKey]int64
 }
 
-func (h *hauler) take(typ int32, n, to int64) {
+// take hands n units of typ to a job at the place to and returns when the
+// last of them is there: the latest ReadyAt of the WIP it drew from (0 for
+// stock and for WIP that is there now).
+func (h *hauler) take(typ int32, n, to int64) (ready int64) {
 	srcs := h.p.src[typ]
 	for n > 0 && h.at[typ] < len(srcs) {
 		s := &srcs[h.at[typ]]
+		if s.left > 0 {
+			ready = max64(ready, s.ready)
+		}
 		d := min64(n, s.left)
 		s.left -= d
 		n -= d
@@ -472,6 +544,7 @@ func (h *hauler) take(typ int32, n, to int64) {
 			h.at[typ]++
 		}
 	}
+	return ready
 }
 
 func (h *hauler) list() []HaulItem {

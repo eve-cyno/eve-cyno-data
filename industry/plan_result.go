@@ -159,7 +159,7 @@ type PlanPad struct {
 // jobs keep their entries. A consumer whose need the stock covers has no entry
 // for the producer, whatever the producer's kind. The
 // earliest start of a job is the latest finish of the producer job Through
-// over its Needs. Entries are ordered numerically by type id, then activity
+// over its Needs, and no earlier than the ReadyAt of the WIP it takes. Entries are ordered numerically by type id, then activity
 // (not by string order).
 type Need struct {
 	Node    string `json:"node"`
@@ -187,7 +187,8 @@ type PlanJob struct {
 	Needs []Need `json:"needs"`
 	// Start and End are the schedule on unlimited slots (plan_schedule.go),
 	// in seconds from the plan's start: Start is the latest end of the
-	// producer jobs in Needs (0 with none), End is Start plus Seconds.
+	// producer jobs in Needs and of the ReadyAt of the WIP units the job
+	// takes (0 with neither), End is Start plus Seconds.
 	Start int64 `json:"start"`
 	End   int64 `json:"end"`
 	// AttemptsRule and ConfidenceE4 are set on invention jobs: "expected" or
@@ -317,6 +318,26 @@ type PlanResult struct {
 	CriticalPath []string               `json:"criticalPath"`
 	SlotLoad     map[string][]SlotPoint `json:"slotLoad"`
 	SlotPeak     map[string]int64       `json:"slotPeak"`
+	// CoveredJobs are the jobs of the WIP snapshot that net a node of this
+	// plan (C10), sorted by type, activity and ordinal. Absent with none.
+	CoveredJobs []PlanCoveredJob `json:"coveredJobs,omitempty"`
+}
+
+// PlanCoveredJob is one job of the WIP snapshot that the plan counts on: the
+// job keeps its id across re-plans, and the new jobs of its type and activity
+// take the ordinals after the highest one in the snapshot. Units are the
+// units it made (or is making, when ReadyAt is set), ReadyAt the seconds from
+// the plan's start when they are there and Place where they are. BoughtLeaf
+// marks a job whose type the plan now buys: its units still lower the buy.
+// A covered job has no fee, inputs or runs and is not counted in Totals.
+type PlanCoveredJob struct {
+	ID         string `json:"id"`
+	TypeID     int32  `json:"typeId"`
+	Activity   int8   `json:"activity"`
+	Units      int64  `json:"units"`
+	ReadyAt    int64  `json:"readyAt,omitempty"`
+	Place      int64  `json:"place,omitempty"`
+	BoughtLeaf bool   `json:"boughtLeaf,omitempty"`
 }
 
 type warnKey struct {

@@ -110,7 +110,7 @@ func (p *planner) planResearch() {
 	})
 	for _, pl := range out {
 		rq, mm := pl.rq, pl.term
-		id := fmt.Sprintf("%d:%d:1", rq.Blueprint, rq.Activity)
+		id := fmt.Sprintf("%d:%d:%d", rq.Blueprint, rq.Activity, p.firstOrd(rq.Blueprint, ActivityID(rq.Activity)))
 		rr, _ := p.d.ResearchRecipe(rq.Blueprint, rq.Activity)
 		ins := make([]PlanQty, 0, len(rr.Mats))
 		for _, m := range rr.Mats {

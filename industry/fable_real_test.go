@@ -200,6 +200,46 @@ func TestFableWIPOtherActivityKey(t *testing.T) {
 	require.Equal(t, int64(25), bought)
 }
 
+func fableJobIDs(r *industry.PlanResult, typ int32) []string {
+	var out []string
+	for _, j := range r.Jobs {
+		if j.TypeID == typ {
+			out = append(out, j.ID)
+		}
+	}
+	return out
+}
+
+// Fable I2b (C10): 25 hulls plan as jobs 89607:1:1..3 (10, 10, 5 runs). On
+// the re-plan with job 1 done (made, or made and delivered) the WIP covers
+// it: it keeps its id and is reported in coveredJobs with its 10 units, and
+// the new jobs continue at 89607:1:2, never reusing :1.
+func TestFableStableJobOrdinals(t *testing.T) {
+	d := realPack(t)
+	in, snap := fableLine(t, "req2.jsonl", "rev1")
+	r, err := industry.Plan(d, in, snap)
+	require.NoError(t, err)
+	require.Equal(t, []string{"89607:1:1", "89607:1:2", "89607:1:3"}, fableJobIDs(r, 89607))
+	require.Empty(t, r.CoveredJobs)
+
+	for _, id := range []string{"rev2-wip-job1-done", "rev2-wip-job1-delivered"} {
+		in, snap = fableLine(t, "req2.jsonl", id)
+		r, err = industry.Plan(d, in, snap)
+		require.NoError(t, err, id)
+		require.Equal(t, []string{"89607:1:2", "89607:1:3"}, fableJobIDs(r, 89607), id)
+		var runs []int64
+		for _, j := range r.Jobs {
+			if j.TypeID == 89607 {
+				runs = append(runs, j.Runs)
+			}
+		}
+		require.Equal(t, []int64{10, 5}, runs, id)
+		require.Equal(t, []industry.PlanCoveredJob{{ID: "89607:1:1", TypeID: 89607, Activity: 1, Units: 10}},
+			r.CoveredJobs, id)
+		require.Equal(t, int64(10), fableNode(t, r, 89607).WIP, id)
+	}
+}
+
 // Request 1 with rigOverlap sum: the two null-sec time rigs give a factor at
 // or below zero, so the node is blocked with rig_factor_nonpositive and has
 // no job.

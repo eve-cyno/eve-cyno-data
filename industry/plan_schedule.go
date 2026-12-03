@@ -14,8 +14,9 @@ import (
 // load (slots_short, info).
 //
 // Rules, all deterministic:
-//   - start of a job = the largest END of producer job Through over its Needs;
-//     a job with no Needs starts at 0 (the plan has no start time of its own).
+//   - start of a job = the largest END of producer job Through over its Needs,
+//     and no earlier than the ReadyAt of the WIP units it takes (WIPEntry); a
+//     job with neither starts at 0 (the plan has no start time of its own).
 //     end = start + Seconds.
 //   - the makespan is the largest end.
 //   - the critical path ends at the job with the largest end and walks back
@@ -120,8 +121,9 @@ func producerJobs(jobs []PlanJob) map[string][]int {
 	return m
 }
 
-// runSchedule schedules the jobs on unlimited slots.
-func runSchedule(jobs []PlanJob) schedule {
+// runSchedule schedules the jobs on unlimited slots. floor, when not nil,
+// is the earliest start of each job.
+func runSchedule(jobs []PlanJob, floor []int64) schedule {
 	n := len(jobs)
 	s := schedule{start: make([]int64, n), end: make([]int64, n)}
 	prod := producerJobs(jobs)
@@ -144,6 +146,9 @@ func runSchedule(jobs []PlanJob) schedule {
 	visit = func(i int) {
 		state[i] = busy
 		var st int64
+		if floor != nil {
+			st = floor[i]
+		}
 		for _, nd := range jobs[i].Needs {
 			p := producerOf(nd)
 			if p < 0 || state[p] == busy { // a cycle cannot occur in a plan; ignore it
@@ -265,7 +270,7 @@ func slotCapacity(slots map[int64]SlotCount) (map[string]int64, bool) {
 // snapshot holds fewer slots than the peak load of a family.
 func (p *planner) schedule() {
 	res := p.res
-	s := runSchedule(res.Jobs)
+	s := runSchedule(res.Jobs, p.ready)
 	for i := range res.Jobs {
 		res.Jobs[i].Start, res.Jobs[i].End = s.start[i], s.end[i]
 	}

@@ -65,7 +65,8 @@ type ResearchRequest struct {
 // TargetGoal says what a target asks for: "build" (or empty) produces the
 // quantity, "keep" keeps it in stock. Keep is a one-shot target (C1): the plan
 // makes the shortfall at revision time, the quantity less the free stock and
-// the project's WIP of the type. A build target is never taken from stock.
+// the WIP of the jobs of the node's type and activity. A build target is
+// never taken from stock.
 type TargetGoal string
 
 const (

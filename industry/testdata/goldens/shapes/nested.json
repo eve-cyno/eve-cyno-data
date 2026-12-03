@@ -144,6 +144,12 @@
     "fees": 0,
     "total": 0
   },
+  "industry.PlanCoveredJob": {
+    "id": "",
+    "typeId": 0,
+    "activity": 0,
+    "units": 0
+  },
   "industry.PlanFee": {
     "eiv": 0,
     "index": 0,

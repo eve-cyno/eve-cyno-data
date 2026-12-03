@@ -90,6 +90,7 @@ func (p *planner) finish() {
 	p.cost()
 	p.schedule()
 	res.Totals.Jobs = len(res.Jobs)
+	res.CoveredJobs = p.coveredJobs()
 
 	if p.in.Pad {
 		for i := range res.Jobs {

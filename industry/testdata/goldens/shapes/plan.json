@@ -375,7 +375,18 @@
       },
       "slotPeak": {
         "s": -1099511627776
-      }
+      },
+      "coveredJobs": [
+        {
+          "id": "s",
+          "typeId": -268435456,
+          "activity": -100,
+          "units": -1099511627776,
+          "readyAt": -1099511627776,
+          "place": -1099511627776,
+          "boughtLeaf": true
+        }
+      ]
     },
     "zero": {
       "engineVersion": "",
@@ -430,7 +441,8 @@
         "s": {
           "done": -1099511627776,
           "delivered": -1099511627776,
-          "place": -1099511627776
+          "place": -1099511627776,
+          "readyAt": -1099511627776
         }
       },
       "prices": {

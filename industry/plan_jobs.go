@@ -265,7 +265,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		pn.Blueprint = &PlanBlueprint{TypeID: pr.BlueprintID, Source: "owned", ME: first.me, TE: first.te}
 	}
 	var inventedRuns int64
-	ord := int64(1)
+	ord := p.firstOrd(gn.TypeID, ActivityID(act))
 	for si, sg := range segs {
 		if sg.invented {
 			inventedRuns = sg.runs
@@ -358,7 +358,7 @@ func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	pn.Produced = produced
 	pn.Surplus = produced - dem
 	job := PlanJob{
-		ID: fmt.Sprintf("%d:0:1", gn.TypeID), TypeID: gn.TypeID, Activity: 0,
+		ID: fmt.Sprintf("%d:0:%d", gn.TypeID, p.firstOrd(gn.TypeID, 0)), TypeID: gn.TypeID, Activity: 0,
 		BlueprintTypeID: pr.BlueprintID, Runs: cycles,
 		Outputs:  []PlanQty{{gn.TypeID, produced}},
 		Modifier: PlanModifier{StructureE4: 10000, SecurityE4: 10000, RigTypeIDs: []int32{}},
@@ -500,7 +500,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			return block("int64_overflow", "the yield or seconds of one invention job leave int64; the node has no job")
 		}
 		job := PlanJob{
-			ID: fmt.Sprintf("%d:8:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 8,
+			ID: fmt.Sprintf("%d:8:%d", gn.TypeID, p.firstOrd(gn.TypeID, 8)+int64(i)), TypeID: gn.TypeID, Activity: 8,
 			BlueprintTypeID: pr.BlueprintID, Runs: runs,
 			Outputs: []PlanQty{{gn.TypeID, out}},
 			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.TimeInfo.RigE4,
@@ -613,7 +613,7 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			return block("int64_overflow", "the seconds of one copy job leave int64; the node has no job")
 		}
 		job := PlanJob{
-			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 5,
+			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, p.firstOrd(gn.TypeID, 5)+int64(i)), TypeID: gn.TypeID, Activity: 5,
 			BlueprintTypeID: gn.TypeID, Runs: runs,
 			Outputs: []PlanQty{{gn.TypeID, 1}},
 			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.TimeInfo.RigE4,
@@ -685,9 +685,11 @@ func (f *feed) take(n int64) int {
 // linkJobs gives every job its Needs and makes the haul list. The jobs are
 // visited in job order, and each input node hands its stock, then its output,
 // to them in that order (see Need); the hauler moves the stock each job takes
-// to the job's facility.
+// to the job's facility. A job that takes WIP units that are not there yet
+// (WIPEntry.ReadyAt) gets that time as its earliest start (p.ready).
 func (p *planner) linkJobs() {
 	h := &hauler{p: p, at: map[int32]int{}, lines: map[haulKey]int64{}}
+	p.ready = make([]int64, len(p.res.Jobs))
 	defer func() { p.res.HaulList = h.list() }()
 	var jobAt map[string]int
 	feeds := map[int]*feed{}
@@ -727,7 +729,7 @@ func (p *planner) linkJobs() {
 			}
 		}
 		for _, q := range job.Inputs {
-			h.take(q.TypeID, q.Quantity, p.placeOf(job.Activity))
+			p.ready[r.job] = max64(p.ready[r.job], h.take(q.TypeID, q.Quantity, p.placeOf(job.Activity)))
 			if k, ok := p.byType[q.TypeID]; ok {
 				if t := feedOf(k).take(q.Quantity); t >= 0 {
 					got[p.g.Nodes[k].Key()] = t
