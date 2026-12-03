@@ -30,7 +30,9 @@ type Snapshots struct {
 
 // BlueprintSnap is one blueprint the user owns: an original (IsCopy false,
 // Runs ignored) or a copy with Runs runs left, at the place Place. Only
-// blueprints at a listed stock place are used.
+// blueprints at a listed stock place are used, and they are used where they
+// are: a blueprint is never hauled. The copies of one blueprint are used in
+// the order of this slice, not in the order of PlanInput.StockPlaces.
 type BlueprintSnap struct {
 	Type   int32 `json:"type"`
 	ME     int64 `json:"me"`
@@ -41,11 +43,18 @@ type BlueprintSnap struct {
 }
 
 // WIPEntry is the progress of one job of the project: units made and units
-// already delivered to stock.
+// already delivered to stock, and the place (a station or structure id) where
+// the made units are. Place is optional: WIP with no place (0) still meets
+// demand but is never hauled, since the engine does not guess where a job's
+// output sits.
 type WIPEntry struct {
 	Done      int64 `json:"done"`
 	Delivered int64 `json:"delivered"`
+	Place     int64 `json:"place,omitempty"`
 }
+
+// maxSnapBlueprints bounds the blueprints of one snapshot.
+const maxSnapBlueprints = 1_000_000
 
 // HaulItem is one move of stock the plan uses: Quantity of TypeID from the
 // place From to the place To of the job that consumes it. The lines are merged
@@ -57,19 +66,23 @@ type HaulItem struct {
 	Quantity int64 `json:"quantity"`
 }
 
-// wipKey reads a WIP job key "<typeId>:<activity>:<ordinal>".
+// wipKey reads a WIP job key "<typeId>:<activity>:<ordinal>". Each part must
+// be the canonical decimal of its number (no sign, no leading zero), so one
+// job has one key: "1001:1:01" or "+1001:1:1" would count a job twice.
 func wipKey(s string) (typ int32, act int8, ok bool) {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 {
 		return 0, 0, false
 	}
-	t, err1 := strconv.ParseInt(parts[0], 10, 32)
-	a, err2 := strconv.ParseInt(parts[1], 10, 8)
-	_, err3 := strconv.ParseInt(parts[2], 10, 64)
-	if err1 != nil || err2 != nil || err3 != nil {
-		return 0, 0, false
+	var v [3]int64
+	for i, bits := range [3]int{32, 8, 64} {
+		n, err := strconv.ParseInt(parts[i], 10, bits)
+		if err != nil || strconv.FormatInt(n, 10) != parts[i] {
+			return 0, 0, false
+		}
+		v[i] = n
 	}
-	return int32(t), int8(a), true
+	return int32(v[0]), int8(v[1]), true
 }
 
 // validateSnap checks the shape of the snapshots. Like validate, an error
@@ -81,6 +94,9 @@ func validateSnap(snap Snapshots) error {
 				return badf("snapshots.stock[%d][%d] out of range 0..%d", place, typ, int64(maxDemand))
 			}
 		}
+	}
+	if len(snap.Blueprints) > maxSnapBlueprints {
+		return badf("snapshots.blueprints: %d blueprints, at most %d", len(snap.Blueprints), maxSnapBlueprints)
 	}
 	for i, b := range snap.Blueprints {
 		if b.ME < 0 || b.ME > 10 || b.TE < 0 || b.TE > 20 {
@@ -282,7 +298,7 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 	var wipDone, delivered int64
 	var wipSrcs []haulSrc
 	for _, k := range sortedMapKeys(p.snap.WIP) {
-		t, act, _ := wipKey(k)
+		t, _, _ := wipKey(k)
 		if t != typ {
 			continue
 		}
@@ -290,7 +306,9 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 		wipDone = satAdd(wipDone, w.Done)
 		delivered = satAdd(delivered, w.Delivered)
 		if w.Done > 0 {
-			wipSrcs = append(wipSrcs, haulSrc{p.placeOf(act), w.Done})
+			// The units sit where the entry says; place 0 is unknown and
+			// is never hauled (hauler.take).
+			wipSrcs = append(wipSrcs, haulSrc{w.Place, w.Done})
 		}
 	}
 	free := stock - min64(delivered, stock)
@@ -336,7 +354,9 @@ type haulKey struct {
 
 // hauler hands the netted stock of each type to the consumer jobs in job
 // order, as the feeds do, and records a haul line wherever the job runs at a
-// known place other than the stock's.
+// known place other than the stock's, and the stock's place is known. Only
+// materials are hauled: an owned blueprint is used where it is (at any listed
+// stock place) and never gets a haul line.
 type hauler struct {
 	p     *planner
 	at    map[int32]int
@@ -350,7 +370,7 @@ func (h *hauler) take(typ int32, n, to int64) {
 		d := min64(n, s.left)
 		s.left -= d
 		n -= d
-		if to != 0 && s.place != to && d > 0 {
+		if to != 0 && s.place != 0 && s.place != to && d > 0 {
 			h.lines[haulKey{typ, s.place, to}] += d
 		}
 		if s.left == 0 {

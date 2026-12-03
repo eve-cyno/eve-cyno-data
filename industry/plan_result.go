@@ -30,8 +30,9 @@ type PlanInventionInfo struct {
 // original that is copied, "owned" when a blueprint snapshot lists it at a
 // stock place and "assumed" when none does; an assumed original costs nothing
 // in the totals. On a manufacturing node it is set only when an owned
-// blueprint makes runs ("owned", with the ME and TE of the first job). It is
-// never bought.
+// blueprint makes runs ("owned", with the ME and TE of the first job): a node
+// that stock or WIP meets in full makes no runs and has none, even when the
+// user owns its blueprint. It is never bought.
 type PlanBlueprint struct {
 	TypeID int32  `json:"typeId"`
 	Source string `json:"source"`
@@ -296,7 +297,6 @@ var warningSeverity = map[string]string{
 	"copy_recipe_missing":     SeverityWarn,
 	"blueprint_assumed":       SeverityWarn,
 	"price_missing":           SeverityWarn,
-	"stock_not_modeled":       SeverityWarn, // no longer emitted: stock is netted
 	"blueprint_runs_short":    SeverityWarn,
 	"thirty_day_unbounded":    SeverityWarn,
 	"market_only":             SeverityWarn,

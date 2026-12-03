@@ -242,14 +242,12 @@ func TestCheapestWithoutPriceWarns(t *testing.T) {
 }
 
 // Stock is netted since T20: a stock decision with no stock listed buys the
-// whole demand and no longer warns stock_not_modeled (TestStockDecisionNets
-// covers listed stock).
+// whole demand (TestStockDecisionNets covers listed stock).
 func TestStockDecisionWithoutStockBuys(t *testing.T) {
 	r := chainPlan(t, func(in *PlanInput) {
 		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceStock}}
 	})
 	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
-	require.Empty(t, warnCodes(r, "stock_not_modeled"))
 	require.Empty(t, r.HaulList)
 }
 

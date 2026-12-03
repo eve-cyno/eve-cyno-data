@@ -73,7 +73,8 @@ type runSeg struct {
 
 // segments cuts the runs of a manufacturing or reaction node by the blueprint
 // that makes them. A reaction formula and an owned original make all runs. Else
-// the owned copies make what their runs allow, in snapshot order, and the
+// the owned copies make what their runs allow, in snapshot order (not
+// StockPlaces order), and the
 // invented copies (a Tech II node) or the assumed blueprint the rest; the
 // assumed blueprint after owned copies gets blueprint_runs_short. There is at
 // least one segment. owned says the node uses an owned blueprint.
@@ -120,7 +121,8 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 
 // produce plans a manufacturing or reaction node: the runs by blueprint
 // (segments), then for each its facility terms, run split and one PlanJob per
-// cut. The job ordinals run on across the segments.
+// cut. The job ordinals run on across the segments, and maxJobsPerNode bounds
+// the jobs of all segments together: a node past it is blocked with job_limit.
 func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	in := p.in
 	pr := gn.Producer
@@ -132,6 +134,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	segs, owned := p.segments(gn, runsTotal)
 	terms := make([]Terms, len(segs))
 	caps := make([]int64, len(segs))
+	var jobs int64
 	for si, sg := range segs {
 		terms[si] = p.facilityTerms(gn.TypeID, act, fac, sg.me, sg.te)
 		if si == 0 {
@@ -144,6 +147,13 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		if caps[si], be = p.runCap(gn, sg.runs, terms[si]); be != nil {
 			return be
 		}
+		// Owned copies are one segment each, so the limit counts the jobs of
+		// all segments. Each segment is within the limit, so the sum stays far
+		// inside int64; the count stops at the first segment past the limit.
+		if jobs += ceilDiv64(sg.runs, caps[si]); jobs > maxJobsPerNode {
+			return block("job_limit", "the node would need at least %d jobs, over the limit of %d; the node has no job",
+				jobs, int64(maxJobsPerNode))
+		}
 	}
 	produced, ok := mulChecked(runsTotal, pr.OutQty)
 	if !ok {
@@ -155,7 +165,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	first := segs[0]
 	me64, te64 := first.me, first.te
 	pn.ME, pn.TE = &me64, &te64
-	if owned {
+	if owned && runsTotal > 0 {
 		pn.Blueprint = &PlanBlueprint{TypeID: pr.BlueprintID, Source: "owned", ME: first.me, TE: first.te}
 	}
 	var inventedRuns int64

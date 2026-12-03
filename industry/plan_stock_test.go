@@ -3,6 +3,7 @@ package industry
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -192,6 +193,11 @@ func TestSnapshotValidation(t *testing.T) {
 		"blueprint te":       {Blueprints: []BlueprintSnap{{Type: 2001, TE: 21}}},
 		"blueprint runs":     {Blueprints: []BlueprintSnap{{Type: 2001, Runs: -1, IsCopy: true}}},
 		"blueprint negative": {Blueprints: []BlueprintSnap{{Type: 2001, ME: -1}}},
+		"padded wip key":     {WIP: map[string]WIPEntry{"1001:1:01": {Done: 1}}},
+		"plus wip key":       {WIP: map[string]WIPEntry{"+1001:1:1": {Done: 1}}},
+		"aliased wip keys": {WIP: map[string]WIPEntry{
+			"1001:1:1": {Done: 1}, "1001:1:01": {Done: 1}, "+1001:1:1": {Done: 1}}},
+		"blueprints past bound": {Blueprints: make([]BlueprintSnap, maxSnapBlueprints+1)},
 	} {
 		_, err := Plan(d, miniInput(Target{1001, 1}), snap)
 		require.True(t, errors.Is(err, ErrBadInput), name)
@@ -374,11 +380,103 @@ func TestStockDecisionNets(t *testing.T) {
 		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceStock}}
 	})
 	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
-	require.Empty(t, warnCodes(r, "stock_not_modeled"))
 	in := miniInput(Target{1002, 1})
 	in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceStock}}
 	in.StockPlaces = []int64{placeA}
 	r, err := Plan(chainPack(t), in, Snapshots{Stock: stockAt(placeA, 1001, 1)})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), buyOf(r.BuyList, 1001))
+}
+
+// WIP is hauled from the place its entry names, never from a guess. The
+// planetary product 1201 (one per 1001, bought by default) has one unit done
+// by the job 1201:0:1: with no place it meets the demand and is not hauled;
+// at place B it is hauled to the facility at A.
+func TestWIPHaulSourcePlace(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing.PlaceID = placeA
+	r, err := Plan(piChain(t), in, Snapshots{WIP: map[string]WIPEntry{"1201:0:1": {Done: 1}}})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), nodeOf(t, r, 1201).WIP)
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 1201))
+	require.Empty(t, r.HaulList, "WIP with no place is not hauled")
+
+	r, err = Plan(piChain(t), in, Snapshots{WIP: map[string]WIPEntry{"1201:0:1": {Done: 1, Place: placeB}}})
+	require.NoError(t, err)
+	require.Equal(t, []HaulItem{{TypeID: 1201, From: placeB, To: placeA, Quantity: 1}}, r.HaulList)
+
+	// The place is optional on the wire and decodes strictly.
+	var snap Snapshots
+	dec := json.NewDecoder(strings.NewReader(`{"wip":{"1201:0:1":{"done":1,"place":60008494}}}`))
+	dec.DisallowUnknownFields()
+	require.NoError(t, dec.Decode(&snap))
+	require.Equal(t, WIPEntry{Done: 1, Place: placeB}, snap.WIP["1201:0:1"])
+}
+
+// The delivered WIP comes off the front of the stock before the consumers
+// take it. 1001 x1 at ME 9 needs 158 of 3001 at the facility C; 100 sit at A
+// and 100 at B, and the job 3001:1:1 made 50 at B and delivered them. Free
+// stock is 150: A gives 100 - 50 = 50, B 100; the WIP gives the last 8, from
+// B.
+func TestHaulSkipsDeliveredWIP(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.Manufacturing.PlaceID = placeC
+	in.StockPlaces = []int64{placeA, placeB}
+	snap := Snapshots{
+		Stock: map[int64]map[int32]int64{placeA: {3001: 100}, placeB: {3001: 100}},
+		WIP:   map[string]WIPEntry{"3001:1:1": {Done: 50, Delivered: 50, Place: placeB}},
+	}
+	r := planSnap(t, in, snap)
+	n := nodeOf(t, r, 3001)
+	require.Equal(t, int64(150), n.Stock)
+	require.Equal(t, int64(8), n.WIP)
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 3001))
+	require.Equal(t, []HaulItem{
+		{TypeID: 3001, From: placeA, To: placeC, Quantity: 50},
+		{TypeID: 3001, From: placeB, To: placeC, Quantity: 108},
+	}, r.HaulList)
+}
+
+// A node that stock or WIP meets in full makes no runs and reports no
+// blueprint, even with an owned original.
+func TestOwnedBlueprintWithoutRuns(t *testing.T) {
+	in := miniInput(Target{1001, 10})
+	in.Targets[0].Goal = GoalKeep
+	in.StockPlaces = []int64{placeA}
+	snap := Snapshots{Stock: stockAt(placeA, 1001, 10),
+		Blueprints: []BlueprintSnap{{Type: 2001, ME: 10, TE: 20, Place: placeA}}}
+	r := planSnap(t, in, snap)
+	n := nodeOf(t, r, 1001)
+	require.Zero(t, n.Runs)
+	require.Empty(t, jobsOf(r, 1001))
+	require.Nil(t, n.Blueprint)
+
+	// One unit short: one run on the owned original.
+	snap.Stock = stockAt(placeA, 1001, 9)
+	r = planSnap(t, in, snap)
+	require.Equal(t, &PlanBlueprint{TypeID: 2001, Source: "owned", ME: 10, TE: 20}, nodeOf(t, r, 1001).Blueprint)
+}
+
+// The job limit counts the jobs of all blueprints of a node: 100001 owned
+// copies of one run each are 100001 jobs, past maxJobsPerNode, though each
+// copy alone makes one.
+func TestJobLimitAcrossOwnedCopies(t *testing.T) {
+	const n = maxJobsPerNode + 1
+	bps := make([]BlueprintSnap, n)
+	for i := range bps {
+		bps[i] = BlueprintSnap{Type: 2001, Runs: 1, IsCopy: true, Place: placeA}
+	}
+	in := miniInput(Target{1001, n})
+	in.StockPlaces = []int64{placeA}
+	r := planSnap(t, in, Snapshots{Blueprints: bps})
+	requireBlocked(t, r, "job_limit", 1001)
+	require.Contains(t, blockingCodes(r, "job_limit")[0].Detail, "100001")
+	require.Zero(t, r.Totals.ManufacturingRuns)
+
+	// At the limit the node plans.
+	in.Targets[0].Quantity = maxJobsPerNode
+	r = planSnap(t, in, Snapshots{Blueprints: bps[:maxJobsPerNode]})
+	require.Len(t, jobsOf(r, 1001), maxJobsPerNode)
+	require.False(t, r.Totals.Incomplete)
 }
