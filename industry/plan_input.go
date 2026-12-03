@@ -19,7 +19,9 @@ type SplitPolicy struct {
 // decryptor and the product picks. DecryptorTypeID 0 is no decryptor; any other
 // value must be a decryptor of the pack. Products maps a T1 blueprint to the
 // T2 product picked for it; it matters only where a T2 blueprint has several
-// inventors and the plan names none (Data.PickInventor).
+// inventors and the plan names none (Data.PickInventor). ConfidenceE4 0 plans
+// the expected attempts, ceil(copies/P); 1..9999 plans the attempts that give
+// copies successes with that probability (times 10000).
 type InventionInput struct {
 	Enabled         bool            `json:"enabled"`
 	Science1        int64           `json:"science1"`
@@ -27,6 +29,7 @@ type InventionInput struct {
 	Encryption      int64           `json:"encryption"`
 	DecryptorTypeID int32           `json:"decryptorTypeId"`
 	Products        map[int32]int32 `json:"products,omitempty"`
+	ConfidenceE4    int32           `json:"confidenceE4,omitempty"`
 }
 
 // PlanInput is the whole request of one plan.
@@ -91,6 +94,9 @@ func validate(in PlanInput) error {
 		if err := lvl(c.n, c.v); err != nil {
 			return err
 		}
+	}
+	if c := in.Invention.ConfidenceE4; c < 0 || c > 9999 {
+		return badf("invention confidence %d out of range 0..9999", c)
 	}
 	if len(in.Skills.Implants) > maxImplants {
 		return badf("%d implants, at most %d", len(in.Skills.Implants), maxImplants)

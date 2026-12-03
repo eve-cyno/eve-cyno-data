@@ -88,7 +88,11 @@ type PlanJob struct {
 	Modifier        PlanModifier `json:"modifier"`
 	Seconds         int64        `json:"seconds"`
 	DependsOn       []string     `json:"dependsOn"`
-	Pad             *PlanPad     `json:"pad,omitempty"`
+	// AttemptsRule and ConfidenceE4 are set on invention jobs: "expected" or
+	// "confidence", and the confidence (times 10000) for the latter.
+	AttemptsRule string   `json:"attemptsRule,omitempty"`
+	ConfidenceE4 int32    `json:"confidenceE4,omitempty"`
+	Pad          *PlanPad `json:"pad,omitempty"`
 }
 
 // PlanTotals are the job counts of the plan.

@@ -335,6 +335,52 @@ func TestInventionProductPickDefaultWarns(t *testing.T) {
 	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
 }
 
+func TestInventionConfidence(t *testing.T) {
+	// One copy at P = 91/240: expected attempts ceil(240/91) = 3. Confidence
+	// 0.9: (149/240)^4 = 0.1486 > 0.1 and (149/240)^5 = 0.0922 <= 0.1, so 5.
+	r, err := miniInvention(t, 1, nil)
+	require.NoError(t, err)
+	require.Equal(t, int64(3), inventionNode(t, r).Invention.Attempts)
+	j := jobsOf(r, 2003)[0]
+	require.Equal(t, "expected", j.AttemptsRule)
+	require.Equal(t, int32(0), j.ConfidenceE4)
+	require.Equal(t, int64(3), j.Runs)
+
+	r, err = miniInvention(t, 1, func(in *PlanInput) { in.Invention.ConfidenceE4 = 9000 })
+	require.NoError(t, err)
+	require.Equal(t, int64(5), inventionNode(t, r).Invention.Attempts)
+	j = jobsOf(r, 2003)[0]
+	require.Equal(t, "confidence", j.AttemptsRule)
+	require.Equal(t, int32(9000), j.ConfidenceE4)
+	require.Equal(t, int64(5), j.Runs)
+	require.Equal(t, int64(40), qtyOf(j.Inputs, 3005))
+	require.Equal(t, int64(5), r.Totals.InventionAttempts)
+
+	// Confidence 1/10000: one copy needs n with 1-(149/240)^n >= 0.0001; n = 1.
+	r, err = miniInvention(t, 1, func(in *PlanInput) { in.Invention.ConfidenceE4 = 1 })
+	require.NoError(t, err)
+	require.Equal(t, int64(1), inventionNode(t, r).Invention.Attempts)
+}
+
+func TestInventionConfidenceOutOfRangeBadRequest(t *testing.T) {
+	for _, c := range []int32{10000, -1} {
+		_, err := miniInvention(t, 1, func(in *PlanInput) { in.Invention.ConfidenceE4 = c })
+		require.True(t, errors.Is(err, ErrBadInput), "confidence %d: %v", c, err)
+	}
+	_, err := miniInvention(t, 1, func(in *PlanInput) { in.Invention.ConfidenceE4 = 9999 })
+	require.NoError(t, err)
+}
+
+func TestInventionConfidenceBeyondBoundIsBadRequest(t *testing.T) {
+	// 30000 copies exceed the 20000-copy bound of AttemptsForConfidence, so
+	// the rule has no answer; the expected rule at the same size still plans.
+	// Until T18 turns refusals into blocking warnings this is a bad request.
+	_, err := miniInvention(t, 30000, func(in *PlanInput) { in.Invention.ConfidenceE4 = 9000 })
+	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
+	_, err = miniInvention(t, 30000, nil)
+	require.NoError(t, err)
+}
+
 func TestInventionTimeAdvancedIndustryMini(t *testing.T) {
 	// Skill 3388 (attr 1961, -3 percent a level) applies to invention, effect
 	// 5906. Mini: 8 attempts x 3600 s = 28800 s before the skill.

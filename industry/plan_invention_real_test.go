@@ -114,3 +114,10 @@ func TestInventionAdvancedIndustryPerLevelIshtar(t *testing.T) {
 		require.Equal(t, secs, inventionJob(t, r).Seconds, "AdvInd %d", lvl)
 	}
 }
+
+func TestInventionConfidenceIshtar(t *testing.T) {
+	// 10 copies at 0.9 confidence need more than the 27 expected attempts.
+	r, n := ishtarInvention(t, func(in *industry.PlanInput) { in.Invention.ConfidenceE4 = 9000 })
+	require.Greater(t, n.Invention.Attempts, int64(27))
+	require.Equal(t, "confidence", inventionJob(t, r).AttemptsRule)
+}

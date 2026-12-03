@@ -144,17 +144,29 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 	copies := ceilDiv64(dem, runsPerCopy)
 	num, den := InventionProbability(pr.ProbE4, in.Invention.Science1, in.Invention.Science2,
 		in.Invention.Encryption, dc.ProbE4)
+	rule := "expected"
+	if in.Invention.ConfidenceE4 > 0 {
+		rule = "confidence"
+	}
 	var attempts int64
 	if num > 0 {
 		var ok bool
-		attempts, ok = Attempts(copies, num, den)
+		if rule == "confidence" {
+			attempts, ok = AttemptsForConfidence(copies, num, den, int64(in.Invention.ConfidenceE4))
+		} else {
+			attempts, ok = Attempts(copies, num, den)
+		}
 		if !ok && copies > 0 {
 			return badf("type %d invention attempts are out of range", gn.TypeID)
 		}
 	} else {
 		p.warns.add("invention_probability_zero", gn.TypeID, "", "success probability is zero; attempts left at 0")
 	}
-	p.rules["invention_attempts"] = "invention attempts are ceil(copies/P) rounded once"
+	if rule == "confidence" {
+		p.rules["invention_attempts"] = "invention attempts are the least n with P(at least copies successes) >= the confidence"
+	} else {
+		p.rules["invention_attempts"] = "invention attempts are ceil(copies/P) rounded once"
+	}
 	terms := p.d.FacilityTerms(gn.TypeID, 8, in.Manufacturing, 0, 0, in.Skills)
 	for _, w := range terms.Warnings {
 		p.warns.add(w, gn.TypeID, "", "from the facility terms")
@@ -174,6 +186,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 		Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
 			SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
 		Seconds: JobSeconds(attempts, pr.Time, terms.Time), DependsOn: []string{},
+		AttemptsRule: rule, ConfidenceE4: in.Invention.ConfidenceE4,
 	}
 	ins := []PlanQty{{pr.BlueprintID, attempts}}
 	for _, q := range pr.Inputs {
