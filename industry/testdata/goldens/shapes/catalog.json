@@ -1,0 +1,118 @@
+{
+  "input": {
+    "full": {
+      "rigTypeIds": [
+        1
+      ]
+    },
+    "zero": {
+      "rigTypeIds": null
+    }
+  },
+  "result": {
+    "full": {
+      "structures": [
+        {
+          "typeId": 1,
+          "name": "s",
+          "group": 1,
+          "rigSize": 1,
+          "materialE4": 1,
+          "costE4": 1,
+          "timeE4": 1,
+          "reactionTimeE4": 1
+        }
+      ],
+      "rigs": [
+        {
+          "typeId": 1,
+          "name": "s",
+          "size": 1,
+          "highE4": 1,
+          "lowE4": 1,
+          "nullE4": 1,
+          "sources": [
+            {
+              "activity": 1,
+              "kind": "s",
+              "structAttr": 1,
+              "filterId": 1,
+              "bonusE4": 1
+            }
+          ]
+        }
+      ],
+      "unknown": [
+        1
+      ],
+      "filters": [
+        {
+          "id": 1,
+          "name": "s",
+          "groups": [
+            1
+          ],
+          "categories": [
+            1
+          ]
+        }
+      ],
+      "serviceModules": [
+        {
+          "typeId": 1,
+          "name": "s",
+          "role": "s"
+        }
+      ],
+      "decryptors": [
+        {
+          "typeId": 1,
+          "name": "s",
+          "probE4": 1,
+          "me": 1,
+          "te": 1,
+          "runs": 1
+        }
+      ],
+      "implants": [
+        {
+          "typeId": 1,
+          "name": "s",
+          "attr": 1,
+          "e4": 1,
+          "activities": [
+            1
+          ]
+        }
+      ],
+      "skills": [
+        {
+          "typeId": 1,
+          "name": "s",
+          "attr": 1,
+          "e4": 1,
+          "activities": [
+            1
+          ]
+        }
+      ],
+      "activities": [
+        {
+          "id": 1,
+          "name": "s"
+        }
+      ]
+    },
+    "zero": {
+      "structures": null,
+      "rigs": null,
+      "unknown": null,
+      "filters": null,
+      "serviceModules": null,
+      "decryptors": null,
+      "implants": null,
+      "skills": null,
+      "activities": null
+    }
+  }
+}

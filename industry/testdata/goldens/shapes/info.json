@@ -1,0 +1,73 @@
+{
+  "mini": {
+    "engineVersion": "1.0.0",
+    "sdeBuild": "mini",
+    "packSha256": "65181d253317b75ec59cbcecadd7a66e5b81c2189ce565e97c49424188a6fc88",
+    "packFormat": 2,
+    "rules": {
+      "tie": "HalfUp",
+      "timeRounding": "ceil",
+      "thirtyDay": "oneRunMoreThanFits",
+      "maxJobsPerNode": 100000,
+      "maxDemand": 1000000000000000
+    },
+    "fees": [
+      {
+        "key": "scc_surcharge",
+        "e4": 400,
+        "patch": "21.06",
+        "source": "spec s6"
+      },
+      {
+        "key": "research_scc",
+        "e4": 200,
+        "patch": "2025-07-17",
+        "source": "UNVERIFIED analysis 34"
+      }
+    ],
+    "loadWarnings": [
+      "1 invented blueprints have several inventors; lowest blueprint id used by Inventor"
+    ]
+  },
+  "result": {
+    "full": {
+      "engineVersion": "s",
+      "sdeBuild": "s",
+      "packSha256": "s",
+      "packFormat": 1,
+      "rules": {
+        "tie": "s",
+        "timeRounding": "s",
+        "thirtyDay": "s",
+        "maxJobsPerNode": 1,
+        "maxDemand": 1
+      },
+      "fees": [
+        {
+          "key": "s",
+          "e4": 1,
+          "patch": "s",
+          "source": "s"
+        }
+      ],
+      "loadWarnings": [
+        "s"
+      ]
+    },
+    "zero": {
+      "engineVersion": "",
+      "sdeBuild": "",
+      "packSha256": "",
+      "packFormat": 0,
+      "rules": {
+        "tie": "",
+        "timeRounding": "",
+        "thirtyDay": "",
+        "maxJobsPerNode": 0,
+        "maxDemand": 0
+      },
+      "fees": null,
+      "loadWarnings": null
+    }
+  }
+}

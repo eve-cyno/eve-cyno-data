@@ -1,0 +1,46 @@
+{
+  "expand_cycle": {
+    "ErrBadInput": false,
+    "ErrCycle": true,
+    "ErrPackFormat": false,
+    "ErrUnknownType": false
+  },
+  "loadpack_format": {
+    "ErrBadInput": false,
+    "ErrCycle": false,
+    "ErrPackFormat": true,
+    "ErrUnknownType": false
+  },
+  "plan_cycle": {
+    "error": false,
+    "warnings": [
+      "recipe_cycle:blocking",
+      "rule_unverified:warn",
+      "rule_unverified:warn"
+    ]
+  },
+  "plan_no_targets": {
+    "ErrBadInput": true,
+    "ErrCycle": false,
+    "ErrPackFormat": false,
+    "ErrUnknownType": false
+  },
+  "plan_unknown_type": {
+    "ErrBadInput": true,
+    "ErrCycle": false,
+    "ErrPackFormat": false,
+    "ErrUnknownType": true
+  },
+  "recipe_unknown_id": {
+    "ErrBadInput": false,
+    "ErrCycle": false,
+    "ErrPackFormat": false,
+    "ErrUnknownType": true
+  },
+  "search_bad_kind": {
+    "ErrBadInput": true,
+    "ErrCycle": false,
+    "ErrPackFormat": false,
+    "ErrUnknownType": false
+  }
+}

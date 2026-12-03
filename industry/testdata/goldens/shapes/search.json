@@ -1,0 +1,28 @@
+{
+  "hit": {
+    "full": {
+      "typeId": 1,
+      "name": "s",
+      "group": 1,
+      "category": 1
+    },
+    "zero": {
+      "typeId": 0,
+      "name": "",
+      "group": 0,
+      "category": 0
+    }
+  },
+  "input": {
+    "full": {
+      "text": "s",
+      "limit": 1,
+      "kind": "s"
+    },
+    "zero": {
+      "text": "",
+      "limit": 0,
+      "kind": ""
+    }
+  }
+}

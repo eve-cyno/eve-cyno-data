@@ -1,10 +1,7 @@
-// Package industry holds the embedded SDE data pack of the industry engine and
-// its loader. It must stay free of the sde and sqlite packages, which do not
-// build for js/wasm; only cmd/industrypack reads the SDE.
-//
-// Data is read-only after LoadPack. Every slice a Data method returns is a
-// copy, so callers may change it without touching the pack.
 package industry
+
+// This file holds the embedded SDE data pack of the industry engine and its
+// loader (the package doc is in doc.go).
 
 import (
 	"bytes"

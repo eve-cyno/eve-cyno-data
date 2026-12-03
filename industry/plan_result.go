@@ -2,8 +2,10 @@ package industry
 
 import "sort"
 
-// EngineVersion is the M0 engine version in every PlanResult.
-const EngineVersion = "0.0.0-m0"
+// EngineVersion is the engine version in every PlanResult and in Info. The
+// API it names is frozen (doc.go): removing or renaming a frozen name bumps
+// the major; a new field, op or warning code bumps the minor.
+const EngineVersion = "1.0.0"
 
 // PlanQty is a type id with a quantity.
 type PlanQty struct {
@@ -108,7 +110,8 @@ type PlanModifier struct {
 	RigTypeIDs  []int32 `json:"rigTypeIds"`
 }
 
-// PlanFee is the filler fee block of a padded job (M0 has no fees).
+// PlanFee is the filler fee block of a padded job: a size filler, not the job
+// fee (that is PlanJob.Fee).
 type PlanFee struct {
 	EIV     int64 `json:"eiv"`
 	Index   int64 `json:"index"`
@@ -254,9 +257,13 @@ type PlanWarning struct {
 	JobID  string `json:"jobId,omitempty"`
 	Detail string `json:"detail"`
 	// Severity is one of SeverityInfo, SeverityWarn and SeverityBlocking, set
-	// by the code (warningSeverity) and always on the wire. A blocking warning
-	// stops the thing it names: a node then has no jobs and pushes no demand,
-	// and the totals are incomplete.
+	// by the code (warningSeverity) and always on the wire. Every blocking
+	// warning sets Totals.Incomplete. Most also stop the thing they name (a node
+	// then has no jobs and pushes no demand, a research request no job); four
+	// keep the jobs in place and only mark what is missing: price_missing,
+	// fee_incomplete and index_missing (a cost or fee left out of the totals)
+	// and invention_probability_zero (the node plans and buys, but the plan
+	// cannot succeed).
 	Severity string `json:"severity"`
 }
 
@@ -284,7 +291,7 @@ func Rules() PlanRules {
 		MaxJobsPerNode: maxJobsPerNode, MaxDemand: maxDemand}
 }
 
-// PlanResult is the Plan JSON (engine section 6.3, cut to M0).
+// PlanResult is the Plan JSON (engine section 6.3; frozen names in doc.go).
 type PlanResult struct {
 	EngineVersion string           `json:"engineVersion"`
 	SDEBuild      string           `json:"sdeBuild"`
@@ -332,9 +339,12 @@ func (w warnSet) add(code string, typeID int32, jobID, detail string) {
 }
 
 // warningSeverity is the severity of every warning code: a property of the
-// code, part of the wire contract. A blocking code stops the thing it names (a
-// node has no jobs, a research request no job) and leaves the totals
-// incomplete. Codes the engine does not emit yet are registered ahead.
+// code, part of the wire contract (frozen at 1.0.0; a new code is additive). A
+// blocking code always leaves the totals incomplete. It stops the thing it
+// names (a node has no jobs, a research request no job), except four that
+// keep the jobs in place: price_missing, fee_incomplete, index_missing and
+// invention_probability_zero. Codes the engine does not emit yet are
+// registered ahead.
 var warningSeverity = map[string]string{
 	// blocking
 	"job_limit":              SeverityBlocking,

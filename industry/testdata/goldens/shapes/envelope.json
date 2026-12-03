@@ -1,0 +1,55 @@
+{
+  "bad_request_json": {
+    "error": {
+      "code": "bad_request",
+      "message": "TEXT"
+    },
+    "id": "",
+    "ok": false
+  },
+  "bad_request_params": {
+    "error": {
+      "code": "bad_request",
+      "message": "TEXT"
+    },
+    "id": "b",
+    "ok": false
+  },
+  "cycle": {
+    "error": {
+      "code": "cycle",
+      "message": "TEXT"
+    },
+    "id": "p1",
+    "ok": false
+  },
+  "internal": {
+    "error": {
+      "code": "internal",
+      "message": "TEXT"
+    },
+    "id": "i1",
+    "ok": false
+  },
+  "ok": {
+    "id": "s",
+    "ok": true,
+    "result": "RESULT"
+  },
+  "unknown_op": {
+    "error": {
+      "code": "unknown_op",
+      "message": "TEXT"
+    },
+    "id": "u",
+    "ok": false
+  },
+  "unknown_type": {
+    "error": {
+      "code": "unknown_type",
+      "message": "TEXT"
+    },
+    "id": "r",
+    "ok": false
+  }
+}

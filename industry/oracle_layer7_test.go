@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,7 +19,9 @@ import (
 	"eve-cyno.dev/go/data/industry/golden"
 )
 
-var updateLayer7 = flag.Bool("update", false, "write the layer 7 golden plan files")
+// updateLayer7 is the package's -update flag (shapes_test.go): one test
+// binary registers it once.
+var updateLayer7 = update
 
 // The facility types of the golden setups (SDE type ids).
 const (
