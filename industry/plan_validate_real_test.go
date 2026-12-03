@@ -61,14 +61,15 @@ func TestRealPlacementIDs(t *testing.T) {
 	}
 }
 
-func TestRealAvatarNeedsSotiyo(t *testing.T) {
+func TestSupercapRealAvatarNeedsSotiyo(t *testing.T) {
 	d := realPack(t)
 	null := func(st int32) industry.Facility { return industry.Facility{StructureTypeID: st, Security: "null"} }
 	rea := industry.Facility{Security: "null"}
 
 	for _, typ := range []int32{realAvatar, realNyx, realRevenant} {
+		// Module 35877 is barred from all of empire space: high and low sec.
 		for _, f := range []industry.Facility{null(realRaitaru), null(realAzbel),
-			{StructureTypeID: realSotiyo, Security: "high"}} {
+			{StructureTypeID: realSotiyo, Security: "high"}, {StructureTypeID: realSotiyo, Security: "low"}} {
 			r, on := validateWarns(t, d, typ, f, rea)
 			w, ok := on["supercap_requires_sotiyo"]
 			require.True(t, ok, "type %d in %+v", typ, f)
@@ -96,7 +97,7 @@ func TestRealAvatarNeedsSotiyo(t *testing.T) {
 	require.NotContains(t, on, "supercap_requires_sotiyo")
 }
 
-func TestRealRevelationNeedsShipyard(t *testing.T) {
+func TestCapitalRealRevelationNeedsShipyard(t *testing.T) {
 	d := realPack(t)
 	rea := industry.Facility{Security: "null"}
 	for _, f := range []industry.Facility{
@@ -118,6 +119,52 @@ func TestRealRevelationNeedsShipyard(t *testing.T) {
 	// A dreadnought is a capital ship, not a supercapital: no sov warning.
 	_, on := validateWarns(t, d, realRevelation, industry.Facility{StructureTypeID: realAzbel, Security: "low"}, rea)
 	require.NotContains(t, on, "sov_upgrade_unconfirmed")
+}
+
+// The capital rule follows the Capital Ships filter, not one group: a carrier
+// (Archon 547), a force auxiliary (Minokawa 1538) and a capital industrial
+// (Rorqual 883) are blocked in a Raitaru and pass in an Azbel and a Keepstar.
+func TestCapitalRealOtherHullGroups(t *testing.T) {
+	d := realPack(t)
+	rea := industry.Facility{Security: "null"}
+	for _, typ := range []int32{23757, 37605, 28352} {
+		r, on := validateWarns(t, d, typ, industry.Facility{StructureTypeID: realRaitaru, Security: "null"}, rea)
+		w, ok := on["capital_requires_35881"]
+		require.True(t, ok, "type %d", typ)
+		require.Equal(t, industry.SeverityBlocking, w.Severity)
+		require.True(t, r.Totals.Incomplete)
+		for _, st := range []int32{realAzbel, realSotiyo, 35834} {
+			_, on = validateWarns(t, d, typ, industry.Facility{StructureTypeID: st, Security: "null"}, rea)
+			require.NotContains(t, on, "capital_requires_35881", "type %d in %d", typ, st)
+		}
+	}
+}
+
+// Athanor (35835) and Tatara (35836) are refineries (group 1406): the fit data
+// bars only reactions outside them, never manufacturing in them. An engineering
+// complex has no reaction service; the refineries do.
+func TestFacilityActivityRealRefineries(t *testing.T) {
+	d := realPack(t)
+	prod := firstProduct(d, 11)
+	require.NotZero(t, prod)
+	for _, s := range d.Structures() {
+		if s.Type == 35835 {
+			require.Equal(t, int32(1406), s.Group, "Athanor")
+		}
+	}
+	for _, st := range []int32{35835, realTatara} {
+		_, on := validateWarns(t, d, realAvatar, industry.Facility{StructureTypeID: st, Security: "null"}, industry.Facility{Security: "null"})
+		require.NotContains(t, on, "facility_activity_unsupported", "manufacturing in %d", st)
+		_, on = validateWarns(t, d, prod, industry.Facility{Security: "null"}, industry.Facility{StructureTypeID: st, Security: "null"})
+		require.NotContains(t, on, "facility_activity_unsupported", "reactions in %d", st)
+	}
+	for _, st := range []int32{realRaitaru, realAzbel, realSotiyo} {
+		r, on := validateWarns(t, d, prod, industry.Facility{Security: "null"}, industry.Facility{StructureTypeID: st, Security: "null"})
+		w, ok := on["facility_activity_unsupported"]
+		require.True(t, ok, "reactions in %d", st)
+		require.Equal(t, industry.SeverityBlocking, w.Severity)
+		require.True(t, r.Totals.Incomplete)
+	}
 }
 
 // Capital rig 37173 targets filter 11 (Capital Ships), which holds no titan;

@@ -131,8 +131,12 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if gn.Kind == KindReaction {
 		act, fac = 11, in.Reactions
 	}
-	if be := p.validate(gn, act, fac); be != nil {
-		return be
+	// The placement rules judge a job that exists: a node with no run (stocked,
+	// or the child of a blocked node) is not blocked by them.
+	if runsTotal > 0 {
+		if be := p.validate(gn, act, fac); be != nil {
+			return be
+		}
 	}
 	segs, owned := p.segments(gn, runsTotal)
 	terms := make([]Terms, len(segs))
@@ -143,7 +147,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		if si == 0 {
 			p.termWarnings(terms[0], gn.TypeID)
 			if len(fac.RigTypeIDs) > 0 && len(terms[0].RigTypeIDs) == 0 {
-				p.warns.add("no_rig", gn.TypeID, "", "no installed rig applies to this product")
+				p.noRigWarn(gn.TypeID, act, fac)
 			}
 		}
 		var be *blockErr

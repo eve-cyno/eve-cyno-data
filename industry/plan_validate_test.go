@@ -16,6 +16,9 @@ const (
 	vRefinry = 36001
 	vCapRig  = 5101 // size 3, only the capital filter 11, manufacturing
 	vShipRig = 5102 // size 4, filter 3 (ships), manufacturing
+	vReactRg = 5103 // size 3, the capital filter 11, reactions only
+	vMixRg   = 5104 // size 3, manufacturing: filter 11, then filter 3
+	vTitan2  = 1304 // group 30, built from a supercarrier (the child of a blocked node)
 )
 
 // validatePack is the mini pack with the capital hulls (a titan, a
@@ -32,7 +35,15 @@ func validatePack(t *testing.T) *Data {
 			map[string]any{"ID": float64(vSuper), "Group": float64(659), "Category": float64(6), "Name": "Mini Supercarrier"},
 			map[string]any{"ID": float64(vDread), "Group": float64(485), "Category": float64(6), "Name": "Mini Dreadnought"},
 			map[string]any{"ID": float64(vCapRig), "Group": float64(1859), "Category": float64(66), "Name": "Mini Capital Rig"},
-			map[string]any{"ID": float64(vShipRig), "Group": float64(1859), "Category": float64(66), "Name": "Mini Ship Rig"})
+			map[string]any{"ID": float64(vShipRig), "Group": float64(1859), "Category": float64(66), "Name": "Mini Ship Rig"},
+			map[string]any{"ID": float64(vReactRg), "Group": float64(1859), "Category": float64(66), "Name": "Mini Reaction Rig"},
+			map[string]any{"ID": float64(vMixRg), "Group": float64(1859), "Category": float64(66), "Name": "Mini Mixed Rig"},
+			map[string]any{"ID": float64(vTitan2), "Group": float64(30), "Category": float64(6), "Name": "Mini Titan Two"})
+		// Titan Two is built from a supercarrier: a manufactured child.
+		add(tree, "Blueprints", map[string]any{"ID": float64(2304), "MaxRuns": float64(1), "Acts": []any{
+			map[string]any{"ID": float64(1), "Time": float64(600), "ProbE4": float64(0),
+				"Mats":  []any{map[string]any{"Type": float64(vSuper), "N": float64(1)}},
+				"Prods": []any{map[string]any{"Type": float64(vTitan2), "N": float64(1)}}}}})
 		for i, hull := range []float64{vTitan, vSuper, vDread} {
 			add(tree, "Blueprints", map[string]any{"ID": float64(2301 + i), "MaxRuns": float64(1), "Acts": []any{
 				map[string]any{"ID": float64(1), "Time": float64(600), "ProbE4": float64(0),
@@ -51,15 +62,23 @@ func validatePack(t *testing.T) *Data {
 			map[string]any{"Type": float64(35827), "Activity": float64(1), "Kind": "time", "StructAttr": float64(2591), "Filter": float64(0)},
 			map[string]any{"Type": float64(vRefinry), "Activity": float64(11), "Kind": "time", "StructAttr": float64(2591), "Filter": float64(0)},
 			map[string]any{"Type": float64(vCapRig), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(11), "BonusAttr": float64(2594)},
-			map[string]any{"Type": float64(vShipRig), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(3), "BonusAttr": float64(2594)})
+			map[string]any{"Type": float64(vShipRig), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(3), "BonusAttr": float64(2594)},
+			map[string]any{"Type": float64(vReactRg), "Activity": float64(11), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(11), "BonusAttr": float64(2594)},
+			// Mixed rig: filter 11 first (excludes a titan), then filter 3 (takes it).
+			map[string]any{"Type": float64(vMixRg), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(11), "BonusAttr": float64(2594)},
+			map[string]any{"Type": float64(vMixRg), "Activity": float64(1), "Kind": "time", "StructAttr": float64(2592), "Filter": float64(3), "BonusAttr": float64(2594)})
 		add(tree, "Attrs",
 			map[string]any{"Type": float64(vCapRig), "Attr": float64(2594), "E4": float64(-20000)},
 			map[string]any{"Type": float64(vCapRig), "Attr": float64(2357), "E4": float64(21000)},
 			map[string]any{"Type": float64(vShipRig), "Attr": float64(2594), "E4": float64(-20000)},
-			map[string]any{"Type": float64(vShipRig), "Attr": float64(2357), "E4": float64(21000)})
+			map[string]any{"Type": float64(vShipRig), "Attr": float64(2357), "E4": float64(21000)},
+			map[string]any{"Type": float64(vMixRg), "Attr": float64(2594), "E4": float64(-20000)},
+			map[string]any{"Type": float64(vMixRg), "Attr": float64(2357), "E4": float64(21000)})
 		add(tree, "RigAttrs",
 			map[string]any{"Type": float64(vCapRig), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
-			map[string]any{"Type": float64(vShipRig), "Size": float64(4), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
+			map[string]any{"Type": float64(vShipRig), "Size": float64(4), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
+			map[string]any{"Type": float64(vReactRg), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
+			map[string]any{"Type": float64(vMixRg), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
 	})
 }
 
@@ -87,14 +106,16 @@ func at(structure int32, sec string, sov bool) Facility {
 
 func TestSupercapNeedsSotiyo(t *testing.T) {
 	for _, hull := range []int32{vTitan, vSuper} {
-		// A Raitaru and an Azbel are not a Sotiyo; a Sotiyo in high sec is
-		// empire security.
-		for _, f := range []Facility{at(35825, "null", true), at(35826, "null", true), at(35827, "high", true)} {
+		// A Raitaru and an Azbel are not a Sotiyo; module 35877 carries
+		// disallowInEmpireSpace, so a Sotiyo in high or low sec is out too.
+		for _, f := range []Facility{at(35825, "null", true), at(35826, "null", true),
+			at(35827, "high", true), at(35827, "low", true)} {
 			r := validatePlan(t, hull, func(in *PlanInput) { in.Manufacturing = f })
 			requireBlocked(t, r, "supercap_requires_sotiyo", hull)
 		}
-		// A Sotiyo in low or null sec is allowed (the shipyard's security class).
-		for _, sec := range []string{"low", "null"} {
+		// A Sotiyo in null sec is allowed; an unknown security class passes
+		// (security_unknown speaks for it).
+		for _, sec := range []string{"null", ""} {
 			r := validatePlan(t, hull, func(in *PlanInput) { in.Manufacturing = at(35827, sec, true) })
 			requireNotBlocked(t, r, "supercap_requires_sotiyo", hull)
 		}
@@ -138,12 +159,19 @@ func TestSupercapSovUnconfirmed(t *testing.T) {
 }
 
 func TestCapitalNeedsShipyard(t *testing.T) {
-	// 35881 fits a Sotiyo and an Azbel, not a Raitaru, and not in high sec.
-	for _, f := range []Facility{at(35825, "null", false), at(35826, "high", false), at(35827, "high", false)} {
+	// 35881 fits the Azbel, Sotiyo, Keepstar and the other capital-class
+	// hulls of the SDE fit data (35826, 35827, 35834, 40340, 47512-47516), not
+	// a Raitaru or a Fortizar (35833), and it is not allowed in high sec.
+	for _, f := range []Facility{at(35825, "null", false), at(35833, "null", false), at(35826, "high", false), at(35827, "high", false)} {
 		r := validatePlan(t, vDread, func(in *PlanInput) { in.Manufacturing = f })
 		requireBlocked(t, r, "capital_requires_35881", vDread)
 	}
-	// The zero-structure baseline (NPC station) is not judged.
+	// The zero-structure baseline (NPC station) is not judged; low sec is
+	// allowed for 35881 (only 35877 is barred from low sec).
+	for _, st := range []int32{35826, 35827, 35834, 40340, 47512, 47513, 47514, 47515, 47516} {
+		r := validatePlan(t, vDread, func(in *PlanInput) { in.Manufacturing = at(st, "null", false) })
+		requireNotBlocked(t, r, "capital_requires_35881", vDread)
+	}
 	for _, f := range []Facility{at(35826, "low", false), at(35826, "null", false), at(35827, "null", false), at(0, "high", false)} {
 		r := validatePlan(t, vDread, func(in *PlanInput) { in.Manufacturing = f })
 		requireNotBlocked(t, r, "capital_requires_35881", vDread)
@@ -167,13 +195,18 @@ func TestReactionHighSecBlocking(t *testing.T) {
 	require.Empty(t, warnCodes(r, "reaction_highsec"))
 }
 
+// The fit data proves one activity rule: the reactors (45537-45539) fit only
+// a refinery (group 1406), so a reaction in an engineering complex (1404) is
+// blocked. The manufacturing plant 35878 fits groups 1657, 1404 and 1406, so
+// a refinery builds, copies, researches and invents too.
 func TestFacilityActivityUnsupported(t *testing.T) {
-	// An engineering complex (group 1404) has no reaction service in the pack.
 	r := validatePlan(t, 1101, func(in *PlanInput) { in.Reactions = at(35827, "null", false) })
 	requireBlocked(t, r, "facility_activity_unsupported", 1101)
-	// A refinery (group 1406) has no manufacturing service.
+	r = validatePlan(t, 1101, func(in *PlanInput) { in.Reactions = at(vRefinry, "null", false) })
+	requireNotBlocked(t, r, "facility_activity_unsupported", 1101)
+	// A refinery manufactures: nothing in the fit data bars it.
 	r = validatePlan(t, 1001, func(in *PlanInput) { in.Manufacturing = at(vRefinry, "null", false) })
-	requireBlocked(t, r, "facility_activity_unsupported", 1001)
+	requireNotBlocked(t, r, "facility_activity_unsupported", 1001)
 	// The matching pairs are fine, as are an NPC station and a structure the
 	// pack does not know (structure_unknown speaks for it).
 	r = validatePlan(t, 1001, func(in *PlanInput) { in.Manufacturing = at(35827, "null", false) })
@@ -198,6 +231,8 @@ func TestRigFilterExcludesTitan(t *testing.T) {
 	require.Contains(t, w[0].Detail, "5101")
 	require.False(t, r.Totals.Incomplete, "a warn does not block")
 	require.NotEmpty(t, jobsOf(r, vTitan))
+	// It replaces no_rig: the one warning says why no rig applies.
+	require.Empty(t, warnCodes(r, "no_rig"))
 	// The rig gives the titan no bonus: its terms are those of no rig.
 	bare := rig(vTitan)
 	require.Equal(t, bare.Jobs[0].Seconds, r.Jobs[0].Seconds)
@@ -205,10 +240,93 @@ func TestRigFilterExcludesTitan(t *testing.T) {
 	require.Empty(t, warnCodes(rig(vTitan, vShipRig), "rig_filter_excludes"))
 	// The capital rig applies to the dreadnought, in a Sotiyo too.
 	require.Empty(t, warnCodes(rig(vDread, vCapRig), "rig_filter_excludes"))
-	// One applicable rig is enough: the excluded one is still named.
-	w = warnCodes(rig(vTitan, vShipRig, vCapRig), "rig_filter_excludes")
+	// One applicable rig is enough: the excluded one is not a warning, it is
+	// the usual case (every node used to flood the golden plans).
+	r = rig(vTitan, vShipRig, vCapRig)
+	require.Empty(t, warnCodes(r, "rig_filter_excludes"))
+	require.Empty(t, warnCodes(r, "no_rig"))
+	// An unknown rig is rig_unknown (and no_rig), not a filter miss.
+	r = rig(vTitan, 99998)
+	require.Empty(t, warnCodes(r, "rig_filter_excludes"))
+	require.Len(t, warnCodes(r, "no_rig"), 1)
+}
+
+// A rig for another activity is no filter miss: a reaction rig whose filter
+// 11 excludes the titan says nothing about a manufacturing job, which only
+// gets no_rig.
+func TestRigFilterExcludesIgnoresOtherActivity(t *testing.T) {
+	r := validatePlan(t, vTitan, func(in *PlanInput) {
+		in.Manufacturing = Facility{StructureTypeID: 35827, RigTypeIDs: []int32{vReactRg}, Security: "null", SovUpgradeConfirmed: true}
+	})
+	require.Empty(t, warnCodes(r, "rig_filter_excludes"))
+	require.Len(t, warnCodes(r, "no_rig"), 1)
+}
+
+// A rig that fails for another reason than its filters (its size 3 does not
+// fit the Sotiyo's size 4) is no filter miss when one of its filters takes the
+// product, even after an excluding filter.
+func TestRigFilterExcludesNeedsEveryFilterToMiss(t *testing.T) {
+	r := validatePlan(t, vTitan, func(in *PlanInput) {
+		in.Manufacturing = Facility{StructureTypeID: 35827, RigTypeIDs: []int32{vMixRg}, Security: "null", SovUpgradeConfirmed: true}
+	})
+	require.Empty(t, warnCodes(r, "rig_filter_excludes"))
+	require.Len(t, warnCodes(r, "no_rig"), 1)
+}
+
+// The rig warning is not limited to capital products: a manufactured product
+// outside filter 11 with only the capital rig installed gets it too.
+func TestRigFilterExcludesNonCapitalProduct(t *testing.T) {
+	r := validatePlan(t, 1001, func(in *PlanInput) {
+		in.Manufacturing = Facility{StructureTypeID: 35827, RigTypeIDs: []int32{vCapRig}, Security: "null"}
+	})
+	w := warnCodes(r, "rig_filter_excludes")
 	require.Len(t, w, 1)
-	require.Contains(t, w[0].Detail, "5101")
-	// An unknown rig is rig_unknown, not a filter miss.
-	require.Empty(t, warnCodes(rig(vTitan, 99998), "rig_filter_excludes"))
+	require.Equal(t, int32(1001), w[0].TypeID)
+	require.Empty(t, warnCodes(r, "no_rig"))
+	// An NPC-baseline facility with rigs warns the same: the rule is about the
+	// rig list, not the hull.
+	r = validatePlan(t, 1001, func(in *PlanInput) {
+		in.Manufacturing = Facility{RigTypeIDs: []int32{vCapRig}, Security: "null"}
+	})
+	require.Len(t, warnCodes(r, "rig_filter_excludes"), 1)
+}
+
+// A blocking rule fires only for a job that exists.
+func TestValidateSkipsZeroRunNodes(t *testing.T) {
+	stocked := func(typ int32, mut func(*PlanInput)) *PlanResult {
+		in := miniInput(Target{typ, 1})
+		in.Targets[0].Goal = GoalKeep // keep takes the stock of the target itself
+		in.StockPlaces = []int64{placeA}
+		mut(&in)
+		r, err := Plan(validatePack(t), in, Snapshots{Stock: stockAt(placeA, typ, 1)})
+		require.NoError(t, err)
+		return r
+	}
+	// A reaction product fully in stock, high-sec reactions facility.
+	r := stocked(1101, func(in *PlanInput) {
+		in.Reactions = Facility{StructureTypeID: vRefinry, Security: "high", PlaceID: placeA}
+	})
+	require.Empty(t, warnCodes(r, "reaction_highsec"), "%+v", r.Warnings)
+	require.False(t, r.Totals.Incomplete)
+	// A titan fully in stock, planned in a Raitaru.
+	r = stocked(vTitan, func(in *PlanInput) {
+		in.Manufacturing = Facility{StructureTypeID: 35825, Security: "null", PlaceID: placeA}
+	})
+	require.Empty(t, warnCodes(r, "supercap_requires_sotiyo"), "%+v", r.Warnings)
+	require.False(t, r.Totals.Incomplete)
+	// A dreadnought fully in stock, planned in a Raitaru.
+	r = stocked(vDread, func(in *PlanInput) {
+		in.Manufacturing = Facility{StructureTypeID: 35825, Security: "null", PlaceID: placeA}
+	})
+	require.Empty(t, warnCodes(r, "capital_requires_35881"), "%+v", r.Warnings)
+	require.False(t, r.Totals.Incomplete)
+}
+
+// Titan Two needs a supercarrier, both barred in a Raitaru: the titan is
+// blocked and rolled back, so the supercarrier has no demand and is not a
+// second blocked node.
+func TestValidateChildOfBlockedNodeNotBlocked(t *testing.T) {
+	r := validatePlan(t, vTitan2, func(in *PlanInput) { in.Manufacturing = at(35825, "null", true) })
+	requireBlocked(t, r, "supercap_requires_sotiyo", vTitan2)
+	require.Empty(t, jobsOf(r, vSuper))
 }

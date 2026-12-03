@@ -6,9 +6,13 @@ import (
 )
 
 // Facility is the place a job runs: an optional structure and its rigs.
-// StructureTypeID 0 is an NPC station (no structure bonus). Security is
-// "high", "low" or "null".
+// Security is "high", "low" or "null".
 type Facility struct {
+	// StructureTypeID 0 is the baseline: an NPC station with no structure
+	// bonus. The placement is then not judged: the hull rules (supercapital and
+	// capital shipyards) are skipped, while the reaction rule (no reaction in
+	// high sec) still applies; the activity rule needs a named structure, so it
+	// passes.
 	StructureTypeID int32   `json:"structureTypeId"`
 	RigTypeIDs      []int32 `json:"rigTypeIds"`
 	Security        string  `json:"security"`
