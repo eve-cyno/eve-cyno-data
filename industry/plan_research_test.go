@@ -739,4 +739,30 @@ func TestResearchMaterialBuyOverflow(t *testing.T) {
 	ws := blockingCodes(r, "int64_overflow")
 	require.Len(t, ws, 1)
 	require.Equal(t, int32(3001), ws[0].TypeID)
+	require.True(t, r.Totals.Incomplete)
+}
+
+// Research materials whose merged quantity leaves int64 block that research
+// job only: a blocking int64_overflow on the blueprint, no research job, and
+// incomplete totals. The product plan is unchanged.
+func TestResearchMaterialMergeOverflow(t *testing.T) {
+	d := researchPack(t, func(s string) string {
+		old := `{"ID":4,"Time":4200,"Mats":[]`
+		require.Equal(t, 1, strings.Count(s, old))
+		return strings.Replace(s, old,
+			`{"ID":4,"Time":4200,"Mats":[{"Type":3002,"N":9223372036854775807},{"Type":3002,"N":1}]`, 1)
+	})
+	in := miniInput(Target{1001, 1})
+	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	ws := blockingCodes(r, "int64_overflow")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(2001), ws[0].TypeID)
+	require.True(t, r.Totals.Incomplete)
+	for _, j := range r.Jobs {
+		require.NotEqual(t, int8(4), j.Activity)
+	}
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 3002))
+	require.Equal(t, int64(173), buyOf(r.BuyList, 3001))
 }

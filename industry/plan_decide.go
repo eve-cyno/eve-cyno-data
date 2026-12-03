@@ -88,41 +88,63 @@ func (c *decider) notes(p *planner) {
 
 // decideNodes walks the graph in order and decides each node: the demand of a
 // leaf is bought, the others get their jobs from the passes in plan_jobs.go.
-func (p *planner) decideNodes() error {
+// A node the input makes impossible (ruling 1) is blocked instead of failing
+// the plan: it keeps its demand but has no jobs, pushes no demand and adds
+// nothing to the totals, and it gets one blocking warning. The nodes before
+// it are unchanged; the nodes after it see only the demand of the others.
+func (p *planner) decideNodes() {
 	for i, gn := range p.g.Nodes {
 		dem := p.demand[i]
 		pn := PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
 			JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild}
-		switch gn.Kind {
-		case KindLeaf:
-			if dem > 0 {
-				p.buyAdd(PlanQty{gn.TypeID, dem})
-			}
-		case KindManufacturing, KindReaction:
-			if err := p.produce(gn, &pn, dem); err != nil {
-				return err
-			}
-		case KindSchematic:
-			if err := p.schematic(gn, &pn, dem); err != nil {
-				return err
-			}
-		case KindInvention:
-			if err := p.invent(gn, &pn, dem); err != nil {
-				return err
-			}
-		case KindCopy:
-			if err := p.copyRuns(gn, &pn, dem); err != nil {
-				return err
-			}
+		jobs, deps, totals := len(p.res.Jobs), len(p.deps), p.res.Totals
+		p.undo = p.undo[:0]
+		if be := p.decideNode(gn, &pn, dem); be != nil {
+			p.res.Jobs = p.res.Jobs[:jobs]
+			p.deps = p.deps[:deps]
+			p.res.Totals = totals
+			p.rollbackDemand()
+			pn = PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
+				JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild}
+			p.warns.addBlocking(be.code, gn.TypeID, "", be.detail)
+			p.res.Totals.Incomplete = true
 		}
 		p.nodeJobs[i] = pn.JobIDs
 		p.res.Nodes = append(p.res.Nodes, pn)
 	}
+}
+
+// decideNode decides one node, or says why it is blocked. A node the graph
+// cut out of a recipe cycle is blocked first, then a demand past maxDemand
+// (a leaf too: it is not bought).
+func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
+	if gn.cycle {
+		return block("recipe_cycle", "the recipe of this type needs the type itself (an SDE recipe loop); the node has no job")
+	}
+	if dem > maxDemand {
+		return block("demand_implausible", "the demand %d is over the plausible bound %d; the node is not built or bought",
+			dem, int64(maxDemand))
+	}
+	switch gn.Kind {
+	case KindLeaf:
+		if dem > 0 {
+			p.buyAdd(PlanQty{gn.TypeID, dem})
+		}
+	case KindManufacturing, KindReaction:
+		return p.produce(gn, pn, dem)
+	case KindSchematic:
+		return p.schematic(gn, pn, dem)
+	case KindInvention:
+		return p.invent(gn, pn, dem)
+	case KindCopy:
+		return p.copyRuns(gn, pn, dem)
+	}
 	return nil
 }
 
-// runCap is the most runs one job of a node may carry.
-func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, error) {
+// runCap is the most runs one job of a node may carry. A node that would
+// need more than maxJobsPerNode jobs is blocked with job_limit.
+func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, *blockErr) {
 	pr := gn.Producer
 	cap := runsTotal
 	if cap < 1 {
@@ -133,7 +155,10 @@ func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, err
 	}
 	if p.in.Split.ThirtyDays {
 		p.rules["thirty_day"] = "thirty-day run cap reads " + RuleThirtyDay
-		if pr.Time > 0 && JobSeconds(1, pr.Time, terms.Time) > 0 {
+		if s, ok := JobSecondsChecked(1, pr.Time, terms.Time); pr.Time > 0 && ok && s > 0 {
+			// With a positive time per run, ThirtyDayCap is !ok only when the
+			// cap leaves int64, that is for a near-zero time per run: no
+			// finite cap applies, and the node keeps the caps it has.
 			if tc, ok := ThirtyDayCap(pr.Time, terms.Time); ok && tc < cap {
 				cap = tc
 			}
@@ -146,7 +171,8 @@ func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, err
 		cap = 1
 	}
 	if n := ceilDiv64(runsTotal, cap); n > maxJobsPerNode {
-		return 0, badf("type %d would need %d jobs, limit %d", gn.TypeID, n, maxJobsPerNode)
+		return 0, block("job_limit", "the node would need %d jobs, over the limit of %d; the node has no job",
+			n, int64(maxJobsPerNode))
 	}
 	return cap, nil
 }

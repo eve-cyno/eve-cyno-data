@@ -482,3 +482,36 @@ func TestRealIshtarCopyNode(t *testing.T) {
 	_, leaf := has[industry.NodeKey{Type: 971}]
 	require.False(t, leaf, "the T1 original is a blueprint requirement, not a buy line")
 }
+
+// Avatar x 100,001 with the production limit: the Avatar blueprint allows one
+// run per job, so the node would need 100,001 jobs, one over the limit. The
+// plan keeps going (ruling 1): one blocking job_limit warning on the Avatar,
+// no Avatar job, nothing below it demanded, and incomplete totals.
+func TestRealAvatarJobLimit(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	pr, ok := d.Producer(11567)
+	require.True(t, ok)
+	require.Equal(t, int64(1), pr.MaxRuns)
+	in := industry.PlanInput{Targets: industry.TargetInputs(industry.Target{TypeID: 11567, Quantity: 100_001}),
+		PI: industry.PIBought, Manufacturing: industry.Facility{Security: "high"},
+		Reactions: industry.Facility{Security: "high"}, Split: industry.SplitPolicy{MaxProductionLimit: true}}
+	r := realPlan(t, d, in)
+	var blocking []industry.PlanWarning
+	for _, w := range r.Warnings {
+		if w.Severity == industry.SeverityBlocking {
+			blocking = append(blocking, w)
+		}
+	}
+	require.Len(t, blocking, 1, "%+v", blocking)
+	require.Equal(t, "job_limit", blocking[0].Code)
+	require.Equal(t, int32(11567), blocking[0].TypeID)
+	require.Contains(t, blocking[0].Detail, "100001 jobs")
+	require.True(t, r.Totals.Incomplete)
+	require.Empty(t, r.Jobs)
+	require.Empty(t, r.BuyList)
+	require.Zero(t, r.Totals.ManufacturingRuns)
+	// The edge itself (exactly maxJobsPerNode jobs, not blocked) is left to
+	// the mini pack: a real plan of 100,000 Avatar jobs is too slow here.
+}

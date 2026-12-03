@@ -189,28 +189,6 @@ func TestPlanPad(t *testing.T) {
 	require.Nil(t, r.Jobs[0].Pad)
 }
 
-func TestPlanRejectsTooManyJobs(t *testing.T) {
-	d := loadTestPack(t, "mini.json")
-	in := miniInput(Target{1001, 1_000_000_000_000})
-	in.Split = SplitPolicy{MaxProductionLimit: true}
-	_, err := Plan(d, in)
-	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
-}
-
-func TestPlanRejectsInt64Overflow(t *testing.T) {
-	// The mini pack with Mini Product needing 1e8 Material A per run: one job
-	// (no split cap) whose material quantity passes MaxInt64.
-	raw, err := os.ReadFile("testdata/mini.json")
-	require.NoError(t, err)
-	big := strings.Replace(string(raw), `"Mats":[{"Type":3001,"N":173}]`, `"Mats":[{"Type":3001,"N":100000000}]`, 1)
-	require.NotEqual(t, string(raw), big)
-	d, err := LoadPack(gz(t, []byte(big)))
-	require.NoError(t, err)
-	in := miniInput(Target{1001, 1_000_000_000_000})
-	_, err = Plan(d, in)
-	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
-}
-
 func TestRequiredMaterialCheckedOverflow(t *testing.T) {
 	_, ok := RequiredMaterialChecked(1<<62, 1<<10, NoBonus)
 	require.False(t, ok)
@@ -387,8 +365,10 @@ func TestInventionConfidenceOutOfRangeBadRequest(t *testing.T) {
 // the refusal guard is copies > 0, not copies > 1. Decryptor 7001 is changed
 // to a probability multiplier of 0.1 and the T1 inventor's base to 0.0001, so
 // P = 0.0001 x 0.1 = 1/100000 with no skills; one copy at confidence 9000 needs
-// 230259 attempts, past the 20000-attempt bound (confNoAnswer).
-func TestInventionConfidenceOneCopyRefusal(t *testing.T) {
+// 230259 attempts, past the 20000-attempt bound (confNoAnswer). The invention
+// node gets a blocking confidence_unreachable warning, no job and no copy;
+// the plan has no error (ruling 1).
+func TestInventionConfidenceOneCopyBlocks(t *testing.T) {
 	raw, err := os.ReadFile("testdata/mini.json")
 	require.NoError(t, err)
 	s := string(raw)
@@ -401,28 +381,37 @@ func TestInventionConfidenceOneCopyRefusal(t *testing.T) {
 	in := miniInput(Target{1003, 1})
 	in.Invention = InventionInput{Enabled: true, DecryptorTypeID: 7001, ConfidenceE4: 9000,
 		Products: map[int32]int32{2001: 2003}}
-	_, err = Plan(d, in)
-	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
-	require.Contains(t, err.Error(), "for 1 copies")
-	require.Contains(t, err.Error(), confNoAnswer)
-	// The expected rule at the same size still plans: 1 copy, 100000 attempts.
-	in.Invention.ConfidenceE4 = 0
 	r, err := Plan(d, in)
 	require.NoError(t, err)
+	requireBlocked(t, r, "confidence_unreachable", 2003)
+	w := blockingCodes(r, "confidence_unreachable")[0]
+	require.Contains(t, w.Detail, "for 1 copies")
+	require.Contains(t, w.Detail, confNoAnswer)
+	require.Empty(t, jobsOf(r, 2001), "no copy job for a blocked invention")
+	require.NotEmpty(t, jobsOf(r, 1003), "the T2 product still plans its jobs")
+	// The expected rule at the same size still plans: 1 copy, 100000 attempts.
+	in.Invention.ConfidenceE4 = 0
+	r, err = Plan(d, in)
+	require.NoError(t, err)
+	require.False(t, r.Totals.Incomplete)
 	require.Equal(t, int64(100000), inventionNode(t, r).Invention.Attempts)
 }
 
-func TestInventionConfidenceBeyondBoundIsBadRequest(t *testing.T) {
+func TestInventionConfidenceBeyondBoundBlocks(t *testing.T) {
 	// 30000 copies exceed the 20000-copy bound of AttemptsForConfidence, so
-	// the rule has no answer; the expected rule at the same size still plans.
-	// Until T18 turns refusals into blocking warnings this is a bad request.
-	_, err := miniInvention(t, 30000, func(in *PlanInput) { in.Invention.ConfidenceE4 = 9000 })
-	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
-	// The message names the bound that was hit, not a generic range error.
-	require.Contains(t, err.Error(), "copies count exceeds the attempt bound")
-	require.Contains(t, err.Error(), "confidence 9000/10000")
-	_, err = miniInvention(t, 30000, nil)
+	// the rule has no answer: a blocking warning, not a bad request. The
+	// expected rule at the same size still plans.
+	r, err := miniInvention(t, 30000, func(in *PlanInput) { in.Invention.ConfidenceE4 = 9000 })
 	require.NoError(t, err)
+	requireBlocked(t, r, "confidence_unreachable", 2003)
+	// The detail names the bound that was hit, not a generic range error.
+	w := blockingCodes(r, "confidence_unreachable")[0]
+	require.Contains(t, w.Detail, "copies count exceeds the attempt bound")
+	require.Contains(t, w.Detail, "confidence 9000/10000")
+	require.Zero(t, r.Totals.InventionAttempts)
+	r, err = miniInvention(t, 30000, nil)
+	require.NoError(t, err)
+	require.False(t, r.Totals.Incomplete)
 }
 
 func TestInventionTimeAdvancedIndustryMini(t *testing.T) {

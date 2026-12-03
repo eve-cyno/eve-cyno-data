@@ -1,55 +1,102 @@
 package industry
 
 import (
-	"math"
+	"fmt"
 	"sort"
 )
 
+// ceilDiv64 is ceil(n/d) for d > 0 and 0 for d <= 0. It rounds toward
+// +infinity for a negative n too, and never leaves int64: the quotient of a
+// positive d is at most n.
 func ceilDiv64(n, d int64) int64 {
 	if d <= 0 {
 		return 0
 	}
 	q := n / d
-	if n%d != 0 {
+	if n%d > 0 {
 		q++
 	}
 	return q
 }
 
-func mergeQty(in []PlanQty) []PlanQty {
+// mergeQty sums the quantities by type, sorted by type id. ok is false when
+// a sum leaves int64.
+func mergeQty(in []PlanQty) ([]PlanQty, bool) {
 	m := map[int32]int64{}
 	for _, q := range in {
-		m[q.TypeID] += q.Quantity
+		s, ok := addChecked(m[q.TypeID], q.Quantity)
+		if !ok {
+			return nil, false
+		}
+		m[q.TypeID] = s
 	}
 	out := make([]PlanQty, 0, len(m))
 	for t, n := range m {
 		out = append(out, PlanQty{t, n})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].TypeID < out[j].TypeID })
-	return out
+	return out, true
 }
 
-// demandAdd adds a job input to the demand of its non-invention node. Types
-// outside the graph cannot occur: Expand gives every input a node.
-// It refuses a sum that leaves int64.
-func demandAdd(demand []int64, byType map[int32]int, q PlanQty) error {
-	if k, ok := byType[q.TypeID]; ok {
-		if demand[k] > math.MaxInt64-q.Quantity {
-			return badf("demand for type %d leaves int64", q.TypeID)
-		}
-		demand[k] += q.Quantity
+// blockErr is why one node is blocked: the code and detail of its blocking
+// warning (ruling 1). The node passes return it instead of an error, because
+// well-formed input never makes Plan fail.
+type blockErr struct{ code, detail string }
+
+func (b *blockErr) Error() string { return b.code + ": " + b.detail }
+
+func block(code, format string, a ...any) *blockErr {
+	return &blockErr{code: code, detail: fmt.Sprintf(format, a...)}
+}
+
+// undoRec is one demand change of the node being decided: the node index and
+// the demand it had.
+type undoRec struct {
+	idx int
+	old int64
+}
+
+// addDemand adds n to the demand of node k and journals the old value, so a
+// blocked node can take back what it pushed. A sum that leaves int64 is not
+// added.
+func (p *planner) addDemand(k int, n int64, what string) *blockErr {
+	s, ok := addChecked(p.demand[k], n)
+	if !ok {
+		return block("int64_overflow", "the demand for %s leaves int64; the node has no job", what)
 	}
+	p.undo = append(p.undo, undoRec{k, p.demand[k]})
+	p.demand[k] = s
 	return nil
+}
+
+// demandAdd adds a job input to the demand of its node. A type outside byType
+// (an invention or copy node has none) adds nothing.
+func (p *planner) demandAdd(q PlanQty) *blockErr {
+	k, ok := p.byType[q.TypeID]
+	if !ok {
+		return nil
+	}
+	return p.addDemand(k, q.Quantity, fmt.Sprintf("type %d", q.TypeID))
+}
+
+// rollbackDemand restores the demand the journal recorded, newest first, and
+// empties the journal.
+func (p *planner) rollbackDemand() {
+	for i := len(p.undo) - 1; i >= 0; i-- {
+		p.demand[p.undo[i].idx] = p.undo[i].old
+	}
+	p.undo = p.undo[:0]
 }
 
 // buyAdd adds a quantity to what the plan buys of a type. A sum that leaves
 // int64 gives a blocking int64_overflow warning and is not added: the type
-// keeps what it had.
+// keeps what it had, and the totals are incomplete.
 func (p *planner) buyAdd(q PlanQty) {
 	sum, ok := addChecked(p.buy[q.TypeID], q.Quantity)
 	if !ok {
 		p.warns.addBlocking("int64_overflow", q.TypeID, "",
 			"the quantity to buy leaves int64; the rest is not added to the buy list")
+		p.res.Totals.Incomplete = true
 		return
 	}
 	p.buy[q.TypeID] = sum
@@ -99,6 +146,9 @@ type planner struct {
 	buy      map[int32]int64
 	nodeJobs [][]string
 	deps     []depRec
+	// undo journals the demand changes of the node being decided, so a
+	// blocked node pushes no demand (decideNodes rolls them back).
+	undo []undoRec
 }
 
 func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
@@ -106,7 +156,7 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		d: d, in: in, g: g,
 		res: &PlanResult{
 			EngineVersion: EngineVersion, SDEBuild: d.SDEBuild(), PackSHA256: d.SHA256(),
-			Rules:   PlanRules{Tie: string(RuleTie), TimeRounding: RuleTimeRounding, ThirtyDay: RuleThirtyDay},
+			Rules:   Rules(),
 			Targets: targets,
 			Nodes:   make([]PlanNode, 0, len(g.Nodes)),
 			Jobs:    []PlanJob{}, BuyList: []BuyItem{}, Surplus: []PlanQty{},
@@ -131,22 +181,28 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		}
 	}
 	p.demand = make([]int64, len(g.Nodes))
+	// mergeTargets leaves one target per type, so each demand is set once.
 	for _, t := range targets {
 		if i, ok := p.byType[t.TypeID]; ok {
-			p.demand[i] += t.Quantity
+			p.demand[i] = t.Quantity
 		}
 	}
 	return p
 }
 
 // addInputs merges the inputs of a job, adds them to the demand of their
-// nodes and records the dependency row of the job just appended to res.Jobs.
-func (p *planner) addInputs(job *PlanJob, ins []PlanQty, inv int32) error {
-	job.Inputs = append([]PlanQty{}, mergeQty(ins)...)
+// nodes and records the dependency row of the job about to be appended to
+// res.Jobs. A sum that leaves int64 blocks the node.
+func (p *planner) addInputs(job *PlanJob, ins []PlanQty, inv int32) *blockErr {
+	merged, ok := mergeQty(ins)
+	if !ok {
+		return block("int64_overflow", "the inputs of one job leave int64; the node has no job")
+	}
+	job.Inputs = merged
 	rec := depRec{job: len(p.res.Jobs), inv: inv}
 	for _, q := range job.Inputs {
-		if err := demandAdd(p.demand, p.byType, q); err != nil {
-			return err
+		if be := p.demandAdd(q); be != nil {
+			return be
 		}
 		rec.inputs = append(rec.inputs, q.TypeID)
 	}

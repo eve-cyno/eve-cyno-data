@@ -139,13 +139,16 @@ type PlanJob struct {
 	Pad          *PlanPad `json:"pad,omitempty"`
 }
 
-// PlanTotals are the job counts of the plan.
+// PlanTotals are the job counts of the plan. Incomplete is true when a
+// blocking warning left part of the plan out (ruling 1): the totals count only
+// what the plan carries out.
 type PlanTotals struct {
 	Jobs              int   `json:"jobs"`
 	ManufacturingRuns int64 `json:"manufacturingRuns"`
 	ReactionRuns      int64 `json:"reactionRuns"`
 	SchematicCycles   int64 `json:"schematicCycles"`
 	InventionAttempts int64 `json:"inventionAttempts"`
+	Incomplete        bool  `json:"incomplete"`
 }
 
 // PlanWarning is one warning; typeId and jobId are left out when unset.
@@ -154,16 +157,35 @@ type PlanWarning struct {
 	TypeID int32  `json:"typeId,omitempty"`
 	JobID  string `json:"jobId,omitempty"`
 	Detail string `json:"detail"`
-	// Severity is "blocking" when the warning stops the thing it names (a
-	// research request, here) and empty otherwise.
+	// Severity is one of SeverityInfo, SeverityWarn and SeverityBlocking;
+	// empty is a plain warning. A blocking warning stops the thing it names:
+	// a node then has no jobs and pushes no demand, and the totals are
+	// incomplete.
 	Severity string `json:"severity,omitempty"`
 }
 
-// PlanRules names the rounding rules in use.
+// The severities of a PlanWarning.
+const (
+	SeverityInfo     = "info"
+	SeverityWarn     = "warn"
+	SeverityBlocking = "blocking"
+)
+
+// PlanRules names the rounding rules and the plausibility bounds in use.
+// MaxJobsPerNode and MaxDemand are builder choices: past them a node gets a
+// blocking job_limit or demand_implausible warning.
 type PlanRules struct {
-	Tie          string `json:"tie"`
-	TimeRounding string `json:"timeRounding"`
-	ThirtyDay    string `json:"thirtyDay"`
+	Tie            string `json:"tie"`
+	TimeRounding   string `json:"timeRounding"`
+	ThirtyDay      string `json:"thirtyDay"`
+	MaxJobsPerNode int64  `json:"maxJobsPerNode"`
+	MaxDemand      int64  `json:"maxDemand"`
+}
+
+// Rules is the PlanRules every plan of this engine runs with.
+func Rules() PlanRules {
+	return PlanRules{Tie: string(RuleTie), TimeRounding: RuleTimeRounding, ThirtyDay: RuleThirtyDay,
+		MaxJobsPerNode: maxJobsPerNode, MaxDemand: maxDemand}
 }
 
 // PlanResult is the Plan JSON (engine section 6.3, cut to M0).
@@ -199,7 +221,7 @@ func (w warnSet) add(code string, typeID int32, jobID, detail string) {
 // addBlocking adds a warning that stops the request it names.
 func (w warnSet) addBlocking(code string, typeID int32, jobID, detail string) {
 	k := warnKey{code, typeID, jobID, detail}
-	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail, Severity: "blocking"}
+	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail, Severity: SeverityBlocking}
 }
 
 func (w warnSet) sorted() []PlanWarning {

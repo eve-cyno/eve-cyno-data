@@ -2,11 +2,6 @@ package industry
 
 import "math/big"
 
-// MaterialTie is the old name of RuleTie.
-//
-// Deprecated: removed in T18; use RuleTie.
-const MaterialTie = RuleTie
-
 // MaterialModifier holds the inputs of the material rule. Bonuses are E4
 // (ten-thousandths). RigE4 is the rig attribute times 10000, for example
 // -20000 for -2.0 %. SecurityE4 is 10000, 19000, 21000 or 11000.
@@ -68,11 +63,6 @@ type TimeModifier struct {
 	StructureE4, RigE4, SecurityE4 int64
 }
 
-// TimeRounding is the old name of RuleTimeRounding.
-//
-// Deprecated: removed in T18; use RuleTimeRounding.
-const TimeRounding = RuleTimeRounding
-
 // timeFrac returns the exact seconds of runs runs as num/den.
 func timeFrac(runs, baseTime int64, t TimeModifier) (num, den *big.Int) {
 	e10 := bi(10_000_000_000)
@@ -86,10 +76,19 @@ func timeFrac(runs, baseTime int64, t TimeModifier) (num, den *big.Int) {
 	return num, den
 }
 
-// JobSeconds is the exact job time, rounded up once.
+// JobSeconds is the exact job time, rounded up once. The value is meaningless
+// when it leaves int64; the planner uses JobSecondsChecked.
 func JobSeconds(runs, baseTime int64, t TimeModifier) int64 {
+	v, _ := JobSecondsChecked(runs, baseTime, t)
+	return v
+}
+
+// JobSecondsChecked is JobSeconds that reports false when the exact result
+// does not fit int64 (the returned value is then meaningless).
+func JobSecondsChecked(runs, baseTime int64, t TimeModifier) (int64, bool) {
 	n, d := timeFrac(runs, baseTime, t)
-	return ceilDiv(n, d).Int64()
+	c := ceilDiv(n, d)
+	return c.Int64(), c.IsInt64()
 }
 
 // ResearchSeconds is the exact time of a research job, rounded up once:
@@ -109,11 +108,6 @@ func ResearchSeconds(delta, level1, baseTime int64, t TimeModifier) (int64, bool
 
 // ThirtyDaySeconds is the longest job the game accepts.
 const ThirtyDaySeconds = 2_592_000
-
-// ThirtyDayRule is the old name of RuleThirtyDay.
-//
-// Deprecated: removed in T18; use RuleThirtyDay.
-const ThirtyDayRule = RuleThirtyDay
 
 // ThirtyDayCap is floor(2,592,000 / exact seconds per run) + 1. ok is false
 // when the time per run is zero or negative (no finite cap) or the cap does

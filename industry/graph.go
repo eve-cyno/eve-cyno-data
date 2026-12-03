@@ -40,6 +40,11 @@ type ExpandOptions struct {
 	// Products maps a T1 blueprint to the T2 product picked for it, see
 	// Data.PickInventor.
 	Products map[int32]int32
+	// CutCycles makes a recipe loop (an SDE recipe that needs its own
+	// product, directly or through others) a marked node instead of
+	// ErrCycle: the edge that re-enters the loop is dropped and its target
+	// is flagged, and Plan blocks that node with recipe_cycle (ruling 1).
+	CutCycles bool
 }
 
 // NodeKind is the kind of a graph node; the strings are the Plan node kinds.
@@ -136,7 +141,8 @@ type GraphNode struct {
 	// other node.
 	Rebuild *NodeKey
 
-	core bool // reachable from a target over material edges only
+	core  bool // reachable from a target over material edges only
+	cycle bool // re-entered over a recipe loop that CutCycles cut
 }
 
 // Key is the node identity.
@@ -330,7 +336,15 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 			f.idx++
 			switch colour[ck] {
 			case 1:
-				return nil, fmt.Errorf("%w: type %d", ErrCycle, ck.Type)
+				if !o.CutCycles {
+					return nil, fmt.Errorf("%w: type %d", ErrCycle, ck.Type)
+				}
+				// Cut the back edge and mark the re-entered node: the plan
+				// blocks it, so no demand runs round the loop.
+				f.idx--
+				f.gn.edges = append(append([]gedge{}, f.gn.edges[:f.idx]...), f.gn.edges[f.idx+1:]...)
+				nodes[ck].node.cycle = true
+				continue
 			case 2:
 				continue
 			}

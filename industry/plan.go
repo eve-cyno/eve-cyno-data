@@ -26,7 +26,7 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 	dcd := newDecider(in, targets)
 	g, err := Expand(d, targets, ExpandOptions{PI: in.PI, PINodes: piNodes, Leaf: dcd.leaf,
 		Invention: in.Invention.Enabled,
-		Decryptor: in.Invention.DecryptorTypeID, Products: in.Invention.Products})
+		Decryptor: in.Invention.DecryptorTypeID, Products: in.Invention.Products, CutCycles: true})
 	if err != nil {
 		return nil, err
 	}
@@ -35,9 +35,7 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 	for _, f := range carriedFields(in) {
 		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
 	}
-	if err := p.decideNodes(); err != nil {
-		return nil, err
-	}
+	p.decideNodes()
 	p.suggestResearch()
 	p.planResearch()
 	p.linkJobs()

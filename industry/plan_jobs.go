@@ -2,13 +2,12 @@ package industry
 
 import (
 	"fmt"
-	"math"
 	"sort"
 )
 
 // produce plans a manufacturing or reaction node: facility terms, run split
 // and one PlanJob per cut.
-func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) error {
+func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	in := p.in
 	pr := gn.Producer
 	runsTotal := ceilDiv64(dem, pr.OutQty)
@@ -31,14 +30,18 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) error {
 	if len(fac.RigTypeIDs) > 0 && len(terms.RigTypeIDs) == 0 {
 		p.warns.add("no_rig", gn.TypeID, "", "no installed rig applies to this product")
 	}
-	cap, err := p.runCap(gn, runsTotal, terms)
-	if err != nil {
-		return err
+	cap, be := p.runCap(gn, runsTotal, terms)
+	if be != nil {
+		return be
+	}
+	produced, ok := mulChecked(runsTotal, pr.OutQty)
+	if !ok {
+		return block("int64_overflow", "the units produced leave int64; the node has no job")
 	}
 	mm := terms.Material
 	pn.Runs, pn.UnitsPerRun = runsTotal, pr.OutQty
-	pn.Produced = runsTotal * pr.OutQty
-	pn.Surplus = pn.Produced - dem
+	pn.Produced = produced
+	pn.Surplus = produced - dem
 	me64, te64 := me, te
 	pn.ME, pn.TE = &me64, &te64
 	left := runsTotal
@@ -48,19 +51,25 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) error {
 			jr = left
 		}
 		left -= jr
+		// jr <= runsTotal, so its output fits whenever produced does.
+		out, _ := mulChecked(jr, pr.OutQty)
+		secs, ok := JobSecondsChecked(jr, pr.Time, terms.Time)
+		if !ok {
+			return block("int64_overflow", "the seconds of one job leave int64; the node has no job")
+		}
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:%d:%d", gn.TypeID, act, ord), TypeID: gn.TypeID, Activity: act,
 			BlueprintTypeID: pr.BlueprintID, Runs: jr, ME: me, TE: te,
-			Outputs: []PlanQty{{gn.TypeID, jr * pr.OutQty}},
+			Outputs: []PlanQty{{gn.TypeID, out}},
 			Modifier: PlanModifier{ME: mm.ME, StructureE4: mm.StructureE4, RigE4: mm.RigE4,
 				SecurityE4: mm.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-			Seconds: JobSeconds(jr, pr.Time, terms.Time), DependsOn: []string{},
+			Seconds: secs, DependsOn: []string{},
 		}
 		var ins []PlanQty
 		for _, q := range pr.Inputs {
 			rq, ok := RequiredMaterialChecked(jr, q.N, mm)
 			if !ok {
-				return badf("type %d input %d quantity leaves int64", gn.TypeID, q.Type)
+				return block("int64_overflow", "the quantity of input %d of one job leaves int64; the node has no job", q.Type)
 			}
 			ins = append(ins, PlanQty{q.Type, rq})
 		}
@@ -68,19 +77,27 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) error {
 		if invented {
 			inv = pr.BlueprintID
 		}
-		if err := p.addInputs(&job, ins, inv); err != nil {
-			return err
+		if be := p.addInputs(&job, ins, inv); be != nil {
+			return be
 		}
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)
+		// The runs of all jobs sum to runsTotal, so only the plan-wide total
+		// can leave int64.
+		tot := &p.res.Totals.ManufacturingRuns
 		if gn.Kind == KindReaction {
-			p.res.Totals.ReactionRuns += jr
-		} else {
-			p.res.Totals.ManufacturingRuns += jr
+			tot = &p.res.Totals.ReactionRuns
 		}
+		s, ok := addChecked(*tot, jr)
+		if !ok {
+			return block("int64_overflow", "the run total of the plan leaves int64; the node has no job")
+		}
+		*tot = s
 	}
 	if invented {
-		p.demand[invIdx] += runsTotal
+		if be := p.addDemand(invIdx, runsTotal, fmt.Sprintf("the invented blueprint %d", pr.BlueprintID)); be != nil {
+			return be
+		}
 	}
 	return nil
 }
@@ -90,7 +107,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) error {
 // node; each input demand is cycles x its quantity per cycle. A product that
 // leaves int64 gives the node a blocking int64_overflow warning, no job and no
 // demand on its inputs (ruling 1).
-func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) error {
+func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	pr := gn.Producer
 	if dem <= 0 {
 		return nil
@@ -106,9 +123,7 @@ func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) error {
 	}
 	total, ok4 := addChecked(p.res.Totals.SchematicCycles, cycles)
 	if !ok || !ok2 || !ok4 {
-		p.warns.addBlocking("int64_overflow", gn.TypeID, "",
-			"the schematic cycles or their inputs leave int64; the node has no job")
-		return nil
+		return block("int64_overflow", "the schematic cycles or their inputs leave int64; the node has no job")
 	}
 	pn.Runs, pn.UnitsPerRun = cycles, pr.OutQty
 	pn.Produced = produced
@@ -120,8 +135,8 @@ func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) error {
 		Modifier: PlanModifier{StructureE4: 10000, SecurityE4: 10000, RigTypeIDs: []int32{}},
 		Seconds:  seconds, DependsOn: []string{},
 	}
-	if err := p.addInputs(&job, ins, 0); err != nil {
-		return err
+	if be := p.addInputs(&job, ins, 0); be != nil {
+		return be
 	}
 	p.res.Jobs = append(p.res.Jobs, job)
 	pn.JobIDs = append(pn.JobIDs, job.ID)
@@ -153,7 +168,7 @@ func (p *planner) inventedMETE() (me, te int64) {
 // product_pick_default is added only when one invented blueprint has several
 // inventors (for example a relic and a blueprint) and Invention.Products names
 // none of them; the default is the inventor with the lowest id.
-func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
+func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	in := p.in
 	pr := gn.Producer
 	dc := p.decryptor()
@@ -175,14 +190,14 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 			var why string
 			attempts, why = attemptsForConfidence(copies, num, den, int64(in.Invention.ConfidenceE4))
 			if why != "" && copies > 0 {
-				return badf("type %d invention attempts at confidence %d/10000 for %d copies: %s",
-					gn.TypeID, in.Invention.ConfidenceE4, copies, why)
+				return block("confidence_unreachable", "invention attempts at confidence %d/10000 for %d copies: %s; the node has no job",
+					in.Invention.ConfidenceE4, copies, why)
 			}
 		} else {
 			var ok bool
 			attempts, ok = Attempts(copies, num, den)
 			if !ok && copies > 0 {
-				return badf("type %d invention attempts are out of range", gn.TypeID)
+				return block("int64_overflow", "the invention attempts leave int64; the node has no job")
 			}
 		}
 	} else {
@@ -199,7 +214,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 	}
 	produced, ok := mulChecked(copies, runsPerCopy)
 	if !ok {
-		return badf("type %d invented runs leave int64", gn.TypeID)
+		return block("int64_overflow", "the invented runs leave int64; the node has no job")
 	}
 	pn.Runs, pn.UnitsPerRun = attempts, runsPerCopy
 	pn.Produced = produced
@@ -216,27 +231,39 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 		p.warns.add("copy_recipe_missing", pr.BlueprintID, "",
 			"the pack has no copy activity for this inventor (a relic, for example); each attempt consumes one of it")
 	}
+	if cr.MaxRuns > 0 {
+		if n := ceilDiv64(attempts, cr.MaxRuns); n > maxJobsPerNode {
+			return block("job_limit", "the node would need %d jobs, over the limit of %d; the node has no job",
+				n, int64(maxJobsPerNode))
+		}
+	}
 	sizes := splitBalanced(attempts, cr.MaxRuns)
 	if len(sizes) == 0 {
 		sizes = []int64{0}
 	}
 	copyIdx, copyNode := p.copyByBP[pr.BlueprintID]
 	offset := len(p.copySizes[pr.BlueprintID])
-	if copyNode && hasCopy && attempts > 0 {
-		if p.demand[copyIdx] > math.MaxInt64-attempts {
-			return badf("demand for blueprint %d leaves int64", pr.BlueprintID)
+	feedsCopy := copyNode && hasCopy && attempts > 0
+	if feedsCopy {
+		if be := p.addDemand(copyIdx, attempts, fmt.Sprintf("copies of blueprint %d", pr.BlueprintID)); be != nil {
+			return be
 		}
-		p.demand[copyIdx] += attempts
-		p.copySizes[pr.BlueprintID] = append(p.copySizes[pr.BlueprintID], sizes...)
 	}
 	for i, runs := range sizes {
+		// runs <= attempts and runs x runsPerCopy is the most this job yields;
+		// a copy limit keeps it small, but nothing in the pack promises one.
+		out, ok := mulChecked(runs, runsPerCopy)
+		secs, ok2 := JobSecondsChecked(runs, pr.Time, terms.Time)
+		if !ok || !ok2 {
+			return block("int64_overflow", "the yield or seconds of one invention job leave int64; the node has no job")
+		}
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:8:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 8,
 			BlueprintTypeID: pr.BlueprintID, Runs: runs,
-			Outputs: []PlanQty{{gn.TypeID, runs * runsPerCopy}},
+			Outputs: []PlanQty{{gn.TypeID, out}},
 			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
 				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-			Seconds: JobSeconds(runs, pr.Time, terms.Time), DependsOn: []string{},
+			Seconds: secs, DependsOn: []string{},
 			AttemptsRule: rule, ConfidenceE4: in.Invention.ConfidenceE4,
 		}
 		var ins []PlanQty
@@ -246,7 +273,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 			}
 			n, ok := mulChecked(runs, q.N)
 			if !ok {
-				return badf("type %d invention input %d quantity leaves int64", gn.TypeID, q.Type)
+				return block("int64_overflow", "the quantity of input %d of one invention job leaves int64; the node has no job", q.Type)
 			}
 			ins = append(ins, PlanQty{q.Type, n})
 		}
@@ -256,8 +283,8 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 		if in.Invention.DecryptorTypeID != 0 {
 			ins = append(ins, PlanQty{in.Invention.DecryptorTypeID, runs})
 		}
-		if err := p.addInputs(&job, ins, 0); err != nil {
-			return err
+		if be := p.addInputs(&job, ins, 0); be != nil {
+			return be
 		}
 		if copyNode && hasCopy && runs > 0 {
 			p.deps[len(p.deps)-1].after = fmt.Sprintf("%d:5:%d", pr.BlueprintID, offset+i+1)
@@ -265,7 +292,16 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)
 	}
-	p.res.Totals.InventionAttempts += attempts
+	total, ok := addChecked(p.res.Totals.InventionAttempts, attempts)
+	if !ok {
+		return block("int64_overflow", "the invention attempts of the plan leave int64; the node has no job")
+	}
+	p.res.Totals.InventionAttempts = total
+	// The copy node cuts these sizes; they are recorded last, when the node
+	// can no longer be blocked, so a blocked node leaves no copy behind.
+	if feedsCopy {
+		p.copySizes[pr.BlueprintID] = append(p.copySizes[pr.BlueprintID], sizes...)
+	}
 	return nil
 }
 
@@ -294,7 +330,7 @@ func splitBalanced(runs, max int64) []int64 {
 // into copies of at most the blueprint's copy limit, one copy job each. The
 // Tech I original is a blueprint requirement, never a buy line; the copy
 // materials are inputs of each job.
-func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
+func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if dem <= 0 {
 		return nil
 	}
@@ -317,14 +353,22 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 	pn.Runs, pn.UnitsPerRun, pn.Produced = dem, 1, dem
 	// The copies are the sizes of the invention jobs that consume them, so
 	// each job has one copy of its own runs.
+	if n := len(p.copySizes[gn.TypeID]); n > maxJobsPerNode {
+		return block("job_limit", "the node would need %d jobs, over the limit of %d; the node has no job",
+			n, int64(maxJobsPerNode))
+	}
 	for i, runs := range p.copySizes[gn.TypeID] {
+		secs, ok := JobSecondsChecked(runs, cr.Time, terms.Time)
+		if !ok {
+			return block("int64_overflow", "the seconds of one copy job leave int64; the node has no job")
+		}
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 5,
 			BlueprintTypeID: gn.TypeID, Runs: runs,
 			Outputs: []PlanQty{{gn.TypeID, 1}},
 			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
 				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-			Seconds: JobSeconds(runs, cr.Time, terms.Time), DependsOn: []string{},
+			Seconds: secs, DependsOn: []string{},
 		}
 		// The copy materials are charged once per job, whatever its runs. The
 		// graph gives each of them a node after this one, so they add demand
@@ -333,8 +377,8 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 		for _, m := range cr.Mats {
 			ins = append(ins, PlanQty{m.Type, m.N})
 		}
-		if err := p.addInputs(&job, ins, 0); err != nil {
-			return err
+		if be := p.addInputs(&job, ins, 0); be != nil {
+			return be
 		}
 		p.materialsRule()
 		p.res.Jobs = append(p.res.Jobs, job)
@@ -345,10 +389,21 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 
 // linkJobs fills DependsOn of every job from the jobs of its input nodes.
 func (p *planner) linkJobs() {
+	var jobIDs map[string]bool
 	for _, r := range p.deps {
 		set := map[string]bool{}
 		if r.after != "" {
-			set[r.after] = true
+			if jobIDs == nil {
+				jobIDs = make(map[string]bool, len(p.res.Jobs))
+				for _, j := range p.res.Jobs {
+					jobIDs[j.ID] = true
+				}
+			}
+			// A blocked copy node has no jobs: the invention job then waits
+			// for nothing that is planned.
+			if jobIDs[r.after] {
+				set[r.after] = true
+			}
 		}
 		for _, t := range r.inputs {
 			if k, ok := p.byType[t]; ok {

@@ -107,9 +107,16 @@ func (p *planner) planResearch() {
 		for _, m := range rr.Mats {
 			ins = append(ins, PlanQty{m.Type, m.N})
 		}
+		merged, ok := mergeQty(ins)
+		if !ok {
+			p.warns.addBlocking("int64_overflow", rq.Blueprint, "",
+				"the materials of the research job leave int64; the job is not planned")
+			p.res.Totals.Incomplete = true
+			continue
+		}
 		job := PlanJob{
 			ID: id, TypeID: rq.Blueprint, Activity: rq.Activity, BlueprintTypeID: rq.Blueprint, Runs: 1,
-			Inputs: mergeQty(ins), Outputs: []PlanQty{},
+			Inputs: merged, Outputs: []PlanQty{},
 			Modifier: PlanModifier{StructureE4: mm.Time.StructureE4, RigE4: mm.Time.RigE4,
 				SecurityE4: mm.Time.SecurityE4, RigTypeIDs: append([]int32{}, mm.RigTypeIDs...)},
 			Seconds: pl.secs, DependsOn: []string{},
@@ -225,7 +232,11 @@ func (p *planner) materialSaved(i int, level int64) []PlanQty {
 				continue
 			}
 			for _, q := range j.Inputs {
-				cur[q.TypeID] += q.Quantity
+				s, ok := addChecked(cur[q.TypeID], q.Quantity)
+				if !ok {
+					return nil // no saving is stated for a sum past int64
+				}
+				cur[q.TypeID] = s
 			}
 			for _, q := range gn.Producer.Inputs {
 				if rq, ok := RequiredMaterialChecked(j.Runs, q.N, mm); ok {
@@ -234,8 +245,12 @@ func (p *planner) materialSaved(i int, level int64) []PlanQty {
 			}
 		}
 	}
+	merged, ok := mergeQty(better)
+	if !ok {
+		return nil
+	}
 	var out []PlanQty
-	for _, b := range mergeQty(better) {
+	for _, b := range merged {
 		if d := cur[b.TypeID] - b.Quantity; d > 0 {
 			out = append(out, PlanQty{b.TypeID, d})
 		}

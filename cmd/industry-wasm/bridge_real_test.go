@@ -42,7 +42,7 @@ func readLines(t *testing.T) map[string][]byte {
 		out[h.ID] = line
 		order = append(order, h.ID)
 	}
-	require.Len(t, order, 15)
+	require.Len(t, order, 18)
 	return out
 }
 
@@ -73,11 +73,14 @@ func TestRealHandleSuccessLines(t *testing.T) {
 	var info struct {
 		EngineVersion, SdeBuild, PackSha256 string
 		PackFormat                          int
-		Rules                               struct{ Tie, TimeRounding, ThirtyDay string }
+		Rules                               industry.PlanRules
 		LoadWarnings                        []string
 	}
 	require.NoError(t, json.Unmarshal(r.Result, &info))
 	require.Equal(t, industry.EngineVersion, info.EngineVersion)
+	require.Equal(t, industry.Rules(), info.Rules)
+	require.Equal(t, int64(100_000), info.Rules.MaxJobsPerNode)
+	require.Equal(t, int64(1_000_000_000_000_000), info.Rules.MaxDemand)
 	require.NotEmpty(t, info.PackSha256)
 	require.NotNil(t, info.LoadWarnings)
 
@@ -95,6 +98,42 @@ func TestRealHandleSuccessLines(t *testing.T) {
 	r = call(t, h, ls["avatar-pi-bought"])
 	require.True(t, r.OK)
 	require.Equal(t, string(h.handle(ls["avatar-pi-bought"])), string(h.handle(ls["avatar-pi-bought"])))
+}
+
+// Well-formed input the plan cannot carry out answers ok with blocking
+// warnings and incomplete totals, never an error (ruling 1).
+func TestRealHandleBlockingLines(t *testing.T) {
+	skipIfBuildMoved(t)
+	ls := readLines(t)
+	h := realHandler()
+	for _, c := range []struct {
+		id    string
+		codes []string
+		typ   int32 // a type that must carry a blocking warning
+	}{
+		{"avatar-job-limit", []string{"job_limit"}, 11567},
+		{"avatar-huge", []string{"demand_implausible", "int64_overflow"}, 34},
+		{"recipe-cycle", []string{"recipe_cycle"}, 12238},
+	} {
+		r := call(t, h, ls[c.id])
+		require.True(t, r.OK, c.id)
+		var res industry.PlanResult
+		require.NoError(t, json.Unmarshal(r.Result, &res), c.id)
+		require.True(t, res.Totals.Incomplete, c.id)
+		codes := map[string]bool{}
+		onTyp := false
+		for _, w := range res.Warnings {
+			if w.Severity == industry.SeverityBlocking {
+				codes[w.Code] = true
+				onTyp = onTyp || w.TypeID == c.typ
+			}
+		}
+		require.Len(t, codes, len(c.codes), "%s: %v", c.id, codes)
+		for _, code := range c.codes {
+			require.True(t, codes[code], "%s: %s", c.id, code)
+		}
+		require.True(t, onTyp, c.id)
+	}
 }
 
 func TestRealHandleRecoversPanic(t *testing.T) {

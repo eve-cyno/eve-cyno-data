@@ -199,9 +199,15 @@ const maxQuantity = 1_000_000_000_000
 // maxJobsPerNode bounds the PlanJobs one node may produce. The goldens and
 // real plans stay in the low thousands (a thirty-day cap on a short job is the
 // widest case seen); 100000 leaves two orders of magnitude of headroom while
-// keeping the plan in memory on a WASM or desktop host. Past it Plan refuses
-// instead of building 10^10 jobs.
+// keeping the plan in memory on a WASM or desktop host. Past it the node gets
+// a blocking job_limit warning instead of 10^10 jobs (ruling 1).
 const maxJobsPerNode = 100_000
+
+// maxDemand bounds the demand of one node. A target quantity is at most 1e12;
+// a demand past 1e15 (a thousand units of a material for each of 1e12
+// targets) is no plan anyone runs, so the node gets a blocking
+// demand_implausible warning, is not built and is not bought.
+const maxDemand = 1_000_000_000_000_000
 
 func badf(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrBadInput, fmt.Sprintf(format, a...))
@@ -315,7 +321,11 @@ func validateData(d *Data, in PlanInput) error {
 func mergeTargets(in []TargetInput) ([]Target, error) {
 	tm := map[int32]int64{}
 	for _, t := range in {
-		tm[t.TypeID] += t.Quantity
+		s, ok := addChecked(tm[t.TypeID], t.Quantity)
+		if !ok {
+			return nil, badf("targets: merged quantity of one type out of range 1..%d", int64(maxQuantity))
+		}
+		tm[t.TypeID] = s
 	}
 	targets := make([]Target, 0, len(tm))
 	for id, q := range tm {

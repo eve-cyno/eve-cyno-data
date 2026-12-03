@@ -2,6 +2,7 @@ package industry
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -225,9 +226,10 @@ func TestPIOverflowLeavesInputWithoutDemand(t *testing.T) {
 	require.Equal(t, int64(0), r.Totals.SchematicCycles)
 }
 
-// 2001 takes 1.5 x 2^62 of 1201; the schematic gives 2^62 per cycle, so 2
-// cycles make 2^63: the product of cycles and output leaves int64.
-func TestPIOutputProductOverflow(t *testing.T) {
+// 2001 takes 1.5 x 2^62 of 1201, over maxDemand: 1201 is blocked by
+// demand_implausible before its cycles are counted, and the rest of the plan
+// stands.
+func TestPIHugeDemandIsImplausible(t *testing.T) {
 	d := piTwoPack(t, func(s1, s2, tree map[string]any) {
 		s1["Out"].(map[string]any)["N"] = bigN("4611686018427387904")
 		s1["In"].([]any)[0].(map[string]any)["N"] = 1
@@ -236,33 +238,42 @@ func TestPIOutputProductOverflow(t *testing.T) {
 	})
 	r, err := Plan(d, miniInput(Target{1001, 1}))
 	require.NoError(t, err)
-	ws := warnCodes(r, "int64_overflow")
-	require.Len(t, ws, 1)
-	require.Equal(t, "blocking", ws[0].Severity)
-	require.Equal(t, int32(1201), ws[0].TypeID)
-	require.Empty(t, jobsOf(r, 1201))
+	requireBlocked(t, r, "demand_implausible", 1201)
+	require.Empty(t, warnCodes(r, "int64_overflow"))
+	require.Len(t, jobsOf(r, 1001), 1)
 }
 
-// Two schematics of 1 per cycle are each demanded 1.5 x 2^62 times: each node
-// alone fits, the sum of their cycles does not. The second is blocked and the
-// total stays non-negative.
-func TestPICycleTotalOverflow(t *testing.T) {
+// 2001 takes 1e15 of 1201 (inside maxDemand); a cycle of 2^62 seconds times
+// 1e15 cycles leaves int64, so 1201 is blocked by int64_overflow.
+func TestPISecondsOverflow(t *testing.T) {
 	d := piTwoPack(t, func(s1, s2, tree map[string]any) {
 		s1["Out"].(map[string]any)["N"] = 1
 		s1["In"].([]any)[0].(map[string]any)["N"] = 1
-		s2["In"].([]any)[0].(map[string]any)["N"] = 1
-		s1["CycleSeconds"] = 1
-		s2["CycleSeconds"] = 1
-		half := bigN("6917529027641081856")
+		s1["CycleSeconds"] = bigN("4611686018427387904")
 		act := activityOf(blueprintOf(tree, 2001), 1)
-		act["Mats"] = []any{map[string]any{"Type": 1201, "N": half}, map[string]any{"Type": 1202, "N": half}}
+		act["Mats"] = []any{map[string]any{"Type": 1201, "N": bigN("1000000000000000")}}
 	})
 	r, err := Plan(d, miniInput(Target{1001, 1}))
 	require.NoError(t, err)
-	ws := warnCodes(r, "int64_overflow")
-	require.Len(t, ws, 1)
-	require.Equal(t, "blocking", ws[0].Severity)
-	require.GreaterOrEqual(t, r.Totals.SchematicCycles, int64(0))
-	require.Len(t, jobsOf(r, 1201), 1)
-	require.Empty(t, jobsOf(r, 1202))
+	requireBlocked(t, r, "int64_overflow", 1201)
+	require.Equal(t, int64(0), r.Totals.SchematicCycles)
+	require.Len(t, jobsOf(r, 1001), 1)
+}
+
+// The schematic cycles total of the plan cannot leave int64: maxDemand keeps a
+// real plan far from it, so the pass is driven directly. The node is blocked
+// and the total is unchanged.
+func TestPICycleTotalOverflow(t *testing.T) {
+	p := &planner{res: &PlanResult{}, byType: map[int32]int{}}
+	p.res.Totals.SchematicCycles = math.MaxInt64 - 1
+	gn := GraphNode{TypeID: 1201, Kind: KindSchematic, Producer: &Producer{OutQty: 1, Time: 1}}
+	var pn PlanNode
+	be := p.schematic(gn, &pn, 2)
+	require.NotNil(t, be)
+	require.Equal(t, "int64_overflow", be.code)
+	require.Equal(t, int64(math.MaxInt64-1), p.res.Totals.SchematicCycles)
+	require.Empty(t, p.res.Jobs)
+	// One cycle less fits and is counted.
+	require.Nil(t, p.schematic(gn, &pn, 1))
+	require.Equal(t, int64(math.MaxInt64), p.res.Totals.SchematicCycles)
 }
