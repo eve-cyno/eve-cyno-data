@@ -471,7 +471,13 @@ func TestRealIshtarCopyNode(t *testing.T) {
 	for _, n := range g.Nodes {
 		has[n.Key()] = n.Kind
 	}
+	depth := map[industry.NodeKey]int{}
+	for _, n := range g.Nodes {
+		depth[n.Key()] = n.Depth
+	}
 	require.Equal(t, industry.KindInvention, has[industry.NodeKey{Type: 12006, Activity: industry.ActInvention}])
+	require.Equal(t, depth[industry.NodeKey{Type: 12006, Activity: industry.ActInvention}]+1,
+		depth[industry.NodeKey{Type: 971, Activity: industry.ActCopy}], "the copy node sits one below the invention node")
 	require.Equal(t, industry.KindCopy, has[industry.NodeKey{Type: 971, Activity: industry.ActCopy}])
 	_, leaf := has[industry.NodeKey{Type: 971}]
 	require.False(t, leaf, "the T1 original is a blueprint requirement, not a buy line")

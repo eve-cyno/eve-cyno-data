@@ -180,8 +180,8 @@ func keys(g *Graph) []NodeKey {
 }
 
 func TestInventionNodeKeyIndependentOfConsumer(t *testing.T) {
-	// Blueprint 2003 makes 1003 and, in this pack, 1004; recipe 1005 also lists
-	// the T2 blueprint id 2003 as a plain material (a type id equal to the node).
+	// Blueprint 2003 makes 1003 and, in this pack, 1004; a second consumer
+	// reaches the same invention node.
 	d := patchedPack(t, func(tree map[string]any) {
 		act := activityOf(blueprintOf(tree, 2003), 1)
 		act["Prods"] = []any{map[string]any{"Type": 1003, "N": 1}, map[string]any{"Type": 1004, "N": 1}}
@@ -215,6 +215,36 @@ func TestInventionNodeKeyIndependentOfConsumer(t *testing.T) {
 	require.NotNil(t, inv)
 	require.Equal(t, KindLeaf, leaf.Kind)
 	require.Equal(t, KindInvention, inv.Kind)
+	// Same type: the activity breaks the tie, plain leaf (0) before invention (8).
+	require.True(t, NodeKey{2003, 0}.less(NodeKey{2003, 8}))
+	require.False(t, NodeKey{2003, 8}.less(NodeKey{2003, 0}))
+	require.False(t, NodeKey{2003, 8}.less(NodeKey{2003, 8}))
+	pos := map[NodeKey]int{}
+	for i, n := range g.Nodes {
+		pos[n.Key()] = i
+	}
+	if leaf.Depth == inv.Depth {
+		require.Less(t, pos[NodeKey{2003, 0}], pos[NodeKey{2003, 8}])
+	}
+}
+
+func TestInventionListingT1BlueprintAsMaterial(t *testing.T) {
+	// An invention recipe that lists its own T1 blueprint as a material still
+	// reaches the original through the copy node, never as a leaf.
+	d := patchedPack(t, func(tree map[string]any) {
+		for _, bp := range []float64{2001, 2002} { // whichever inventor is picked
+			act := activityOf(blueprintOf(tree, bp), 8)
+			act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": bp, "N": 1})
+			// The loader keeps a recipe only when every material is a known type.
+			tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": bp, "Group": 104, "Category": 9, "Name": "Mini T1 Blueprint"})
+		}
+	})
+	g, err := Expand(d, []Target{{1003, 1}}, ExpandOptions{Invention: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, g.Counts().Copies)
+	for _, n := range g.Nodes {
+		require.False(t, n.Kind == KindLeaf && (n.TypeID == 2001 || n.TypeID == 2002), "T1 original is not a leaf")
+	}
 }
 
 func TestDepthIgnoresInventionEdges(t *testing.T) {

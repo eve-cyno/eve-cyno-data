@@ -128,7 +128,6 @@ type gedge struct {
 type gnode struct {
 	node  GraphNode
 	edges []gedge // distinct inputs, in recipe order
-	inv   int32   // T2 blueprint whose invention node this node requires, 0 when none
 }
 
 // Expand builds the recipe graph of the targets.
@@ -176,7 +175,6 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		if o.Invention && p.Kind == ProducerManufacturing && !d.Seeded(p.BlueprintID) {
 			if _, ok := d.Inventor(p.BlueprintID); ok {
 				addEdge(gn, NodeKey{p.BlueprintID, ActInvention}, EdgeBlueprint)
-				gn.inv = p.BlueprintID
 			}
 		}
 		return gn
@@ -184,19 +182,16 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 	buildInvention := func(bp int32) *gnode {
 		inv, _, _ := d.PickInventor(bp, o.Products)
 		gn := &gnode{node: GraphNode{TypeID: bp, Activity: ActInvention, Kind: KindInvention, Producer: &inv}}
-		direct := false
 		for _, in := range inv.Inputs {
-			addEdge(gn, keyOf(in.Type), EdgeMaterial)
 			if in.Type == inv.BlueprintID {
-				direct = true
+				continue // the Tech I original is reached through the copy node
 			}
+			addEdge(gn, keyOf(in.Type), EdgeMaterial)
 		}
 		if o.Decryptor != 0 {
 			addEdge(gn, keyOf(o.Decryptor), EdgeMaterial)
 		}
-		if !direct {
-			addEdge(gn, NodeKey{inv.BlueprintID, ActCopy}, EdgeBlueprint)
-		}
+		addEdge(gn, NodeKey{inv.BlueprintID, ActCopy}, EdgeBlueprint)
 		return gn
 	}
 	get := func(k NodeKey) *gnode {
@@ -302,7 +297,7 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		order = append(order, k)
 		for _, e := range gn.edges {
 			cn := nodes[e.to]
-			if (e.typ == EdgeBlueprint || gn.node.core || !cn.node.core) && gn.node.Depth+1 > cn.node.Depth {
+			if (gn.node.core || !cn.node.core) && gn.node.Depth+1 > cn.node.Depth {
 				cn.node.Depth = gn.node.Depth + 1
 			}
 			indeg[e.to]--
