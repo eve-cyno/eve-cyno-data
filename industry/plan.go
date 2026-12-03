@@ -66,7 +66,6 @@ func (p *planner) finish() {
 		}
 	}
 
-	p.rules["rig_applicability"] = "rig applicability follows EVE Ref's reading of the SDE target filters"
 	names := make([]string, 0, len(p.rules))
 	for n := range p.rules {
 		names = append(names, n)

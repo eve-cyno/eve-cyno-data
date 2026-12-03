@@ -592,6 +592,30 @@ func TestCopyZeroAttemptsPlansNoCopy(t *testing.T) {
 	}
 }
 
+// With probability zero no attempt runs, so the invention node produces
+// nothing: Produced follows the attempts, and there is no surplus (no
+// negative one either), whatever the demand for copies is.
+func TestInventionZeroProbabilityProducesNothing(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		tree["Decryptors"].([]any)[0].(map[string]any)["ProbE4"] = float64(0)
+	})
+	in := miniInput(Target{1003, 3})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5, DecryptorTypeID: 7001}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	n := inventionNode(t, r)
+	require.Equal(t, int64(0), n.Runs)
+	require.Equal(t, int64(0), n.Invention.Attempts)
+	require.Greater(t, n.Invention.Copies, int64(0))
+	require.Equal(t, int64(0), n.Produced)
+	require.Equal(t, int64(0), n.Surplus)
+	for _, j := range jobsOf(r, 2003) {
+		for _, o := range j.Outputs {
+			require.Equal(t, int64(0), o.Quantity)
+		}
+	}
+}
+
 func TestCopySplitWithDecryptorAndOutputs(t *testing.T) {
 	// Decryptor 7001 (P x1.2, runs +1, ME +2, TE +10): a copy has 2 runs,
 	// demand 3 gives 2 copies; P = 91/200, attempts ceil(2 x 200 / 91) = 5.

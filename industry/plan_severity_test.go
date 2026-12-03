@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,10 +14,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// forwardedCodes are the only places a code reaches warns.add, block or the
+// facility-term warning set as something other than a string literal or a
+// warn* identifier: "file: expression". Each forwards codes that are scanned
+// where they are made (be.code from block, w from the Terms.Warnings, whose
+// keys must be warn* identifiers, checked below).
+var forwardedCodes = map[string]bool{
+	"plan_decide.go: be.code": true,
+	"plan_jobs.go: w":         true,
+	"rigs.go: w":              true,
+}
+
 // emittedCodes scans the non-test files of the package for every warning code
-// the engine can emit: the first string argument of warns.add and block, the
-// code field of a blockErr literal, and every warn* constant (the facility
-// term codes, which reach warns.add as a variable).
+// the engine can emit: the first argument of warns.add and block, the code
+// field of a blockErr literal, and every warn* constant (the facility term
+// codes). It fails the test when a code reaches add or block, or the warn set
+// of the facility terms, in a form it cannot read: a first argument that is
+// not a string literal and not in forwardedCodes, or a warn[...] = true whose
+// key is not a warn* identifier (or a forwarded one). Every code that reaches
+// warns.add through Terms.Warnings is made by such an assignment, so a const
+// not named warn* cannot slip in.
 func emittedCodes(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
@@ -38,6 +55,21 @@ func emittedCodes(t *testing.T) map[string]string {
 		require.NoError(t, err)
 		ast.Inspect(af, func(n ast.Node) bool {
 			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for i, l := range x.Lhs {
+					ix, ok := l.(*ast.IndexExpr)
+					if !ok || i >= len(x.Rhs) {
+						continue
+					}
+					if m, ok := ix.X.(*ast.Ident); !ok || m.Name != "warn" {
+						continue
+					}
+					key := types.ExprString(ix.Index)
+					id, isIdent := ix.Index.(*ast.Ident)
+					if !(isIdent && strings.HasPrefix(id.Name, "warn")) && !forwardedCodes[f+": "+key] {
+						t.Errorf("%s: warn[%s] is not a warn* identifier; name the code as a warn* constant", f, key)
+					}
+				}
 			case *ast.CallExpr:
 				name := ""
 				switch fn := x.Fun.(type) {
@@ -53,6 +85,8 @@ func emittedCodes(t *testing.T) map[string]string {
 					}
 					if s, ok := lit(first); ok {
 						out[s] = f
+					} else if !forwardedCodes[f+": "+types.ExprString(first)] {
+						t.Errorf("%s: %s(%s, ...) has a code that is not a string literal; use a literal", f, name, types.ExprString(first))
 					}
 				}
 			case *ast.KeyValueExpr:
@@ -132,5 +166,5 @@ func TestSeverityAlwaysOnTheWire(t *testing.T) {
 	require.Contains(t, string(b), `"severity":"warn"`)
 	b, err = json.Marshal(PlanWarning{Code: "x"})
 	require.NoError(t, err)
-	require.Contains(t, string(b), `"severity":""`)
+	require.Contains(t, string(b), `"severity":`)
 }

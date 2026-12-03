@@ -27,7 +27,7 @@ func (p *planner) researchTime(rr ResearchRecipe, from, to int64) (int64, Terms,
 	if key == 0 {
 		key = rr.BlueprintID
 	}
-	terms := p.d.FacilityTerms(key, rr.Activity, p.in.Manufacturing, 0, 0, p.in.Skills)
+	terms := p.facilityTerms(key, rr.Activity, p.in.Manufacturing, 0, 0)
 	levels := p.d.ResearchTable().Levels
 	if len(levels) == 0 {
 		return 0, terms, false
@@ -124,9 +124,7 @@ func (p *planner) planResearch() {
 				SecurityE4: mm.Time.SecurityE4, RigTypeIDs: append([]int32{}, mm.RigTypeIDs...)},
 			Seconds: pl.secs, DependsOn: []string{},
 		}
-		for _, w := range mm.Warnings {
-			p.warns.add(w, rq.Blueprint, "", "from the facility terms")
-		}
+		p.termWarnings(mm, rq.Blueprint)
 		// The graph has no node for research materials (the nodes are
 		// decided before research is planned), so they are bought, also a
 		// type the plan makes. Nothing waits on a producer.
@@ -231,7 +229,7 @@ func (p *planner) suggestResearch() {
 // jobAt maps a job id to its indexes in p.res.Jobs, so no node scans all jobs.
 func (p *planner) materialSaved(i int, level int64, jobAt map[string][]int) []PlanQty {
 	gn := p.g.Nodes[i]
-	mm := p.d.FacilityTerms(gn.TypeID, 1, p.in.Manufacturing, level, p.in.TE, p.in.Skills).Material
+	mm := p.facilityTerms(gn.TypeID, 1, p.in.Manufacturing, level, p.in.TE).Material
 	cur := map[int32]int64{}
 	var better []PlanQty
 	for _, id := range p.res.Nodes[i].JobIDs {

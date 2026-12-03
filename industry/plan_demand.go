@@ -59,8 +59,9 @@ type undoRec struct {
 // addDemand adds n to the demand of node k and journals the old value, so a
 // blocked node can take back what it pushed. A sum that leaves int64 is not
 // added. Demand pushed onto an already-decided recipe-cycle node (the edge
-// that closes the loop) is ignored: that node was decided blocked with
-// recipe_cycle, has no jobs and never reads this demand again, and the plan is
+// that closes the loop) is added but never read: that node was decided
+// blocked with recipe_cycle (see the gn.cycle branch of decideNode in
+// plan_decide.go), has no jobs and is not decided again, and the plan is
 // incomplete.
 func (p *planner) addDemand(k int, n int64, what string) *blockErr {
 	s, ok := addChecked(p.demand[k], n)

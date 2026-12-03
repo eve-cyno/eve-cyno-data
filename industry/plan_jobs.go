@@ -7,6 +7,49 @@ import (
 
 // produce plans a manufacturing or reaction node: facility terms, run split
 // and one PlanJob per cut.
+// ruleRigOverlap and ruleRigApplicability are the plan-level rule_unverified
+// texts of the rig rules.
+const (
+	ruleRigOverlap       = "overlapping rigs of one kind combine as set by rigOverlap (sum adds the bonuses, strongest keeps the best); the in-game rule is not confirmed"
+	ruleRigApplicability = "rig applicability follows EVE Ref's reading of the SDE target filters"
+)
+
+// facilityTerms is the one place the planner asks for the terms of a job: with
+// the plan's skills and rig overlap setting. It records the rig rules the
+// call relied on (rig_applicability when the facility holds a rig, rig_overlap
+// when several rigs of one kind applied), which finish() reports once.
+func (p *planner) facilityTerms(typeID int32, act int8, fac Facility, me, te int64) Terms {
+	terms := p.d.FacilityTermsOpt(typeID, act, fac, me, te, p.in.Skills, TermOptions{Overlap: p.in.RigOverlap})
+	if len(fac.RigTypeIDs) > 0 {
+		p.rules["rig_applicability"] = ruleRigApplicability
+	}
+	if len(terms.Overlaps) > 0 {
+		p.rules["rig_overlap"] = ruleRigOverlap
+	}
+	return terms
+}
+
+// termWarnings adds the warnings of a job's facility terms. The rig_overlap
+// warning names the setting that decided the sum.
+func (p *planner) termWarnings(terms Terms, typeID int32) {
+	for _, w := range terms.Warnings {
+		detail := "from the facility terms"
+		if w == warnRigOverlap {
+			detail = fmt.Sprintf("several rigs of one kind apply; rigOverlap=%s decides how they combine (UNVERIFIED): %v",
+				p.overlapSetting(), terms.Overlaps)
+		}
+		p.warns.add(w, typeID, "", detail)
+	}
+}
+
+// overlapSetting is the rig overlap in force: the input's, sum when unset.
+func (p *planner) overlapSetting() RigOverlap {
+	if p.in.RigOverlap == "" {
+		return RigOverlapSum
+	}
+	return p.in.RigOverlap
+}
+
 func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	in := p.in
 	pr := gn.Producer
@@ -23,10 +66,8 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			me, te = p.inventedMETE()
 		}
 	}
-	terms := p.d.FacilityTerms(gn.TypeID, act, fac, me, te, in.Skills)
-	for _, w := range terms.Warnings {
-		p.warns.add(w, gn.TypeID, "", "from the facility terms")
-	}
+	terms := p.facilityTerms(gn.TypeID, act, fac, me, te)
+	p.termWarnings(terms, gn.TypeID)
 	if len(fac.RigTypeIDs) > 0 && len(terms.RigTypeIDs) == 0 {
 		p.warns.add("no_rig", gn.TypeID, "", "no installed rig applies to this product")
 	}
@@ -208,10 +249,8 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	} else {
 		p.rules["invention_attempts"] = "invention attempts are ceil(copies/P) rounded once"
 	}
-	terms := p.d.FacilityTerms(gn.TypeID, 8, in.Manufacturing, 0, 0, in.Skills)
-	for _, w := range terms.Warnings {
-		p.warns.add(w, gn.TypeID, "", "from the facility terms")
-	}
+	terms := p.facilityTerms(gn.TypeID, 8, in.Manufacturing, 0, 0)
+	p.termWarnings(terms, gn.TypeID)
 	produced, ok := mulChecked(copies, runsPerCopy)
 	if !ok {
 		return block("int64_overflow", "the invented runs leave int64; the node has no job")
@@ -219,6 +258,11 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	pn.Runs, pn.UnitsPerRun = attempts, runsPerCopy
 	pn.Produced = produced
 	pn.Surplus = pn.Produced - dem
+	if attempts == 0 {
+		// No attempt runs (probability zero), so nothing is made and nothing
+		// is left over; the invention_probability_zero warning says why.
+		pn.Produced, pn.Surplus = 0, 0
+	}
 	pn.Invention = &PlanInventionInfo{ProbNum: num, ProbDen: den, Copies: copies, Attempts: attempts}
 	// One invention job per Tech I copy: this node splits its attempts into
 	// copies of at most the blueprint's copy limit and records the sizes in
@@ -346,10 +390,8 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if key == 0 {
 		key = gn.TypeID
 	}
-	terms := p.d.FacilityTerms(key, 5, in.Manufacturing, 0, 0, in.Skills)
-	for _, w := range terms.Warnings {
-		p.warns.add(w, gn.TypeID, "", "from the facility terms")
-	}
+	terms := p.facilityTerms(key, 5, in.Manufacturing, 0, 0)
+	p.termWarnings(terms, gn.TypeID)
 	pn.Runs, pn.UnitsPerRun, pn.Produced = dem, 1, dem
 	// The copies are the sizes of the invention jobs that consume them, so
 	// each job has one copy of its own runs.
