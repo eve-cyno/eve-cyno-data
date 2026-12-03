@@ -48,14 +48,14 @@ func (p *planner) nonPositiveText(typeID int32, act int8, nps []RigOverlapNote) 
 
 // termWarnings adds the warnings of a job's facility terms. The rig_overlap
 // warning names the setting that decided the sum.
-func (p *planner) termWarnings(terms Terms, typeID int32) {
+func (p *planner) termWarnings(terms Terms, node NodeKey) {
 	for _, w := range terms.Warnings {
 		detail := "from the facility terms"
 		if w == warnRigOverlap {
 			detail = fmt.Sprintf("several rigs of one kind apply; rigOverlap=%s decides how they combine (UNVERIFIED): %s",
 				p.overlapSetting(), overlapText(terms.Overlaps))
 		}
-		p.warns.add(w, typeID, "", detail)
+		p.warns.addNode(w, node.Type, node, "", detail)
 	}
 }
 
@@ -63,7 +63,7 @@ func (p *planner) termWarnings(terms Terms, typeID int32) {
 // manufactures the type has TimeSkills and Skills.Levels names none of them:
 // the caller most likely forgot Levels, and the job time is then the
 // untrained one. Any one level given, even 0, counts as set.
-func (p *planner) timeSkillsUnsetWarn(typeID int32) {
+func (p *planner) timeSkillsUnsetWarn(typeID int32, node NodeKey) {
 	ts := p.d.mfgTimeSkills(typeID)
 	if len(ts) == 0 {
 		return
@@ -75,7 +75,7 @@ func (p *planner) timeSkillsUnsetWarn(typeID int32) {
 		}
 		ids[i] = strconv.Itoa(int(s.Type))
 	}
-	p.warns.add("time_skills_unset", typeID, "",
+	p.warns.addNode("time_skills_unset", typeID, node, "",
 		"the blueprint's required skills with attribute 1982 ("+strings.Join(ids, ", ")+
 			") have no level in skills.levels; their time term is left out")
 }
@@ -189,7 +189,7 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 			me, te := p.levels(bp, p.in.ME, p.in.TE)
 			base = runSeg{runs: left, me: me, te: te}
 			if left > 0 && len(segs) > 0 {
-				p.warns.add("blueprint_runs_short", gn.TypeID, "",
+				p.warns.addNode("blueprint_runs_short", gn.TypeID, gn.Key(), "",
 					fmt.Sprintf("the owned copies of blueprint %d have too few runs; %d runs use an assumed blueprint", bp, left))
 			}
 		}
@@ -234,7 +234,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			}
 		}
 		if si == 0 {
-			p.termWarnings(terms[0], gn.TypeID)
+			p.termWarnings(terms[0], gn.Key())
 			if len(fac.RigTypeIDs) > 0 && len(terms[0].RigTypeIDs) == 0 {
 				p.noRigWarn(gn.TypeID, act, fac)
 			}
@@ -325,7 +325,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	// Only a node whose jobs survive every blocking check gets the info
 	// warning: a blocked node plans no job, so no job time is left untrained.
 	if act == 1 && runsTotal > 0 {
-		p.timeSkillsUnsetWarn(gn.TypeID)
+		p.timeSkillsUnsetWarn(gn.TypeID, gn.Key())
 	}
 	return nil
 }
@@ -405,7 +405,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	pr := gn.Producer
 	dc := p.decryptor()
 	if _, defaulted, _ := p.d.PickInventor(gn.TypeID, in.Invention.Products); defaulted {
-		p.warns.add("product_pick_default", gn.TypeID, "",
+		p.warns.addNode("product_pick_default", gn.TypeID, gn.Key(), "",
 			"several inventors (blueprints or relics) can invent this blueprint and none was picked; the inventor with the lowest id is used")
 	}
 	runsPerCopy := p.inventedCopyRuns(pr)
@@ -433,7 +433,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			}
 		}
 	} else {
-		p.warns.add("invention_probability_zero", gn.TypeID, "", "success probability is zero; attempts left at 0")
+		p.warns.addNode("invention_probability_zero", gn.TypeID, gn.Key(), "", "success probability is zero; attempts left at 0")
 		// The T2 node that needs this blueprint still plans and buys, so the
 		// totals do not describe a buildable plan.
 		p.res.Totals.Incomplete = true
@@ -447,7 +447,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if be := p.rigGuard(gn.TypeID, 8, terms); be != nil {
 		return be
 	}
-	p.termWarnings(terms, gn.TypeID)
+	p.termWarnings(terms, gn.Key())
 	produced, ok := mulChecked(copies, runsPerCopy)
 	if !ok {
 		return block("int64_overflow", "the invented runs leave int64; the node has no job")
@@ -469,7 +469,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	// recipe (a relic) is consumed by each attempt instead.
 	cr, hasCopy := p.d.CopyRecipe(pr.BlueprintID)
 	if !hasCopy {
-		p.warns.add("copy_recipe_missing", pr.BlueprintID, "",
+		p.warns.addNode("copy_recipe_missing", pr.BlueprintID, gn.Key(), "",
 			"the pack has no copy activity for this inventor (a relic, for example); each attempt consumes one of it")
 	}
 	if cr.MaxRuns > 0 {
@@ -582,7 +582,7 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "owned", ME: me, TE: te}
 	} else {
 		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "assumed"}
-		p.warns.add("blueprint_assumed", gn.TypeID, "",
+		p.warns.addNode("blueprint_assumed", gn.TypeID, gn.Key(), "",
 			"no blueprint snapshot lists this Tech I original; it is assumed owned at ME 0 TE 0 and costs nothing in the totals")
 	}
 	cr, ok := p.d.CopyRecipe(gn.TypeID)
@@ -597,7 +597,7 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if be := p.rigGuard(gn.TypeID, 5, terms); be != nil {
 		return be
 	}
-	p.termWarnings(terms, gn.TypeID)
+	p.termWarnings(terms, gn.Key())
 	pn.Runs, pn.UnitsPerRun, pn.Produced = dem, 1, dem
 	// The copies are the sizes of the invention jobs that consume them, so
 	// each job has one copy of its own runs.

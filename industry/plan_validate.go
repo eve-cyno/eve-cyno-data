@@ -78,7 +78,7 @@ func (p *planner) validate(gn GraphNode, act int8, fac Facility) *blockErr {
 				d.Special().SupercapShipyard, fac.StructureTypeID, fac.Security)
 		}
 		if !fac.SovUpgradeConfirmed {
-			p.warns.add("sov_upgrade_unconfirmed", gn.TypeID, "",
+			p.warns.addNode("sov_upgrade_unconfirmed", gn.TypeID, gn.Key(), "",
 				fmt.Sprintf("a supercapital build needs the sovereignty upgrade %d in the system; set the facility's sovUpgradeConfirmed once it is", d.Special().SovUpgrade))
 		}
 	// UNVERIFIED for the freighters, jump freighters and the Orca (groups 513,
@@ -144,13 +144,13 @@ func (p *planner) noRigWarn(typeID int32, act int8, fac Facility) {
 			for i, f := range filters {
 				names[i] = strconv.Itoa(int(f))
 			}
-			p.warns.add("rig_filter_excludes", typeID, "",
+			p.warns.addNode("rig_filter_excludes", typeID, NodeKey{typeID, ActivityID(act)}, "",
 				fmt.Sprintf("no installed rig applies; rig %d applies only to target filter(s) %s, which exclude this product (group %d, category %d)",
 					rig, strings.Join(names, ", "), tr.Group, tr.Category))
 			return
 		}
 	}
-	p.warns.add("no_rig", typeID, "", "no installed rig applies to this product")
+	p.warns.addNode("no_rig", typeID, NodeKey{typeID, ActivityID(act)}, "", "no installed rig applies to this product")
 }
 
 // inFilter reports whether the pack's filter with the id holds the type.

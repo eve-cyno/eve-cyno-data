@@ -467,7 +467,7 @@ func TestWIPNetsBoughtBuildableLeaf(t *testing.T) {
 	r := planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 30}}})
 	n := nodeOf(t, r, 3001)
 	require.Equal(t, KindLeaf, n.Kind)
-	require.Equal(t, &NodeKey{3001, 1}, n.Key)
+	require.Equal(t, &NodeKey{3001, 1}, n.RebuildKey)
 	require.Equal(t, int64(30), n.WIP)
 	require.Equal(t, int64(128), buyOf(r.BuyList, 3001))
 
@@ -484,7 +484,7 @@ func TestWIPRecipelessLeafNetsNothing(t *testing.T) {
 	for _, k := range []string{"3001:1:1", "3001:0:1", "3001:11:1"} {
 		r := planSnap(t, in, Snapshots{WIP: map[string]WIPEntry{k: {Done: 50}}})
 		n := nodeOf(t, r, 3001)
-		require.Nil(t, n.Key, k)
+		require.Nil(t, n.RebuildKey, k)
 		require.Zero(t, n.WIP, k)
 		require.Equal(t, int64(158), buyOf(r.BuyList, 3001), k)
 	}

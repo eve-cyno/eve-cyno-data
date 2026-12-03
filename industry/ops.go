@@ -26,7 +26,8 @@ package industry
 // Two vocabularies, kept apart: Catalog activities[].name uses ActivityName
 // (te_research, copying, reactions, planetary), while Recipe kind uses the
 // node-kind names (research, copy, reaction, schematic). Never join them by
-// name; join on the numeric activity id.
+// name; join on the numeric activity id. The node-kind names are frozen with
+// NodeKind (doc.go); the Catalog activity names are not a NodeKind.
 
 import (
 	"cmp"

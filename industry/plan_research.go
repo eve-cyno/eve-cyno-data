@@ -129,7 +129,7 @@ func (p *planner) planResearch() {
 			Material: mm.MaterialBlock(), Time: mm.TimeBlock(),
 			Seconds: pl.secs, Needs: []Need{},
 		}
-		p.termWarnings(mm, rq.Blueprint)
+		p.termWarnings(mm, NodeKey{rq.Blueprint, ActivityID(rq.Activity)})
 		// The graph has no node for research materials (the nodes are
 		// decided before research is planned), so they are bought, also a
 		// type the plan makes. Nothing waits on a producer.
@@ -138,7 +138,7 @@ func (p *planner) planResearch() {
 		}
 		p.res.Jobs = append(p.res.Jobs, job)
 		p.res.Nodes = append(p.res.Nodes, PlanNode{
-			TypeID: rq.Blueprint, Kind: KindResearch, Runs: 1, UnitsPerRun: 1, JobIDs: []string{id},
+			Key: NodeKey{rq.Blueprint, ActivityID(rq.Activity)}, Activity: rq.Activity, TypeID: rq.Blueprint, Kind: KindResearch, Runs: 1, UnitsPerRun: 1, JobIDs: []string{id},
 			Research: &PlanResearchInfo{Activity: rq.Activity, FromLevel: rq.FromLevel, ToLevel: rq.ToLevel},
 		})
 	}

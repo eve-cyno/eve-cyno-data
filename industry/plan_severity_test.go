@@ -83,9 +83,9 @@ func emittedCodes(t *testing.T) map[string]string {
 					case *ast.Ident:
 						name = callee.Name
 					}
-					if (name == "add" || name == "block") && len(x.Args) > 0 {
+					if (name == "add" || name == "addNode" || name == "block") && len(x.Args) > 0 {
 						first := x.Args[0]
-						if name == "add" && len(x.Args) != 4 {
+						if (name == "add" && len(x.Args) != 4) || (name == "addNode" && len(x.Args) != 5) {
 							return true
 						}
 						if s, ok := lit(first); ok {
@@ -278,7 +278,7 @@ func TestIncompleteIffBlocking(t *testing.T) {
 						continue
 					}
 					name, c := call(es.X)
-					if name != "add" || len(c.Args) != 4 {
+					if !(name == "add" && len(c.Args) == 4) && !(name == "addNode" && len(c.Args) == 5) {
 						continue
 					}
 					bl, isLit := c.Args[0].(*ast.BasicLit)

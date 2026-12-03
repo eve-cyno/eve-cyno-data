@@ -17,6 +17,8 @@
   ],
   "nodes": [
     {
+      "key": "17317:11",
+      "activity": 11,
       "typeId": 17317,
       "kind": "reaction",
       "depth": 0,
@@ -32,6 +34,8 @@
       "te": 0
     },
     {
+      "key": "16663:11",
+      "activity": 11,
       "typeId": 16663,
       "kind": "reaction",
       "depth": 1,
@@ -47,6 +51,8 @@
       "te": 0
     },
     {
+      "key": "16647:0",
+      "activity": 0,
       "typeId": 16647,
       "kind": "leaf",
       "depth": 2,
@@ -58,6 +64,8 @@
       "jobIds": []
     },
     {
+      "key": "16668:11",
+      "activity": 11,
       "typeId": 16668,
       "kind": "reaction",
       "depth": 1,
@@ -73,6 +81,8 @@
       "te": 0
     },
     {
+      "key": "4247:1",
+      "activity": 1,
       "typeId": 4247,
       "kind": "manufacturing",
       "depth": 2,
@@ -88,6 +98,8 @@
       "te": 0
     },
     {
+      "key": "16274:0",
+      "activity": 0,
       "typeId": 16274,
       "kind": "leaf",
       "depth": 3,
@@ -99,6 +111,8 @@
       "jobIds": []
     },
     {
+      "key": "16646:0",
+      "activity": 0,
       "typeId": 16646,
       "kind": "leaf",
       "depth": 2,
@@ -110,6 +124,8 @@
       "jobIds": []
     },
     {
+      "key": "16650:0",
+      "activity": 0,
       "typeId": 16650,
       "kind": "leaf",
       "depth": 2,
@@ -121,6 +137,8 @@
       "jobIds": []
     },
     {
+      "key": "17769:11",
+      "activity": 11,
       "typeId": 17769,
       "kind": "reaction",
       "depth": 1,
@@ -136,6 +154,8 @@
       "te": 0
     },
     {
+      "key": "16651:0",
+      "activity": 0,
       "typeId": 16651,
       "kind": "leaf",
       "depth": 2,
@@ -147,6 +167,8 @@
       "jobIds": []
     },
     {
+      "key": "16653:0",
+      "activity": 0,
       "typeId": 16653,
       "kind": "leaf",
       "depth": 2,
@@ -158,6 +180,8 @@
       "jobIds": []
     },
     {
+      "key": "17960:11",
+      "activity": 11,
       "typeId": 17960,
       "kind": "reaction",
       "depth": 1,
@@ -173,6 +197,8 @@
       "te": 0
     },
     {
+      "key": "4312:1",
+      "activity": 1,
       "typeId": 4312,
       "kind": "manufacturing",
       "depth": 2,
@@ -188,6 +214,8 @@
       "te": 0
     },
     {
+      "key": "44:0",
+      "activity": 0,
       "typeId": 44,
       "kind": "leaf",
       "depth": 3,
@@ -197,9 +225,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "44:0"
+      "rebuildKey": "44:0"
     },
     {
+      "key": "3683:0",
+      "activity": 0,
       "typeId": 3683,
       "kind": "leaf",
       "depth": 3,
@@ -209,9 +239,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "3683:0"
+      "rebuildKey": "3683:0"
     },
     {
+      "key": "3689:0",
+      "activity": 0,
       "typeId": 3689,
       "kind": "leaf",
       "depth": 3,
@@ -221,9 +253,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "3689:0"
+      "rebuildKey": "3689:0"
     },
     {
+      "key": "9832:0",
+      "activity": 0,
       "typeId": 9832,
       "kind": "leaf",
       "depth": 3,
@@ -233,9 +267,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "9832:0"
+      "rebuildKey": "9832:0"
     },
     {
+      "key": "9848:0",
+      "activity": 0,
       "typeId": 9848,
       "kind": "leaf",
       "depth": 3,
@@ -245,9 +281,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "9848:0"
+      "rebuildKey": "9848:0"
     },
     {
+      "key": "16272:0",
+      "activity": 0,
       "typeId": 16272,
       "kind": "leaf",
       "depth": 3,
@@ -259,6 +297,8 @@
       "jobIds": []
     },
     {
+      "key": "16273:0",
+      "activity": 0,
       "typeId": 16273,
       "kind": "leaf",
       "depth": 3,
@@ -270,6 +310,8 @@
       "jobIds": []
     },
     {
+      "key": "16275:0",
+      "activity": 0,
       "typeId": 16275,
       "kind": "leaf",
       "depth": 3,
@@ -281,6 +323,8 @@
       "jobIds": []
     },
     {
+      "key": "16643:0",
+      "activity": 0,
       "typeId": 16643,
       "kind": "leaf",
       "depth": 2,
@@ -292,6 +336,8 @@
       "jobIds": []
     },
     {
+      "key": "16652:0",
+      "activity": 0,
       "typeId": 16652,
       "kind": "leaf",
       "depth": 2,
@@ -303,6 +349,8 @@
       "jobIds": []
     },
     {
+      "key": "17887:0",
+      "activity": 0,
       "typeId": 17887,
       "kind": "leaf",
       "depth": 3,

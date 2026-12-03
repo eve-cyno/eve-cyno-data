@@ -123,30 +123,30 @@ func TestDecidedLeafKeepsItsKey(t *testing.T) {
 	r := chainPlan(t, func(in *PlanInput) { in.DefaultPolicy = PolicyBuy })
 	n := nodeOf(t, r, 1001)
 	require.Equal(t, KindLeaf, n.Kind)
-	require.NotNil(t, n.Key)
-	require.Equal(t, key1001, *n.Key)
+	require.NotNil(t, n.RebuildKey)
+	require.Equal(t, key1001, *n.RebuildKey)
 	b, err := json.Marshal(n)
 	require.NoError(t, err)
-	require.Contains(t, string(b), `"key":"1001:1"`)
+	require.Contains(t, string(b), `"rebuildKey":"1001:1"`)
 
 	// A raw material and a built node carry no key.
-	require.Nil(t, nodeOf(t, r, 3001).Key)
-	require.Nil(t, nodeOf(t, r, 1002).Key)
+	require.Nil(t, nodeOf(t, r, 3001).RebuildKey)
+	require.Nil(t, nodeOf(t, r, 1002).RebuildKey)
 
 	// A decision to buy gives the same key.
 	r = chainPlan(t, func(in *PlanInput) {
 		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceBuy}}
 	})
-	require.Equal(t, key1001, *nodeOf(t, r, 1001).Key)
+	require.Equal(t, key1001, *nodeOf(t, r, 1001).RebuildKey)
 
 	// Flipping with the key from the result builds the node.
 	flipped := chainPlan(t, func(in *PlanInput) {
 		in.DefaultPolicy = PolicyBuy
-		in.Decisions = map[NodeKey]NodeDecision{*n.Key: {Choice: ChoiceBuild}}
+		in.Decisions = map[NodeKey]NodeDecision{*n.RebuildKey: {Choice: ChoiceBuild}}
 	})
 	require.Len(t, jobsOf(flipped, 1001), 1)
 	require.Equal(t, KindManufacturing, nodeOf(t, flipped, 1001).Kind)
-	require.Nil(t, nodeOf(t, flipped, 1001).Key)
+	require.Nil(t, nodeOf(t, flipped, 1001).RebuildKey)
 
 	// A bought planetary product names its activity-0 key, and a build on it
 	// plans it.
@@ -154,8 +154,8 @@ func TestDecidedLeafKeepsItsKey(t *testing.T) {
 	in := piInput(PIBought, 7)
 	r2, err := Plan(d, in, Snapshots{})
 	require.NoError(t, err)
-	require.Equal(t, NodeKey{1201, 0}, *nodeOf(t, r2, 1201).Key)
-	in.Decisions = map[NodeKey]NodeDecision{*nodeOf(t, r2, 1201).Key: {Choice: ChoiceBuild}}
+	require.Equal(t, NodeKey{1201, 0}, *nodeOf(t, r2, 1201).RebuildKey)
+	in.Decisions = map[NodeKey]NodeDecision{*nodeOf(t, r2, 1201).RebuildKey: {Choice: ChoiceBuild}}
 	r2, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)
 	require.Len(t, jobsOf(r2, 1201), 1)

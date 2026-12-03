@@ -189,7 +189,7 @@ func TestFableWIPOtherActivityKey(t *testing.T) {
 	require.NoError(t, err)
 	n = fableNode(t, r, 89607)
 	require.Equal(t, industry.KindLeaf, n.Kind)
-	require.Equal(t, &industry.NodeKey{Type: 89607, Activity: 1}, n.Key)
+	require.Equal(t, &industry.NodeKey{Type: 89607, Activity: 1}, n.RebuildKey)
 	require.Zero(t, n.WIP)
 	var bought int64 = -1
 	for _, b := range r.BuyList {

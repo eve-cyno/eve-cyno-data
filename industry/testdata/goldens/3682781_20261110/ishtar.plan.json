@@ -17,6 +17,8 @@
   ],
   "nodes": [
     {
+      "key": "12005:1",
+      "activity": 1,
       "typeId": 12005,
       "kind": "manufacturing",
       "depth": 0,
@@ -41,6 +43,8 @@
       "te": 4
     },
     {
+      "key": "626:1",
+      "activity": 1,
       "typeId": 626,
       "kind": "manufacturing",
       "depth": 1,
@@ -56,6 +60,8 @@
       "te": 0
     },
     {
+      "key": "39:0",
+      "activity": 0,
       "typeId": 39,
       "kind": "leaf",
       "depth": 2,
@@ -67,6 +73,8 @@
       "jobIds": []
     },
     {
+      "key": "40:0",
+      "activity": 0,
       "typeId": 40,
       "kind": "leaf",
       "depth": 2,
@@ -78,6 +86,8 @@
       "jobIds": []
     },
     {
+      "key": "3828:0",
+      "activity": 0,
       "typeId": 3828,
       "kind": "leaf",
       "depth": 1,
@@ -87,9 +97,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "3828:0"
+      "rebuildKey": "3828:0"
     },
     {
+      "key": "11399:0",
+      "activity": 0,
       "typeId": 11399,
       "kind": "leaf",
       "depth": 1,
@@ -101,6 +113,8 @@
       "jobIds": []
     },
     {
+      "key": "11478:1",
+      "activity": 1,
       "typeId": 11478,
       "kind": "manufacturing",
       "depth": 1,
@@ -116,6 +130,8 @@
       "te": 0
     },
     {
+      "key": "34:0",
+      "activity": 0,
       "typeId": 34,
       "kind": "leaf",
       "depth": 2,
@@ -127,6 +143,8 @@
       "jobIds": []
     },
     {
+      "key": "35:0",
+      "activity": 0,
       "typeId": 35,
       "kind": "leaf",
       "depth": 2,
@@ -138,6 +156,8 @@
       "jobIds": []
     },
     {
+      "key": "36:0",
+      "activity": 0,
       "typeId": 36,
       "kind": "leaf",
       "depth": 2,
@@ -149,6 +169,8 @@
       "jobIds": []
     },
     {
+      "key": "37:0",
+      "activity": 0,
       "typeId": 37,
       "kind": "leaf",
       "depth": 2,
@@ -160,6 +182,8 @@
       "jobIds": []
     },
     {
+      "key": "38:0",
+      "activity": 0,
       "typeId": 38,
       "kind": "leaf",
       "depth": 2,
@@ -171,6 +195,8 @@
       "jobIds": []
     },
     {
+      "key": "11531:1",
+      "activity": 1,
       "typeId": 11531,
       "kind": "manufacturing",
       "depth": 1,
@@ -186,6 +212,8 @@
       "te": 0
     },
     {
+      "key": "11535:1",
+      "activity": 1,
       "typeId": 11535,
       "kind": "manufacturing",
       "depth": 1,
@@ -201,6 +229,8 @@
       "te": 0
     },
     {
+      "key": "11541:1",
+      "activity": 1,
       "typeId": 11541,
       "kind": "manufacturing",
       "depth": 1,
@@ -216,6 +246,8 @@
       "te": 0
     },
     {
+      "key": "11545:1",
+      "activity": 1,
       "typeId": 11545,
       "kind": "manufacturing",
       "depth": 1,
@@ -231,6 +263,8 @@
       "te": 0
     },
     {
+      "key": "11547:1",
+      "activity": 1,
       "typeId": 11547,
       "kind": "manufacturing",
       "depth": 1,
@@ -246,6 +280,8 @@
       "te": 0
     },
     {
+      "key": "11553:1",
+      "activity": 1,
       "typeId": 11553,
       "kind": "manufacturing",
       "depth": 1,
@@ -261,6 +297,8 @@
       "te": 0
     },
     {
+      "key": "11556:1",
+      "activity": 1,
       "typeId": 11556,
       "kind": "manufacturing",
       "depth": 1,
@@ -276,6 +314,8 @@
       "te": 0
     },
     {
+      "key": "12006:8",
+      "activity": 8,
       "typeId": 12006,
       "kind": "invention",
       "depth": 1,
@@ -297,6 +337,8 @@
       }
     },
     {
+      "key": "971:5",
+      "activity": 5,
       "typeId": 971,
       "kind": "copy",
       "depth": 2,
@@ -318,6 +360,8 @@
       }
     },
     {
+      "key": "16670:11",
+      "activity": 11,
       "typeId": 16670,
       "kind": "reaction",
       "depth": 2,
@@ -333,6 +377,8 @@
       "te": 0
     },
     {
+      "key": "16678:11",
+      "activity": 11,
       "typeId": 16678,
       "kind": "reaction",
       "depth": 2,
@@ -348,6 +394,8 @@
       "te": 0
     },
     {
+      "key": "16660:11",
+      "activity": 11,
       "typeId": 16660,
       "kind": "reaction",
       "depth": 3,
@@ -363,6 +411,8 @@
       "te": 0
     },
     {
+      "key": "16679:11",
+      "activity": 11,
       "typeId": 16679,
       "kind": "reaction",
       "depth": 2,
@@ -378,6 +428,8 @@
       "te": 0
     },
     {
+      "key": "16659:11",
+      "activity": 11,
       "typeId": 16659,
       "kind": "reaction",
       "depth": 3,
@@ -393,6 +445,8 @@
       "te": 0
     },
     {
+      "key": "16633:0",
+      "activity": 0,
       "typeId": 16633,
       "kind": "leaf",
       "depth": 4,
@@ -404,6 +458,8 @@
       "jobIds": []
     },
     {
+      "key": "16680:11",
+      "activity": 11,
       "typeId": 16680,
       "kind": "reaction",
       "depth": 2,
@@ -419,6 +475,8 @@
       "te": 0
     },
     {
+      "key": "16658:11",
+      "activity": 11,
       "typeId": 16658,
       "kind": "reaction",
       "depth": 3,
@@ -434,6 +492,8 @@
       "te": 0
     },
     {
+      "key": "16636:0",
+      "activity": 0,
       "typeId": 16636,
       "kind": "leaf",
       "depth": 4,
@@ -445,6 +505,8 @@
       "jobIds": []
     },
     {
+      "key": "16681:11",
+      "activity": 11,
       "typeId": 16681,
       "kind": "reaction",
       "depth": 2,
@@ -460,6 +522,8 @@
       "te": 0
     },
     {
+      "key": "16661:11",
+      "activity": 11,
       "typeId": 16661,
       "kind": "reaction",
       "depth": 3,
@@ -475,6 +539,8 @@
       "te": 0
     },
     {
+      "key": "16634:0",
+      "activity": 0,
       "typeId": 16634,
       "kind": "leaf",
       "depth": 4,
@@ -486,6 +552,8 @@
       "jobIds": []
     },
     {
+      "key": "16635:0",
+      "activity": 0,
       "typeId": 16635,
       "kind": "leaf",
       "depth": 4,
@@ -497,6 +565,8 @@
       "jobIds": []
     },
     {
+      "key": "16662:11",
+      "activity": 11,
       "typeId": 16662,
       "kind": "reaction",
       "depth": 3,
@@ -512,6 +582,8 @@
       "te": 0
     },
     {
+      "key": "16649:0",
+      "activity": 0,
       "typeId": 16649,
       "kind": "leaf",
       "depth": 4,
@@ -523,6 +595,8 @@
       "jobIds": []
     },
     {
+      "key": "16667:11",
+      "activity": 11,
       "typeId": 16667,
       "kind": "reaction",
       "depth": 3,
@@ -538,6 +612,8 @@
       "te": 0
     },
     {
+      "key": "16682:11",
+      "activity": 11,
       "typeId": 16682,
       "kind": "reaction",
       "depth": 2,
@@ -553,6 +629,8 @@
       "te": 0
     },
     {
+      "key": "16664:11",
+      "activity": 11,
       "typeId": 16664,
       "kind": "reaction",
       "depth": 3,
@@ -568,6 +646,8 @@
       "te": 0
     },
     {
+      "key": "16683:11",
+      "activity": 11,
       "typeId": 16683,
       "kind": "reaction",
       "depth": 2,
@@ -583,6 +663,8 @@
       "te": 0
     },
     {
+      "key": "16665:11",
+      "activity": 11,
       "typeId": 16665,
       "kind": "reaction",
       "depth": 3,
@@ -598,6 +680,8 @@
       "te": 0
     },
     {
+      "key": "16641:0",
+      "activity": 0,
       "typeId": 16641,
       "kind": "leaf",
       "depth": 4,
@@ -609,6 +693,8 @@
       "jobIds": []
     },
     {
+      "key": "16644:0",
+      "activity": 0,
       "typeId": 16644,
       "kind": "leaf",
       "depth": 4,
@@ -620,6 +706,8 @@
       "jobIds": []
     },
     {
+      "key": "16666:11",
+      "activity": 11,
       "typeId": 16666,
       "kind": "reaction",
       "depth": 3,
@@ -635,6 +723,8 @@
       "te": 0
     },
     {
+      "key": "4051:1",
+      "activity": 1,
       "typeId": 4051,
       "kind": "manufacturing",
       "depth": 4,
@@ -650,6 +740,8 @@
       "te": 0
     },
     {
+      "key": "16669:11",
+      "activity": 11,
       "typeId": 16669,
       "kind": "reaction",
       "depth": 3,
@@ -665,6 +757,8 @@
       "te": 0
     },
     {
+      "key": "17317:11",
+      "activity": 11,
       "typeId": 17317,
       "kind": "reaction",
       "depth": 2,
@@ -680,6 +774,8 @@
       "te": 0
     },
     {
+      "key": "16663:11",
+      "activity": 11,
       "typeId": 16663,
       "kind": "reaction",
       "depth": 3,
@@ -695,6 +791,8 @@
       "te": 0
     },
     {
+      "key": "16647:0",
+      "activity": 0,
       "typeId": 16647,
       "kind": "leaf",
       "depth": 4,
@@ -706,6 +804,8 @@
       "jobIds": []
     },
     {
+      "key": "16668:11",
+      "activity": 11,
       "typeId": 16668,
       "kind": "reaction",
       "depth": 3,
@@ -721,6 +821,8 @@
       "te": 0
     },
     {
+      "key": "16646:0",
+      "activity": 0,
       "typeId": 16646,
       "kind": "leaf",
       "depth": 4,
@@ -732,6 +834,8 @@
       "jobIds": []
     },
     {
+      "key": "16650:0",
+      "activity": 0,
       "typeId": 16650,
       "kind": "leaf",
       "depth": 4,
@@ -743,6 +847,8 @@
       "jobIds": []
     },
     {
+      "key": "17769:11",
+      "activity": 11,
       "typeId": 17769,
       "kind": "reaction",
       "depth": 3,
@@ -758,6 +864,8 @@
       "te": 0
     },
     {
+      "key": "16651:0",
+      "activity": 0,
       "typeId": 16651,
       "kind": "leaf",
       "depth": 4,
@@ -769,6 +877,8 @@
       "jobIds": []
     },
     {
+      "key": "17888:0",
+      "activity": 0,
       "typeId": 17888,
       "kind": "leaf",
       "depth": 5,
@@ -780,6 +890,8 @@
       "jobIds": []
     },
     {
+      "key": "17959:11",
+      "activity": 11,
       "typeId": 17959,
       "kind": "reaction",
       "depth": 3,
@@ -795,6 +907,8 @@
       "te": 0
     },
     {
+      "key": "16642:0",
+      "activity": 0,
       "typeId": 16642,
       "kind": "leaf",
       "depth": 4,
@@ -806,6 +920,8 @@
       "jobIds": []
     },
     {
+      "key": "17960:11",
+      "activity": 11,
       "typeId": 17960,
       "kind": "reaction",
       "depth": 3,
@@ -821,6 +937,8 @@
       "te": 0
     },
     {
+      "key": "16652:0",
+      "activity": 0,
       "typeId": 16652,
       "kind": "leaf",
       "depth": 4,
@@ -832,6 +950,8 @@
       "jobIds": []
     },
     {
+      "key": "20410:0",
+      "activity": 0,
       "typeId": 20410,
       "kind": "leaf",
       "depth": 2,
@@ -843,6 +963,8 @@
       "jobIds": []
     },
     {
+      "key": "20424:0",
+      "activity": 0,
       "typeId": 20424,
       "kind": "leaf",
       "depth": 2,
@@ -854,6 +976,8 @@
       "jobIds": []
     },
     {
+      "key": "33359:11",
+      "activity": 11,
       "typeId": 33359,
       "kind": "reaction",
       "depth": 2,
@@ -869,6 +993,8 @@
       "te": 0
     },
     {
+      "key": "4312:1",
+      "activity": 1,
       "typeId": 4312,
       "kind": "manufacturing",
       "depth": 4,
@@ -884,6 +1010,8 @@
       "te": 0
     },
     {
+      "key": "16655:11",
+      "activity": 11,
       "typeId": 16655,
       "kind": "reaction",
       "depth": 3,
@@ -899,6 +1027,8 @@
       "te": 0
     },
     {
+      "key": "4247:1",
+      "activity": 1,
       "typeId": 4247,
       "kind": "manufacturing",
       "depth": 4,
@@ -914,6 +1044,8 @@
       "te": 0
     },
     {
+      "key": "16274:0",
+      "activity": 0,
       "typeId": 16274,
       "kind": "leaf",
       "depth": 5,
@@ -925,6 +1057,8 @@
       "jobIds": []
     },
     {
+      "key": "16640:0",
+      "activity": 0,
       "typeId": 16640,
       "kind": "leaf",
       "depth": 4,
@@ -936,6 +1070,8 @@
       "jobIds": []
     },
     {
+      "key": "16643:0",
+      "activity": 0,
       "typeId": 16643,
       "kind": "leaf",
       "depth": 4,
@@ -947,6 +1083,8 @@
       "jobIds": []
     },
     {
+      "key": "17887:0",
+      "activity": 0,
       "typeId": 17887,
       "kind": "leaf",
       "depth": 5,
@@ -958,6 +1096,8 @@
       "jobIds": []
     },
     {
+      "key": "33336:11",
+      "activity": 11,
       "typeId": 33336,
       "kind": "reaction",
       "depth": 3,
@@ -973,6 +1113,8 @@
       "te": 0
     },
     {
+      "key": "4246:1",
+      "activity": 1,
       "typeId": 4246,
       "kind": "manufacturing",
       "depth": 4,
@@ -988,6 +1130,8 @@
       "te": 0
     },
     {
+      "key": "44:0",
+      "activity": 0,
       "typeId": 44,
       "kind": "leaf",
       "depth": 5,
@@ -997,9 +1141,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "44:0"
+      "rebuildKey": "44:0"
     },
     {
+      "key": "3683:0",
+      "activity": 0,
       "typeId": 3683,
       "kind": "leaf",
       "depth": 5,
@@ -1009,9 +1155,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "3683:0"
+      "rebuildKey": "3683:0"
     },
     {
+      "key": "3689:0",
+      "activity": 0,
       "typeId": 3689,
       "kind": "leaf",
       "depth": 5,
@@ -1021,9 +1169,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "3689:0"
+      "rebuildKey": "3689:0"
     },
     {
+      "key": "9832:0",
+      "activity": 0,
       "typeId": 9832,
       "kind": "leaf",
       "depth": 5,
@@ -1033,9 +1183,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "9832:0"
+      "rebuildKey": "9832:0"
     },
     {
+      "key": "9848:0",
+      "activity": 0,
       "typeId": 9848,
       "kind": "leaf",
       "depth": 5,
@@ -1045,9 +1197,11 @@
       "produced": 0,
       "surplus": 0,
       "jobIds": [],
-      "key": "9848:0"
+      "rebuildKey": "9848:0"
     },
     {
+      "key": "16272:0",
+      "activity": 0,
       "typeId": 16272,
       "kind": "leaf",
       "depth": 5,
@@ -1059,6 +1213,8 @@
       "jobIds": []
     },
     {
+      "key": "16273:0",
+      "activity": 0,
       "typeId": 16273,
       "kind": "leaf",
       "depth": 5,
@@ -1070,6 +1226,8 @@
       "jobIds": []
     },
     {
+      "key": "16275:0",
+      "activity": 0,
       "typeId": 16275,
       "kind": "leaf",
       "depth": 5,
@@ -1081,6 +1239,8 @@
       "jobIds": []
     },
     {
+      "key": "16648:0",
+      "activity": 0,
       "typeId": 16648,
       "kind": "leaf",
       "depth": 4,
@@ -1092,6 +1252,8 @@
       "jobIds": []
     },
     {
+      "key": "16653:0",
+      "activity": 0,
       "typeId": 16653,
       "kind": "leaf",
       "depth": 4,
@@ -1103,6 +1265,8 @@
       "jobIds": []
     },
     {
+      "key": "17889:0",
+      "activity": 0,
       "typeId": 17889,
       "kind": "leaf",
       "depth": 5,
@@ -5490,6 +5654,7 @@
     {
       "code": "blueprint_assumed",
       "typeId": 971,
+      "node": "971:5",
       "detail": "no blueprint snapshot lists this Tech I original; it is assumed owned at ME 0 TE 0 and costs nothing in the totals",
       "severity": "warn"
     },

@@ -47,7 +47,8 @@ type ExpandOptions struct {
 	CutCycles bool
 }
 
-// NodeKind is the kind of a graph node; the strings are the Plan node kinds.
+// NodeKind is the kind of a graph node; the strings are the Plan node kinds
+// and the Recipe kinds. The type and its seven values are frozen (doc.go).
 type NodeKind string
 
 const (

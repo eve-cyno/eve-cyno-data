@@ -49,18 +49,20 @@
 // type reachable from them on the wire, as listed in testdata/goldens/shapes/
 // nested.json (Target, Facility, Skills, PlanWarning, PlanJob, NodeDecision,
 // BlueprintInput, PlanCost, RecipeActivity and the rest); the named types
-// NodeKey, TargetGoal, Policy, Choice, PIPolicy and RigOverlap.
+// NodeKey, NodeKind, TargetGoal, Policy, Choice, PIPolicy and RigOverlap.
 //
 // The frozen constants: EngineVersion, PackFormat; the rule labels RuleTie,
 // RuleTimeRounding and RuleThirtyDay; SeverityInfo, SeverityWarn and
 // SeverityBlocking; GoalBuild and GoalKeep; PolicyBuild, PolicyBuy and
 // PolicyCheapest; ChoiceBuild, ChoiceBuy and ChoiceStock; PIPlanned and
-// PIBought; RigOverlapSum and RigOverlapStrongest; SearchBuildable,
+// PIBought; the NodeKind values KindManufacturing, KindReaction,
+// KindSchematic, KindInvention, KindCopy, KindResearch and KindLeaf (the
+// strings of PlanNode.kind and Recipe kind); RigOverlapSum and RigOverlapStrongest; SearchBuildable,
 // SearchPlannable and SearchAny; SlotManufacturing, SlotScience and
 // SlotReactions.
 //
 // Everything else exported is not frozen and may change in a minor version:
-// Expand and the graph-only types (Graph, GraphNode, ExpandOptions, NodeKind,
+// Expand and the graph-only types (Graph, GraphNode, ExpandOptions,
 // ActivityID, EdgeType, Counts and their constants); the arithmetic helpers
 // (RequiredMaterial, JobSeconds, ResearchSeconds, ThirtyDayCap,
 // InventionProbability, Attempts, AttemptsForConfidence, their Checked forms,

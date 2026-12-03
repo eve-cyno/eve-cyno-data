@@ -188,6 +188,8 @@
       ],
       "nodes": [
         {
+          "key": "1:1",
+          "activity": -100,
           "typeId": -268435456,
           "kind": "s",
           "depth": -17592186044416,
@@ -202,7 +204,7 @@
             "s"
           ],
           "marketOnly": true,
-          "key": "1:1",
+          "rebuildKey": "1:1",
           "me": -1099511627776,
           "te": -1099511627776,
           "invention": {
@@ -364,6 +366,7 @@
           "code": "s",
           "typeId": -268435456,
           "jobId": "s",
+          "node": "s",
           "detail": "s",
           "severity": "s"
         }

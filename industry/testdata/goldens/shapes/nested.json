@@ -249,6 +249,8 @@
     "rigFactorsE10": null
   },
   "industry.PlanNode": {
+    "key": "0:0",
+    "activity": 0,
     "typeId": 0,
     "kind": "",
     "depth": 0,

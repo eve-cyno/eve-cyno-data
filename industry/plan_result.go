@@ -1,6 +1,8 @@
 package industry
 
-import "sort"
+import (
+	"sort"
+)
 
 // EngineVersion is the engine version in every PlanResult and in Info. The
 // API it names is frozen (doc.go): removing or renaming a frozen name bumps
@@ -49,6 +51,11 @@ type PlanBlueprint struct {
 // the parts of the demand the user's stock and the project's work in progress
 // meet (spec 10.3); the node builds or buys the rest.
 type PlanNode struct {
+	// Key is the node's identity, "<typeId>:<activity>", always set and unique
+	// in the plan. A research node uses its blueprint type and 3 or 4; a bought
+	// leaf uses activity 0. Activity repeats the activity of the key.
+	Key         NodeKey  `json:"key"`
+	Activity    int8     `json:"activity"`
 	TypeID      int32    `json:"typeId"`
 	Kind        NodeKind `json:"kind"`
 	Depth       int      `json:"depth"`
@@ -61,10 +68,10 @@ type PlanNode struct {
 	Surplus     int64    `json:"surplus"`
 	JobIDs      []string `json:"jobIds"`
 	MarketOnly  bool     `json:"marketOnly,omitempty"`
-	// Key is the node key a decision uses to build a leaf the plan bought:
-	// "<typeId>:1" for a manufactured type, "<typeId>:0" for a planetary
-	// product. Set only on such leaves.
-	Key *NodeKey `json:"key,omitempty"`
+	// RebuildKey is the node key a decision uses to build a leaf the plan
+	// bought: "<typeId>:1" for a manufactured type, "<typeId>:0" for a
+	// planetary product. Set only on such leaves.
+	RebuildKey *NodeKey `json:"rebuildKey,omitempty"`
 	// ME and TE are the levels of the first job's blueprint. When stock covers
 	// all demand (no runs, Blueprint nil) they still show the owned original's levels.
 	ME        *int64             `json:"me,omitempty"`
@@ -305,6 +312,9 @@ type PlanWarning struct {
 	Code   string `json:"code"`
 	TypeID int32  `json:"typeId,omitempty"`
 	JobID  string `json:"jobId,omitempty"`
+	// Node is the node ("<typeId>:<activity>") a warning is about, set
+	// whenever it is about a node of the plan.
+	Node   string `json:"node,omitempty"`
 	Detail string `json:"detail"`
 	// Severity is one of SeverityInfo, SeverityWarn and SeverityBlocking, set
 	// by the code (warningSeverity) and always on the wire. Every blocking
@@ -400,6 +410,7 @@ type warnKey struct {
 	code   string
 	typeID int32
 	jobID  string
+	node   string
 	detail string
 }
 
@@ -413,8 +424,27 @@ func (w warnSet) add(code string, typeID int32, jobID, detail string) {
 	if !ok {
 		panic("industry: warning code " + code + " has no severity in warningSeverity")
 	}
-	k := warnKey{code, typeID, jobID, detail}
+	k := warnKey{code, typeID, jobID, "", detail}
 	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail, Severity: sev}
+}
+
+// addNode records a warning about a node: add, with the node on the warning
+// and in the key, so two nodes of one type (a copy and an invention node of
+// one blueprint) do not merge.
+func (w warnSet) addNode(code string, typeID int32, node NodeKey, jobID, detail string) {
+	sev, ok := warningSeverity[code]
+	if !ok {
+		panic("industry: warning code " + code + " has no severity in warningSeverity")
+	}
+	n := nodeText(node)
+	k := warnKey{code, typeID, jobID, n, detail}
+	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Node: n, Detail: detail, Severity: sev}
+}
+
+// nodeText is the text form of a node key.
+func nodeText(k NodeKey) string {
+	b, _ := k.MarshalText()
+	return string(b)
 }
 
 // warningSeverity is the severity of every warning code: a property of the
@@ -512,3 +542,6 @@ func (w warnSet) sorted() []PlanWarning {
 	})
 	return out
 }
+
+// jobNode is the node a job belongs to: its type and activity.
+func jobNode(j PlanJob) NodeKey { return NodeKey{j.TypeID, ActivityID(j.Activity)} }

@@ -277,7 +277,7 @@ func (p *planner) schedule() {
 	}
 	for _, i := range s.overflow {
 		j := res.Jobs[i]
-		p.warns.add("int64_overflow", j.TypeID, j.ID, "the job's start and seconds leave int64; its end is not exact")
+		p.warns.addNode("int64_overflow", j.TypeID, jobNode(j), j.ID, "the job's start and seconds leave int64; its end is not exact")
 		res.Totals.Incomplete = true
 	}
 	// WIP units that a target takes directly, with no job waiting for them,

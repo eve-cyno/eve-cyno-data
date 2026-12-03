@@ -192,7 +192,7 @@ func (p *planner) jobFees() int64 {
 		}
 		s, ok := addChecked(sum, f.Total)
 		if !ok {
-			p.warns.add("int64_overflow", j.TypeID, j.ID, "the fee total does not fit int64; the fee is left out of the cost")
+			p.warns.addNode("int64_overflow", j.TypeID, jobNode(*j), j.ID, "the fee total does not fit int64; the fee is left out of the cost")
 			p.res.Totals.Incomplete = true
 			continue
 		}
@@ -208,7 +208,7 @@ func (p *planner) jobFees() int64 {
 func (p *planner) feeConst(key string, j PlanJob) (int64, bool) {
 	f, ok := p.d.Fee(key)
 	if !ok {
-		p.warns.add("fee_incomplete", j.TypeID, j.ID, "the pack has no fee constant "+key+"; the job has no fee")
+		p.warns.addNode("fee_incomplete", j.TypeID, jobNode(j), j.ID, "the pack has no fee constant "+key+"; the job has no fee")
 		p.res.Totals.Incomplete = true
 		return 0, false
 	}
@@ -251,7 +251,7 @@ func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
 	structure := p.d.structureE4(fac.StructureTypeID, j.Activity, "cost")
 	rigFs, rig, fed, rok := p.costRigs(fac, j.Activity)
 	if !rok {
-		p.warns.add("rig_factor_nonpositive", j.TypeID, j.ID, fmt.Sprintf(
+		p.warns.addNode("rig_factor_nonpositive", j.TypeID, jobNode(j), j.ID, fmt.Sprintf(
 			"the cost rigs of the facility (%s) give a cost factor at or below zero under rigOverlap=%s; the job has no fee",
 			costRigText(fed), p.overlapSetting()))
 		p.res.Totals.Incomplete = true
@@ -301,7 +301,7 @@ func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
 	rate.Add(rate, flat.Mul(flat, rigD))
 	total, tok := halfUpDiv(rate.Mul(rate, bi(eiv)), new(big.Int).Mul(e18, rigD))
 	if !tok {
-		p.warns.add("int64_overflow", j.TypeID, j.ID, "the job fee does not fit int64; the job has no fee")
+		p.warns.addNode("int64_overflow", j.TypeID, jobNode(j), j.ID, "the job fee does not fit int64; the job has no fee")
 		p.res.Totals.Incomplete = true
 		return PlanJobFee{}, false
 	}
@@ -350,13 +350,13 @@ func (p *planner) jobEIV(j PlanJob) (int64, bool) {
 		// The second rounding point: HalfUp(full x base / 10000).
 		v, ok := halfUpDiv(new(big.Int).Mul(bi(full), bi(base)), big.NewInt(10000))
 		if !ok {
-			p.warns.add("int64_overflow", j.TypeID, j.ID, "the job's item value does not fit int64; the job has no fee")
+			p.warns.addNode("int64_overflow", j.TypeID, jobNode(j), j.ID, "the job's item value does not fit int64; the job has no fee")
 			p.res.Totals.Incomplete = true
 			return 0, false
 		}
 		return v, true
 	}
-	p.warns.add("fee_incomplete", j.TypeID, j.ID, "no recipe to value the job; the job has no fee")
+	p.warns.addNode("fee_incomplete", j.TypeID, jobNode(j), j.ID, "no recipe to value the job; the job has no fee")
 	p.res.Totals.Incomplete = true
 	return 0, false
 }
@@ -397,7 +397,7 @@ func (p *planner) matsEIV(j PlanJob, mats []Qty, runs int64) (int64, bool) {
 			sum, vok = addChecked(sum, v)
 		}
 		if !vok {
-			p.warns.add("int64_overflow", j.TypeID, j.ID, "the job's item value does not fit int64; the job has no fee")
+			p.warns.addNode("int64_overflow", j.TypeID, jobNode(j), j.ID, "the job's item value does not fit int64; the job has no fee")
 			p.res.Totals.Incomplete = true
 			return 0, false
 		}

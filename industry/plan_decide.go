@@ -158,7 +158,7 @@ func (c *decider) notes(p *planner) {
 			continue
 		}
 		if c.resolve(gn.Key()).Fallback {
-			p.warns.add("price_missing", gn.TypeID, "", "cheapest has no price to compare; the node is built")
+			p.warns.addNode("price_missing", gn.TypeID, gn.Key(), "", "cheapest has no price to compare; the node is built")
 			p.res.Totals.Incomplete = true
 		}
 	}
@@ -181,8 +181,8 @@ func (c *decider) notes(p *planner) {
 func (p *planner) decideNodes() {
 	for i, gn := range p.g.Nodes {
 		dem := p.demand[i]
-		pn := PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
-			JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild}
+		pn := PlanNode{Key: gn.Key(), Activity: int8(gn.Activity), TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
+			JobIDs: []string{}, MarketOnly: gn.MarketOnly, RebuildKey: gn.Rebuild}
 		left := dem
 		if gn.Kind != KindInvention && gn.Kind != KindCopy && dem <= maxDemand {
 			left = p.net(gn, &pn, dem)
@@ -194,9 +194,9 @@ func (p *planner) decideNodes() {
 			p.deps = p.deps[:deps]
 			p.res.Totals = totals
 			p.rollbackDemand()
-			pn = PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
-				JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild, Stock: pn.Stock, WIP: pn.WIP}
-			p.warns.add(be.code, gn.TypeID, "", be.detail)
+			pn = PlanNode{Key: gn.Key(), Activity: int8(gn.Activity), TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
+				JobIDs: []string{}, MarketOnly: gn.MarketOnly, RebuildKey: gn.Rebuild, Stock: pn.Stock, WIP: pn.WIP}
+			p.warns.addNode(be.code, gn.TypeID, gn.Key(), "", be.detail)
 			p.res.Totals.Incomplete = true
 		}
 		p.nodeJobs[i] = pn.JobIDs
@@ -277,7 +277,7 @@ func (p *planner) runCap(gn GraphNode, runsTotal, nodeRuns int64, terms Terms, c
 				cap = tc
 			}
 		} else {
-			p.warns.add("thirty_day_unbounded", gn.TypeID, "", "zero time per run; no thirty-day cap applied")
+			p.warns.addNode("thirty_day_unbounded", gn.TypeID, gn.Key(), "", "zero time per run; no thirty-day cap applied")
 		}
 	}
 	if pol.MaxProductionLimit && pr.MaxRuns > 0 && pr.MaxRuns < cap {
