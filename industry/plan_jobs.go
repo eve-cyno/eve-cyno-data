@@ -282,9 +282,8 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			job := PlanJob{
 				ID: fmt.Sprintf("%d:%d:%d", gn.TypeID, act, ord), TypeID: gn.TypeID, Activity: act,
 				BlueprintTypeID: pr.BlueprintID, Runs: jr, ME: sg.me, TE: sg.te,
-				Outputs: []PlanQty{{gn.TypeID, out}},
-				Modifier: PlanModifier{ME: mm.ME, StructureE4: mm.StructureE4, RigE4: tt.MaterialInfo.RigE4,
-					SecurityE4: tt.MaterialInfo.SecurityE4, RigTypeIDs: append([]int32{}, tt.RigTypeIDs...)},
+				Outputs:  []PlanQty{{gn.TypeID, out}},
+				Material: tt.MaterialBlock(), Time: tt.TimeBlock(),
 				Seconds: secs, Needs: []Need{},
 			}
 			var ins []PlanQty
@@ -361,8 +360,8 @@ func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		ID: fmt.Sprintf("%d:0:%d", gn.TypeID, p.firstOrd(gn.TypeID, 0)), TypeID: gn.TypeID, Activity: 0,
 		BlueprintTypeID: pr.BlueprintID, Runs: cycles,
 		Outputs:  []PlanQty{{gn.TypeID, produced}},
-		Modifier: PlanModifier{StructureE4: 10000, SecurityE4: 10000, RigTypeIDs: []int32{}},
-		Seconds:  seconds, Needs: []Need{},
+		Material: noFacilityTerms.MaterialBlock(), Time: noFacilityTerms.TimeBlock(),
+		Seconds: seconds, Needs: []Need{},
 	}
 	if be := p.addInputs(&job, ins, 0); be != nil {
 		return be
@@ -502,9 +501,8 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:8:%d", gn.TypeID, p.firstOrd(gn.TypeID, 8)+int64(i)), TypeID: gn.TypeID, Activity: 8,
 			BlueprintTypeID: pr.BlueprintID, Runs: runs,
-			Outputs: []PlanQty{{gn.TypeID, out}},
-			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.TimeInfo.RigE4,
-				SecurityE4: terms.TimeInfo.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
+			Outputs:  []PlanQty{{gn.TypeID, out}},
+			Material: terms.MaterialBlock(), Time: terms.TimeBlock(),
 			Seconds: secs, Needs: []Need{},
 			AttemptsRule: rule, ConfidenceE4: in.Invention.ConfidenceE4,
 		}
@@ -615,9 +613,8 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, p.firstOrd(gn.TypeID, 5)+int64(i)), TypeID: gn.TypeID, Activity: 5,
 			BlueprintTypeID: gn.TypeID, Runs: runs,
-			Outputs: []PlanQty{{gn.TypeID, 1}},
-			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.TimeInfo.RigE4,
-				SecurityE4: terms.TimeInfo.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
+			Outputs:  []PlanQty{{gn.TypeID, 1}},
+			Material: terms.MaterialBlock(), Time: terms.TimeBlock(),
 			Seconds: secs, Needs: []Need{},
 		}
 		// The copy materials are charged once per job, whatever its runs. The
@@ -760,4 +757,12 @@ func (p *planner) linkJobs() {
 			job.Needs = append(job.Needs, Need{Node: string(b), Through: got[k]})
 		}
 	}
+}
+
+// noFacilityTerms are the terms of a job with no facility (the PI schematic
+// job): neutral structure and security, no rig, no skill.
+var noFacilityTerms = Terms{
+	Material:     MaterialModifier{StructureE4: 10000},
+	Time:         TimeModifier{StructureE4: 10000},
+	MaterialRigs: noRigSet, TimeRigs: noRigSet, Overlap: RigOverlapMultiply,
 }

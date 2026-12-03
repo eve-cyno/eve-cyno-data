@@ -101,15 +101,60 @@ type PlanSuggestion struct {
 	MaterialSaved   []PlanQty `json:"materialSaved"`
 }
 
-// PlanModifier is the modifier set a job ran with. RigE4 (the sum of the used
-// rigs' bonuses) and SecurityE4 (their security multiplier) only describe the
-// rigs; the engine applies one factor per rig under rigOverlap multiply.
-type PlanModifier struct {
-	ME          int64   `json:"me"`
-	StructureE4 int64   `json:"structureE4"`
-	RigE4       int64   `json:"rigE4"`
-	SecurityE4  int64   `json:"securityE4"`
-	RigTypeIDs  []int32 `json:"rigTypeIds"`
+// PlanRigTerm is one rig a job's block lists: its type id and its own bonus
+// for the block's kind (hundredths of a percent, before the security
+// multiplier).
+type PlanRigTerm struct {
+	TypeID  int32 `json:"typeId"`
+	BonusE4 int64 `json:"bonusE4"`
+}
+
+// PlanMaterialTerms is the material side of the terms a job ran with. Every
+// job carries one (me 0 for a job with no material bonus). SecurityE4 is the
+// security multiplier the rigs share (10000 with no rig, or when they
+// differ). RigFactorsE10 are the factors the engine applied, after the
+// overlap mode (RigOverlap), each 1e10 + bonus x security.
+type PlanMaterialTerms struct {
+	ME            int64         `json:"me"`
+	StructureE4   int64         `json:"structureE4"`
+	SecurityE4    int64         `json:"securityE4"`
+	Rigs          []PlanRigTerm `json:"rigs"`
+	RigOverlap    string        `json:"rigOverlap"`
+	RigFactorsE10 []int64       `json:"rigFactorsE10"`
+}
+
+// PlanTimeTerms is the time side of the terms a job ran with. Every job
+// carries one. SkillsE4 are the skill factors of the job's time.
+type PlanTimeTerms struct {
+	TE            int64         `json:"te"`
+	SkillsE4      []int64       `json:"skillsE4"`
+	StructureE4   int64         `json:"structureE4"`
+	SecurityE4    int64         `json:"securityE4"`
+	Rigs          []PlanRigTerm `json:"rigs"`
+	RigOverlap    string        `json:"rigOverlap"`
+	RigFactorsE10 []int64       `json:"rigFactorsE10"`
+}
+
+// planRigs is rs.Rigs as a non-nil slice (the wire shows [] for no rig).
+func planRigs(rs RigSet) []PlanRigTerm {
+	return append([]PlanRigTerm{}, rs.Rigs...)
+}
+
+// nonNil64 is v as a non-nil copy.
+func nonNil64(v []int64) []int64 { return append([]int64{}, v...) }
+
+// MaterialBlock is the job's wire material block for these terms.
+func (t Terms) MaterialBlock() PlanMaterialTerms {
+	return PlanMaterialTerms{ME: t.Material.ME, StructureE4: t.Material.StructureE4,
+		SecurityE4: t.MaterialRigs.SecurityE4, Rigs: planRigs(t.MaterialRigs),
+		RigOverlap: string(t.Overlap), RigFactorsE10: nonNil64(t.Material.RigFactorsE10)}
+}
+
+// TimeBlock is the job's wire time block for these terms.
+func (t Terms) TimeBlock() PlanTimeTerms {
+	return PlanTimeTerms{TE: t.Time.TE, SkillsE4: nonNil64(t.Time.SkillsE4), StructureE4: t.Time.StructureE4,
+		SecurityE4: t.TimeRigs.SecurityE4, Rigs: planRigs(t.TimeRigs),
+		RigOverlap: string(t.Overlap), RigFactorsE10: nonNil64(t.Time.RigFactorsE10)}
 }
 
 // PlanFee is the filler fee block of a padded job: a size filler, not the job
@@ -171,17 +216,18 @@ type Need struct {
 // maximum yield, runs x runs per copy, as if every attempt succeeded;
 // PlanNode.Produced is the expectation.
 type PlanJob struct {
-	ID              string       `json:"id"`
-	TypeID          int32        `json:"typeId"`
-	Activity        int8         `json:"activity"`
-	BlueprintTypeID int32        `json:"blueprintTypeId"`
-	Runs            int64        `json:"runs"`
-	ME              int64        `json:"me"`
-	TE              int64        `json:"te"`
-	Inputs          []PlanQty    `json:"inputs"`
-	Outputs         []PlanQty    `json:"outputs"`
-	Modifier        PlanModifier `json:"modifier"`
-	Seconds         int64        `json:"seconds"`
+	ID              string            `json:"id"`
+	TypeID          int32             `json:"typeId"`
+	Activity        int8              `json:"activity"`
+	BlueprintTypeID int32             `json:"blueprintTypeId"`
+	Runs            int64             `json:"runs"`
+	ME              int64             `json:"me"`
+	TE              int64             `json:"te"`
+	Inputs          []PlanQty         `json:"inputs"`
+	Outputs         []PlanQty         `json:"outputs"`
+	Material        PlanMaterialTerms `json:"material"`
+	Time            PlanTimeTerms     `json:"time"`
+	Seconds         int64             `json:"seconds"`
 	// Needs are the prefix dependencies of the job: one entry per producer
 	// node it takes input from (and one for its own copy, for an invention
 	// job). Always present, empty when the job waits for nothing.

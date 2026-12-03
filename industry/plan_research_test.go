@@ -360,7 +360,7 @@ func TestResearchFacilityTerms(t *testing.T) {
 	require.NoError(t, err)
 	te := researchJob(t, r, "2001:3:1")
 	require.Equal(t, int64(3570), te.Seconds)
-	require.Equal(t, int64(8500), te.Modifier.StructureE4)
+	require.Equal(t, int64(8500), te.Time.StructureE4)
 	in.Research = nil
 	r, err = Plan(d, in, Snapshots{})
 	require.NoError(t, err)

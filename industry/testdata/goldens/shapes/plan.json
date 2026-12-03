@@ -245,13 +245,37 @@
               "quantity": -1099511627776
             }
           ],
-          "modifier": {
+          "material": {
             "me": -1099511627776,
             "structureE4": -1099511627776,
-            "rigE4": -1099511627776,
             "securityE4": -1099511627776,
-            "rigTypeIds": [
-              -268435456
+            "rigs": [
+              {
+                "typeId": -268435456,
+                "bonusE4": -1099511627776
+              }
+            ],
+            "rigOverlap": "s",
+            "rigFactorsE10": [
+              -1099511627776
+            ]
+          },
+          "time": {
+            "te": -1099511627776,
+            "skillsE4": [
+              -1099511627776
+            ],
+            "structureE4": -1099511627776,
+            "securityE4": -1099511627776,
+            "rigs": [
+              {
+                "typeId": -268435456,
+                "bonusE4": -1099511627776
+              }
+            ],
+            "rigOverlap": "s",
+            "rigFactorsE10": [
+              -1099511627776
             ]
           },
           "seconds": -1099511627776,

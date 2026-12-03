@@ -91,7 +91,7 @@ func TestFacilityTermsSecurityTimeAndHighsec(t *testing.T) {
 
 	f.Security = "high"
 	tm = d.FacilityTerms(1, 1, f, 0, 0, sk)
-	require.Equal(t, int64(10000), tm.MaterialInfo.SecurityE4)
+	require.Equal(t, int64(10000), tm.MaterialRigs.SecurityE4)
 
 	// Reactor rig is null-only: nothing in high, a warning, no rig id.
 	rf := Facility{StructureTypeID: 300, RigTypeIDs: []int32{200}, Security: "high"}
@@ -134,7 +134,7 @@ func TestApplicableRigsBonusFollowsRowAttr(t *testing.T) {
 	require.Equal(t, int64(-37000), d.ApplicableRigs(1, 1)[0].BonusE4)
 	require.Equal(t, int64(-20000), d.ApplicableRigs(2, 1)[0].BonusE4)
 	tm := d.FacilityTerms(1, 1, Facility{RigTypeIDs: []int32{400}, Security: "null"}, 0, 0, Skills{})
-	require.Equal(t, int64(-37000), tm.MaterialInfo.RigE4)
+	require.Equal(t, int64(-37000), termBonusSum(tm.MaterialRigs.Rigs))
 }
 
 // testSkills are the six job-time skills of the real pack (attributes 440,
@@ -336,7 +336,7 @@ func TestRigUnknownWarns(t *testing.T) {
 	tm := d.FacilityTerms(1, 1, Facility{StructureTypeID: 35825, RigTypeIDs: []int32{100, 4242}, Security: "null"}, 0, 0, Skills{})
 	require.Equal(t, []string{"rig_unknown"}, tm.Warnings)
 	require.Equal(t, []int32{100}, tm.RigTypeIDs)
-	require.Equal(t, int64(-20000), tm.MaterialInfo.RigE4)
+	require.Equal(t, int64(-20000), termBonusSum(tm.MaterialRigs.Rigs))
 }
 
 func TestRigSizeMismatchIgnored(t *testing.T) {
@@ -404,7 +404,8 @@ func TestFacilityTermsOverlapMultiplyDefault(t *testing.T) {
 	require.Equal(t, []string{"rig_overlap"}, tm.Warnings)
 	require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{100, 101}}}, tm.Overlaps)
 	// The wire summary folds the used rigs: -2 x 20000 at x2.1.
-	require.Equal(t, RigInfo{RigE4: -40000, SecurityE4: 21000}, tm.MaterialInfo)
+	require.Equal(t, int64(-40000), termBonusSum(tm.MaterialRigs.Rigs))
+	require.Equal(t, int64(21000), tm.MaterialRigs.SecurityE4)
 	explicit := d.FacilityTermsOpt(1, 1, overlapFacility(), 10, 0, Skills{}, TermOptions{Overlap: RigOverlapMultiply})
 	require.Equal(t, tm, explicit)
 }
@@ -438,10 +439,10 @@ func TestFacilityTermsOverlapStrongestPicksLargerBonus(t *testing.T) {
 	for _, ids := range [][]int32{{100, 103}, {103, 100}} {
 		f := Facility{StructureTypeID: 35825, RigTypeIDs: ids, Security: "null"}
 		tm := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
-		require.Equal(t, int64(-20000), tm.MaterialInfo.RigE4, "%v", ids)
+		require.Equal(t, int64(-20000), termBonusSum(tm.MaterialRigs.Rigs), "%v", ids)
 		require.Equal(t, []int32{100}, tm.RigTypeIDs, "%v", ids)
 		both := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{})
-		require.Equal(t, int64(-30000), both.MaterialInfo.RigE4, "%v", ids)
+		require.Equal(t, int64(-30000), termBonusSum(both.MaterialRigs.Rigs), "%v", ids)
 		require.Equal(t, []int32{100, 103}, both.RigTypeIDs, "%v", ids)
 	}
 }
@@ -451,19 +452,22 @@ func TestFacilityTermsOverlapSingleRigBothModes(t *testing.T) {
 	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{100}, Security: "null"}
 	a := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapSum})
 	b := d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
+	require.Equal(t, RigOverlapSum, a.Overlap)
+	require.Equal(t, RigOverlapStrongest, b.Overlap)
+	a.Overlap, b.Overlap = "", ""
 	require.Equal(t, a, b)
-	require.Equal(t, int64(-20000), a.MaterialInfo.RigE4)
+	require.Equal(t, int64(-20000), termBonusSum(a.MaterialRigs.Rigs))
 	require.Empty(t, a.Warnings)
 	require.Empty(t, a.Overlaps)
 	// 1 - 0.042 = 9580
-	require.Equal(t, int64(9580), 10000+a.MaterialInfo.RigE4*a.MaterialInfo.SecurityE4/1_000_000)
+	require.Equal(t, int64(9580), 10000+termBonusSum(a.MaterialRigs.Rigs)*a.MaterialRigs.SecurityE4/1_000_000)
 }
 
 func TestFacilityTermsOverlapUnusedRigsDoNotWarn(t *testing.T) {
 	d := facPack(t)
 	// Rig 101 has no time row: only one rig applies to the time kind.
 	tm := d.FacilityTerms(1, 1, overlapFacility(), 0, 0, Skills{})
-	require.Equal(t, int64(-200000), tm.TimeInfo.RigE4)
+	require.Equal(t, int64(-200000), termBonusSum(tm.TimeRigs.Rigs))
 	for _, o := range tm.Overlaps {
 		require.NotEqual(t, "time", o.Kind)
 	}
@@ -529,8 +533,8 @@ func TestRigFilterZeroRowsApplyToAllProducts(t *testing.T) {
 	f.Security = "null"
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Empty(t, tm.Warnings)
-	require.Equal(t, int64(-200000), tm.TimeInfo.RigE4)
-	require.Equal(t, int64(21000), tm.TimeInfo.SecurityE4)
+	require.Equal(t, int64(-200000), termBonusSum(tm.TimeRigs.Rigs))
+	require.Equal(t, int64(21000), tm.TimeRigs.SecurityE4)
 	// A cost-only filter-0 row changes nothing and warns of nothing.
 	f.RigTypeIDs = []int32{112}
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
@@ -561,7 +565,7 @@ func TestRigStrongestOfTwoFilterRows(t *testing.T) {
 	for _, id := range []int32{107, 108} {
 		f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{id}, Security: "null"}
 		tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
-		require.Equal(t, int64(-30000), tm.MaterialInfo.RigE4, "%d", id)
+		require.Equal(t, int64(-30000), termBonusSum(tm.MaterialRigs.Rigs), "%d", id)
 		require.Equal(t, []int32{id}, tm.RigTypeIDs, "%d", id)
 		require.Empty(t, tm.Warnings, "%d", id)
 		require.Empty(t, tm.Overlaps, "%d", id)

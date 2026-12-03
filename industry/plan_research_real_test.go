@@ -91,9 +91,9 @@ func TestRealResearchAndCopyRigTerm(t *testing.T) {
 	for _, j := range r.Jobs {
 		if j.Activity == 3 || j.Activity == 4 {
 			seen++
-			require.Equal(t, int64(-240000), j.Modifier.RigE4, j.ID)
-			require.Equal(t, int64(21000), j.Modifier.SecurityE4, j.ID)
-			require.Equal(t, []int32{37182}, j.Modifier.RigTypeIDs, j.ID)
+			require.Equal(t, int64(-240000), termBonusSum(j.Time.Rigs), j.ID)
+			require.Equal(t, int64(21000), j.Time.SecurityE4, j.ID)
+			require.Equal(t, []int32{37182}, termRigIDs(j.Time.Rigs), j.ID)
 		}
 	}
 	require.Equal(t, 2, seen)
@@ -106,8 +106,8 @@ func TestRealResearchAndCopyRigTerm(t *testing.T) {
 	for _, j := range r.Jobs {
 		if j.Activity == 5 {
 			seen++
-			require.Equal(t, int64(-240000), j.Modifier.RigE4, j.ID)
-			require.Equal(t, int64(21000), j.Modifier.SecurityE4, j.ID)
+			require.Equal(t, int64(-240000), termBonusSum(j.Time.Rigs), j.ID)
+			require.Equal(t, int64(21000), j.Time.SecurityE4, j.ID)
 		}
 	}
 	require.NotZero(t, seen)

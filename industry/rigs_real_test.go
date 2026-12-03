@@ -69,8 +69,8 @@ func TestRealRigWithoutSecurityScaleWarns(t *testing.T) {
 		for _, w := range tm.Warnings {
 			if w == "rig_unmodelled" {
 				found = true
-				require.Equal(t, int64(0), tm.MaterialInfo.RigE4)
-				require.Equal(t, int64(0), tm.TimeInfo.RigE4)
+				require.Equal(t, int64(0), termBonusSum(tm.MaterialRigs.Rigs))
+				require.Equal(t, int64(0), termBonusSum(tm.TimeRigs.Rigs))
 			}
 		}
 	}
@@ -99,8 +99,8 @@ func TestRealXLScienceRigResearch(t *testing.T) {
 			tm := d.FacilityTerms(prod, act, f, 0, 0, industry.Skills{})
 			require.Empty(t, tm.Warnings, "act %d %s", act, c.sec)
 			require.Equal(t, []int32{37182}, tm.RigTypeIDs, "act %d %s", act, c.sec)
-			require.Equal(t, int64(-240000), tm.TimeInfo.RigE4, "act %d %s", act, c.sec)
-			require.Equal(t, c.e4, tm.TimeInfo.SecurityE4, "act %d %s", act, c.sec)
+			require.Equal(t, int64(-240000), termBonusSum(tm.TimeRigs.Rigs), "act %d %s", act, c.sec)
+			require.Equal(t, c.e4, tm.TimeRigs.SecurityE4, "act %d %s", act, c.sec)
 			require.Equal(t, int64(7000), tm.Time.StructureE4, "act %d %s", act, c.sec)
 		}
 	}

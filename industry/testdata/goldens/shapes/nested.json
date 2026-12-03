@@ -208,12 +208,22 @@
     "te": 0,
     "inputs": null,
     "outputs": null,
-    "modifier": {
+    "material": {
       "me": 0,
       "structureE4": 0,
-      "rigE4": 0,
       "securityE4": 0,
-      "rigTypeIds": null
+      "rigs": null,
+      "rigOverlap": "",
+      "rigFactorsE10": null
+    },
+    "time": {
+      "te": 0,
+      "skillsE4": null,
+      "structureE4": 0,
+      "securityE4": 0,
+      "rigs": null,
+      "rigOverlap": "",
+      "rigFactorsE10": null
     },
     "seconds": 0,
     "needs": null,
@@ -230,12 +240,13 @@
     "alpha": 0,
     "total": 0
   },
-  "industry.PlanModifier": {
+  "industry.PlanMaterialTerms": {
     "me": 0,
     "structureE4": 0,
-    "rigE4": 0,
     "securityE4": 0,
-    "rigTypeIds": null
+    "rigs": null,
+    "rigOverlap": "",
+    "rigFactorsE10": null
   },
   "industry.PlanNode": {
     "typeId": 0,
@@ -304,6 +315,10 @@
     "slotLoad": null,
     "slotPeak": null
   },
+  "industry.PlanRigTerm": {
+    "typeId": 0,
+    "bonusE4": 0
+  },
   "industry.PlanRules": {
     "tie": "",
     "timeRounding": "",
@@ -320,6 +335,15 @@
     "toLevel": 0,
     "seconds": 0,
     "materialSaved": null
+  },
+  "industry.PlanTimeTerms": {
+    "te": 0,
+    "skillsE4": null,
+    "structureE4": 0,
+    "securityE4": 0,
+    "rigs": null,
+    "rigOverlap": "",
+    "rigFactorsE10": null
   },
   "industry.PlanTotals": {
     "jobs": 0,

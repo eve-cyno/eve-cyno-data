@@ -351,12 +351,24 @@
           "quantity": 20000
         }
       ],
-      "modifier": {
+      "material": {
         "me": 0,
         "structureE4": 10000,
-        "rigE4": 0,
         "securityE4": 10000,
-        "rigTypeIds": []
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          8000
+        ],
+        "structureE4": 7500,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
       },
       "seconds": 648000,
       "needs": [
@@ -412,12 +424,24 @@
           "quantity": 10000
         }
       ],
-      "modifier": {
+      "material": {
         "me": 0,
         "structureE4": 10000,
-        "rigE4": 0,
         "securityE4": 10000,
-        "rigTypeIds": []
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          8000
+        ],
+        "structureE4": 7500,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
       },
       "seconds": 324000,
       "needs": [
@@ -457,12 +481,24 @@
           "quantity": 10000
         }
       ],
-      "modifier": {
+      "material": {
         "me": 0,
         "structureE4": 10000,
-        "rigE4": 0,
         "securityE4": 10000,
-        "rigTypeIds": []
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          8000
+        ],
+        "structureE4": 7500,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
       },
       "seconds": 324000,
       "needs": [
@@ -526,12 +562,25 @@
           "quantity": 760
         }
       ],
-      "modifier": {
+      "material": {
         "me": 0,
         "structureE4": 9900,
-        "rigE4": 0,
         "securityE4": 10000,
-        "rigTypeIds": []
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          8000,
+          8500
+        ],
+        "structureE4": 8500,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
       },
       "seconds": 9884,
       "needs": [],
@@ -566,12 +615,24 @@
           "quantity": 10000
         }
       ],
-      "modifier": {
+      "material": {
         "me": 0,
         "structureE4": 10000,
-        "rigE4": 0,
         "securityE4": 10000,
-        "rigTypeIds": []
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          8000
+        ],
+        "structureE4": 7500,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
       },
       "seconds": 324000,
       "needs": [
@@ -611,12 +672,24 @@
           "quantity": 10000
         }
       ],
-      "modifier": {
+      "material": {
         "me": 0,
         "structureE4": 10000,
-        "rigE4": 0,
         "securityE4": 10000,
-        "rigTypeIds": []
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          8000
+        ],
+        "structureE4": 7500,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
       },
       "seconds": 324000,
       "needs": [
@@ -680,12 +753,25 @@
           "quantity": 760
         }
       ],
-      "modifier": {
+      "material": {
         "me": 0,
         "structureE4": 9900,
-        "rigE4": 0,
         "securityE4": 10000,
-        "rigTypeIds": []
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          8000,
+          8500
+        ],
+        "structureE4": 8500,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
       },
       "seconds": 9884,
       "needs": [],

@@ -106,8 +106,8 @@ func TestRigOverlapInventionAndCopyTime(t *testing.T) {
 		require.Equal(t, int64(8), ij[0].Runs)
 		require.Equal(t, tc.inv, ij[0].Seconds, "invention %q", tc.ov)
 		require.Equal(t, tc.copy, cj[0].Seconds, "copy %q", tc.ov)
-		require.Equal(t, tc.rigs, ij[0].Modifier.RigTypeIDs, "%q", tc.ov)
-		require.Equal(t, tc.rigs, cj[0].Modifier.RigTypeIDs, "%q", tc.ov)
+		require.Equal(t, tc.rigs, termRigIDs(ij[0].Time.Rigs), "%q", tc.ov)
+		require.Equal(t, tc.rigs, termRigIDs(cj[0].Time.Rigs), "%q", tc.ov)
 		require.NotEmpty(t, warnCodes(r, "rig_overlap"))
 		require.Len(t, ruleWarnings(r, "rig_overlap"), 1)
 	}
@@ -136,9 +136,9 @@ func TestRigOverlapMultiplyDefault(t *testing.T) {
 		js := jobsOf(r, 1001)
 		require.Len(t, js, 1)
 		require.Equal(t, c.want, qtyOf(js[0].Inputs, 3001), "%q", c.ov)
-		require.Equal(t, int64(-40000), js[0].Modifier.RigE4)
-		require.Equal(t, int64(21000), js[0].Modifier.SecurityE4)
-		require.Equal(t, []int32{5001, 5002}, js[0].Modifier.RigTypeIDs)
+		require.Equal(t, int64(-40000), termBonusSum(js[0].Material.Rigs))
+		require.Equal(t, int64(21000), js[0].Material.SecurityE4)
+		require.Equal(t, []int32{5001, 5002}, termRigIDs(js[0].Material.Rigs))
 		require.False(t, r.Totals.Incomplete)
 	}
 }
@@ -150,8 +150,8 @@ func TestRigOverlapStrongest(t *testing.T) {
 	js := jobsOf(r, 1001)
 	require.Len(t, js, 1)
 	require.Equal(t, int64(854), qtyOf(js[0].Inputs, 3001))
-	require.Equal(t, int64(-20000), js[0].Modifier.RigE4)
-	require.Equal(t, []int32{5001}, js[0].Modifier.RigTypeIDs)
+	require.Equal(t, int64(-20000), termBonusSum(js[0].Material.Rigs))
+	require.Equal(t, []int32{5001}, termRigIDs(js[0].Material.Rigs))
 	for _, ov := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
 		one := jobsOf(rigPlan(t, ov, 5001), 1001)
 		require.Equal(t, int64(854), qtyOf(one[0].Inputs, 3001), "%q", ov)
@@ -421,4 +421,22 @@ func TestRigStrongestNamesOverflowRig(t *testing.T) {
 	require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{5002}}}, tm.NonPositive)
 	require.Equal(t, []int32{5002}, tm.RigTypeIDs)
 	require.Nil(t, tm.Material.RigFactorsE10)
+}
+
+// termRigIDs are the type ids of a wire block's rigs.
+func termRigIDs(rs []PlanRigTerm) []int32 {
+	out := []int32{}
+	for _, r := range rs {
+		out = append(out, r.TypeID)
+	}
+	return out
+}
+
+// termBonusSum is the sum of the raw bonuses of a wire block's rigs.
+func termBonusSum(rs []PlanRigTerm) int64 {
+	var n int64
+	for _, r := range rs {
+		n += r.BonusE4
+	}
+	return n
 }

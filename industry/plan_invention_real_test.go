@@ -299,7 +299,7 @@ func TestInventionScienceRigFilterZeroIshtar(t *testing.T) {
 		var sum int64
 		for _, j := range inventionJobs(r) {
 			sum += j.Seconds
-			require.Equal(t, []int32{43880}, j.Modifier.RigTypeIDs, c.sec)
+			require.Equal(t, []int32{43880}, termRigIDs(j.Time.Rigs), c.sec)
 		}
 		require.Equal(t, c.want, sum, c.sec)
 		require.NotEqual(t, int64(2939895), sum, c.sec)

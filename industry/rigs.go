@@ -186,19 +186,24 @@ type Terms struct {
 	Overlaps    []RigOverlapNote
 	NonPositive []RigOverlapNote
 	Warnings    []string
-	// MaterialInfo and TimeInfo are the (sum of bonuses, security
-	// multiplier) pairs of the rigs used, as combineRigs folds them, for the
-	// wire modifier only (information; nothing computes with them).
-	MaterialInfo, TimeInfo RigInfo
+	// MaterialRigs and TimeRigs are the rigs used for each kind, as the
+	// job's wire blocks list them (information; nothing computes with them).
+	MaterialRigs, TimeRigs RigSet
+	// Overlap is the effective rig overlap mode of the call (multiply when
+	// the option was empty).
+	Overlap RigOverlap
 }
 
-// RigInfo is the wire summary of the rigs of one kind: RigE4 the sum of
-// their bonuses and SecurityE4 the security multiplier (10000 with no rig, or
-// when mixed multipliers fold into RigE4).
-type RigInfo struct{ RigE4, SecurityE4 int64 }
+// RigSet is the wire summary of the rigs of one kind: the rigs used (by type
+// id, with their raw bonus) and SecurityE4, the security multiplier they
+// share (10000 with no rig, or when the rigs' multipliers differ).
+type RigSet struct {
+	Rigs       []PlanRigTerm
+	SecurityE4 int64
+}
 
-// noRigInfo is the RigInfo of a kind with no rig.
-var noRigInfo = RigInfo{SecurityE4: 10000}
+// noRigSet is the RigSet of a kind with no rig.
+var noRigSet = RigSet{SecurityE4: 10000}
 
 const (
 	attrSecHigh = 2355
@@ -586,7 +591,7 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 	}
 
 	used := map[int32]bool{}
-	info := map[string]RigInfo{"material": noRigInfo, "time": noRigInfo}
+	info := map[string]RigSet{"material": noRigSet, "time": noRigSet}
 	var overlaps, nonPos []RigOverlapNote
 	for _, kind := range []string{"material", "time"} {
 		rigs := make([]pick, 0, len(chosen[kind]))
@@ -633,16 +638,18 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			}
 			nonPos = append(nonPos, note)
 		}
-		rig, sec := combineRigs(func() (b, s []int64) {
+		_, sec := combineRigs(func() (b, s []int64) {
 			for _, p := range rigs {
 				b, s = append(b, p.bonus), append(s, p.sec)
 			}
 			return
 		}())
+		set := RigSet{SecurityE4: sec}
 		for _, p := range rigs {
 			used[p.rig] = true
+			set.Rigs = append(set.Rigs, PlanRigTerm{TypeID: p.rig, BonusE4: p.bonus})
 		}
-		info[kind] = RigInfo{rig, sec}
+		info[kind] = set
 		if kind == "material" {
 			mm.RigFactorsE10 = factors
 		} else {
@@ -650,7 +657,10 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 		}
 	}
 	t := Terms{Material: mm, Time: tm, CostE4: costE4, Overlaps: overlaps, NonPositive: nonPos,
-		MaterialInfo: info["material"], TimeInfo: info["time"]}
+		MaterialRigs: info["material"], TimeRigs: info["time"], Overlap: o.Overlap}
+	if t.Overlap == "" {
+		t.Overlap = RigOverlapMultiply
+	}
 	for id := range used {
 		t.RigTypeIDs = append(t.RigTypeIDs, id)
 	}
@@ -660,7 +670,7 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 }
 
 // combineRigs folds rig bonuses into one (RigE4, SecurityE4) pair, the wire
-// summary of the rigs used (RigInfo); the arithmetic uses rigFactors. The
+// summary of the rigs used (RigSet.SecurityE4); the arithmetic uses rigFactors. The
 // pair stands for 1 + sum(bonus_i x sec_i). When every rig has the same multiplier
 // (the normal case: one security class) the sum of bonuses and that
 // multiplier are exact. Otherwise the products fold into RigE4 with

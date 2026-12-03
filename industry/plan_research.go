@@ -126,8 +126,7 @@ func (p *planner) planResearch() {
 		job := PlanJob{
 			ID: id, TypeID: rq.Blueprint, Activity: rq.Activity, BlueprintTypeID: rq.Blueprint, Runs: 1,
 			Inputs: merged, Outputs: []PlanQty{},
-			Modifier: PlanModifier{StructureE4: mm.Time.StructureE4, RigE4: mm.TimeInfo.RigE4,
-				SecurityE4: mm.TimeInfo.SecurityE4, RigTypeIDs: append([]int32{}, mm.RigTypeIDs...)},
+			Material: mm.MaterialBlock(), Time: mm.TimeBlock(),
 			Seconds: pl.secs, Needs: []Need{},
 		}
 		p.termWarnings(mm, rq.Blueprint)
