@@ -136,9 +136,6 @@ func TestPlanRejectsBadInput(t *testing.T) {
 	in.PI = "maybe"
 	_, err = Plan(d, in)
 	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
-	in.PI = ""
-	_, err = Plan(d, in)
-	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
 }
 
 func TestPlanMiniInventionAndSchematicAndReaction(t *testing.T) {

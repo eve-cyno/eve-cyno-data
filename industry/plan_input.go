@@ -43,18 +43,28 @@ type ResearchRequest struct {
 	ToLevel   int64 `json:"toLevel"`
 }
 
-// PlanInput is the whole request of one plan.
+// NodeDecision is the per-node override of a plan. PI replaces the global PI
+// policy for a planetary product; empty keeps the global policy.
+type NodeDecision struct {
+	PI PIPolicy `json:"pi,omitempty"`
+}
+
+// PlanInput is the whole request of one plan. PI is the global policy for
+// planetary products, "planned" or "bought"; empty means bought, so PI is a
+// leaf by default. Decisions overrides it per node, keyed by the node key
+// (product type id, activity 0).
 type PlanInput struct {
-	Targets       []Target       `json:"targets"`
-	PI            PIPolicy       `json:"pi"`
-	ME            int64          `json:"me"`
-	TE            int64          `json:"te"`
-	Split         SplitPolicy    `json:"split"`
-	Manufacturing Facility       `json:"manufacturing"`
-	Reactions     Facility       `json:"reactions"`
-	Skills        Skills         `json:"skills"`
-	Invention     InventionInput `json:"invention"`
-	Pad           bool           `json:"pad"`
+	Targets       []Target                 `json:"targets"`
+	PI            PIPolicy                 `json:"pi"`
+	Decisions     map[NodeKey]NodeDecision `json:"decisions,omitempty"`
+	ME            int64                    `json:"me"`
+	TE            int64                    `json:"te"`
+	Split         SplitPolicy              `json:"split"`
+	Manufacturing Facility                 `json:"manufacturing"`
+	Reactions     Facility                 `json:"reactions"`
+	Skills        Skills                   `json:"skills"`
+	Invention     InventionInput           `json:"invention"`
+	Pad           bool                     `json:"pad"`
 	// Research lists the research jobs to plan; empty plans none.
 	Research []ResearchRequest `json:"research,omitempty"`
 }
@@ -81,8 +91,13 @@ func validate(in PlanInput) error {
 			return badf("target %d quantity %d out of range", t.TypeID, t.Quantity)
 		}
 	}
-	if in.PI != PIPlanned && in.PI != PIBought {
+	if in.PI != "" && in.PI != PIPlanned && in.PI != PIBought {
 		return badf("pi policy %q is neither planned nor bought", in.PI)
+	}
+	for k, dc := range in.Decisions {
+		if dc.PI != "" && dc.PI != PIPlanned && dc.PI != PIBought {
+			return badf("decision %d:%d has a pi policy that is neither planned nor bought", k.Type, k.Activity)
+		}
 	}
 	if in.ME < 0 || in.ME > 10 {
 		return badf("me %d out of range 0..10", in.ME)

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // Target is a type to build and how many of it.
@@ -23,7 +25,11 @@ const (
 
 // ExpandOptions are the recipe-graph options.
 type ExpandOptions struct {
-	PI        PIPolicy
+	PI PIPolicy
+	// PINodes overrides PI for one product type id: the policy of a node is
+	// PINodes[id] when set and not empty, else PI. The empty policy is
+	// "bought", the default: PI is a leaf unless asked for.
+	PINodes   map[int32]PIPolicy
 	Invention bool
 	// Decryptor is the decryptor type id every invention node consumes, 0 for none.
 	Decryptor int32
@@ -65,6 +71,26 @@ const (
 type NodeKey struct {
 	Type     int32
 	Activity ActivityID
+}
+
+// MarshalText writes the key as "<typeId>:<activityId>", the form of a JSON map key.
+func (k NodeKey) MarshalText() ([]byte, error) {
+	return []byte(strconv.FormatInt(int64(k.Type), 10) + ":" + strconv.FormatInt(int64(k.Activity), 10)), nil
+}
+
+// UnmarshalText reads the form MarshalText writes.
+func (k *NodeKey) UnmarshalText(b []byte) error {
+	t, a, ok := strings.Cut(string(b), ":")
+	if !ok {
+		return errors.New("node key must be <typeId>:<activityId>")
+	}
+	ti, err1 := strconv.ParseInt(t, 10, 32)
+	ai, err2 := strconv.ParseInt(a, 10, 8)
+	if err1 != nil || err2 != nil {
+		return errors.New("node key must be <typeId>:<activityId>")
+	}
+	*k = NodeKey{int32(ti), ActivityID(ai)}
+	return nil
 }
 
 func (k NodeKey) less(o NodeKey) bool {
@@ -136,8 +162,14 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 
 	// choose is the recipe a type is built by, none when it is bought.
 	choose := func(id int32) (Producer, bool) {
+		pi := o.PI
+		if v := o.PINodes[id]; v != "" {
+			pi = v
+		}
 		for _, p := range d.Producers(id) {
-			if p.Kind == ProducerSchematic && o.PI == PIBought {
+			// PI is a leaf unless planned. A market-only type is a leaf
+			// under any policy: it has no SDE source worth planning.
+			if p.Kind == ProducerSchematic && (pi != PIPlanned || d.IsMarketOnly(id)) {
 				continue
 			}
 			return p, true

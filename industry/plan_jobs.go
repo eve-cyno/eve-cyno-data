@@ -86,29 +86,46 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) error {
 }
 
 // schematic plans a planetary schematic node: one job of all its cycles.
+// Cycles are ceil(demand / output per cycle), rounded once for the whole
+// node; each input demand is cycles x its quantity per cycle. A product that
+// leaves int64 gives the node a blocking int64_overflow warning, no job and no
+// demand on its inputs (ruling 1).
 func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) error {
 	pr := gn.Producer
+	if dem <= 0 {
+		return nil
+	}
 	cycles := ceilDiv64(dem, pr.OutQty)
+	produced, ok := mulChecked(cycles, pr.OutQty)
+	seconds, ok2 := mulChecked(cycles, pr.Time)
+	ins := make([]PlanQty, 0, len(pr.Inputs))
+	for _, q := range pr.Inputs {
+		n, ok3 := mulChecked(cycles, q.N)
+		ok = ok && ok3
+		ins = append(ins, PlanQty{q.Type, n})
+	}
+	total, ok4 := addChecked(p.res.Totals.SchematicCycles, cycles)
+	if !ok || !ok2 || !ok4 {
+		p.warns.addBlocking("int64_overflow", gn.TypeID, "",
+			"the schematic cycles or their inputs leave int64; the node has no job")
+		return nil
+	}
 	pn.Runs, pn.UnitsPerRun = cycles, pr.OutQty
-	pn.Produced = cycles * pr.OutQty
-	pn.Surplus = pn.Produced - dem
+	pn.Produced = produced
+	pn.Surplus = produced - dem
 	job := PlanJob{
 		ID: fmt.Sprintf("%d:0:1", gn.TypeID), TypeID: gn.TypeID, Activity: 0,
 		BlueprintTypeID: pr.BlueprintID, Runs: cycles,
-		Outputs:  []PlanQty{{gn.TypeID, pn.Produced}},
+		Outputs:  []PlanQty{{gn.TypeID, produced}},
 		Modifier: PlanModifier{StructureE4: 10000, SecurityE4: 10000, RigTypeIDs: []int32{}},
-		Seconds:  cycles * pr.Time, DependsOn: []string{},
-	}
-	var ins []PlanQty
-	for _, q := range pr.Inputs {
-		ins = append(ins, PlanQty{q.Type, cycles * q.N})
+		Seconds:  seconds, DependsOn: []string{},
 	}
 	if err := p.addInputs(&job, ins, 0); err != nil {
 		return err
 	}
 	p.res.Jobs = append(p.res.Jobs, job)
 	pn.JobIDs = append(pn.JobIDs, job.ID)
-	p.res.Totals.SchematicCycles += cycles
+	p.res.Totals.SchematicCycles = total
 	return nil
 }
 
