@@ -123,7 +123,7 @@ func TestCapitalRealRevelationNeedsShipyard(t *testing.T) {
 
 // The capital rule follows the Capital Ships filter, not one group: a carrier
 // (Archon 547), a force auxiliary (Minokawa 1538) and a capital industrial
-// (Rorqual 883) are blocked in a Raitaru and pass in an Azbel and a Keepstar.
+// (Rorqual 883) are blocked in a Raitaru and pass in an Azbel, a Fortizar and a Keepstar.
 func TestCapitalRealOtherHullGroups(t *testing.T) {
 	d := realPack(t)
 	rea := industry.Facility{Security: "null"}
@@ -133,7 +133,7 @@ func TestCapitalRealOtherHullGroups(t *testing.T) {
 		require.True(t, ok, "type %d", typ)
 		require.Equal(t, industry.SeverityBlocking, w.Severity)
 		require.True(t, r.Totals.Incomplete)
-		for _, st := range []int32{realAzbel, realSotiyo, 35834} {
+		for _, st := range []int32{realAzbel, realSotiyo, 35833, 35834} {
 			_, on = validateWarns(t, d, typ, industry.Facility{StructureTypeID: st, Security: "null"}, rea)
 			require.NotContains(t, on, "capital_requires_35881", "type %d in %d", typ, st)
 		}

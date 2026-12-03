@@ -18,6 +18,8 @@ const (
 	vShipRig = 5102 // size 4, filter 3 (ships), manufacturing
 	vReactRg = 5103 // size 3, the capital filter 11, reactions only
 	vMixRg   = 5104 // size 3, manufacturing: filter 11, then filter 3
+	vAnyRg   = 5105 // size 3, manufacturing, no target filter
+	vDualRg  = 5106 // size 3, manufacturing: filter 11, then filter 7, both exclude a titan
 	vTitan2  = 1304 // group 30, built from a supercarrier (the child of a blocked node)
 )
 
@@ -38,6 +40,8 @@ func validatePack(t *testing.T) *Data {
 			map[string]any{"ID": float64(vShipRig), "Group": float64(1859), "Category": float64(66), "Name": "Mini Ship Rig"},
 			map[string]any{"ID": float64(vReactRg), "Group": float64(1859), "Category": float64(66), "Name": "Mini Reaction Rig"},
 			map[string]any{"ID": float64(vMixRg), "Group": float64(1859), "Category": float64(66), "Name": "Mini Mixed Rig"},
+			map[string]any{"ID": float64(vAnyRg), "Group": float64(1859), "Category": float64(66), "Name": "Mini Any Rig"},
+			map[string]any{"ID": float64(vDualRg), "Group": float64(1859), "Category": float64(66), "Name": "Mini Dual Rig"},
 			map[string]any{"ID": float64(vTitan2), "Group": float64(30), "Category": float64(6), "Name": "Mini Titan Two"})
 		// Titan Two is built from a supercarrier: a manufactured child.
 		add(tree, "Blueprints", map[string]any{"ID": float64(2304), "MaxRuns": float64(1), "Acts": []any{
@@ -52,7 +56,8 @@ func validatePack(t *testing.T) *Data {
 		}
 		add(tree, "Filters",
 			map[string]any{"ID": float64(11), "Name": "Mini Capital", "Groups": []any{float64(485)}, "Categories": []any{}},
-			map[string]any{"ID": float64(3), "Name": "Mini Ships", "Groups": []any{}, "Categories": []any{float64(6)}})
+			map[string]any{"ID": float64(3), "Name": "Mini Ships", "Groups": []any{}, "Categories": []any{float64(6)}},
+			map[string]any{"ID": float64(7), "Name": "Mini Other", "Groups": []any{float64(9999)}, "Categories": []any{}})
 		add(tree, "Structures",
 			map[string]any{"Type": float64(35825), "Group": float64(1404), "RigSize": float64(2)},
 			map[string]any{"Type": float64(35826), "Group": float64(1404), "RigSize": float64(3)},
@@ -66,19 +71,29 @@ func validatePack(t *testing.T) *Data {
 			map[string]any{"Type": float64(vReactRg), "Activity": float64(11), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(11), "BonusAttr": float64(2594)},
 			// Mixed rig: filter 11 first (excludes a titan), then filter 3 (takes it).
 			map[string]any{"Type": float64(vMixRg), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(11), "BonusAttr": float64(2594)},
-			map[string]any{"Type": float64(vMixRg), "Activity": float64(1), "Kind": "time", "StructAttr": float64(2592), "Filter": float64(3), "BonusAttr": float64(2594)})
+			map[string]any{"Type": float64(vMixRg), "Activity": float64(1), "Kind": "time", "StructAttr": float64(2592), "Filter": float64(3), "BonusAttr": float64(2594)},
+			map[string]any{"Type": float64(vAnyRg), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(0), "BonusAttr": float64(2594)},
+			// Dual rig: filter 11 listed before filter 7, so a sorted warning says "7, 11".
+			map[string]any{"Type": float64(vDualRg), "Activity": float64(1), "Kind": "material", "StructAttr": float64(2592), "Filter": float64(11), "BonusAttr": float64(2594)},
+			map[string]any{"Type": float64(vDualRg), "Activity": float64(1), "Kind": "time", "StructAttr": float64(2592), "Filter": float64(7), "BonusAttr": float64(2594)})
 		add(tree, "Attrs",
 			map[string]any{"Type": float64(vCapRig), "Attr": float64(2594), "E4": float64(-20000)},
 			map[string]any{"Type": float64(vCapRig), "Attr": float64(2357), "E4": float64(21000)},
 			map[string]any{"Type": float64(vShipRig), "Attr": float64(2594), "E4": float64(-20000)},
 			map[string]any{"Type": float64(vShipRig), "Attr": float64(2357), "E4": float64(21000)},
 			map[string]any{"Type": float64(vMixRg), "Attr": float64(2594), "E4": float64(-20000)},
-			map[string]any{"Type": float64(vMixRg), "Attr": float64(2357), "E4": float64(21000)})
+			map[string]any{"Type": float64(vMixRg), "Attr": float64(2357), "E4": float64(21000)},
+			map[string]any{"Type": float64(vAnyRg), "Attr": float64(2594), "E4": float64(-20000)},
+			map[string]any{"Type": float64(vAnyRg), "Attr": float64(2357), "E4": float64(21000)},
+			map[string]any{"Type": float64(vDualRg), "Attr": float64(2594), "E4": float64(-20000)},
+			map[string]any{"Type": float64(vDualRg), "Attr": float64(2357), "E4": float64(21000)})
 		add(tree, "RigAttrs",
 			map[string]any{"Type": float64(vCapRig), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
 			map[string]any{"Type": float64(vShipRig), "Size": float64(4), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
 			map[string]any{"Type": float64(vReactRg), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
-			map[string]any{"Type": float64(vMixRg), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
+			map[string]any{"Type": float64(vMixRg), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
+			map[string]any{"Type": float64(vAnyRg), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)},
+			map[string]any{"Type": float64(vDualRg), "Size": float64(3), "HighE4": float64(0), "LowE4": float64(0), "NullE4": float64(21000)})
 	})
 }
 
@@ -159,16 +174,17 @@ func TestSupercapSovUnconfirmed(t *testing.T) {
 }
 
 func TestCapitalNeedsShipyard(t *testing.T) {
-	// 35881 fits the Azbel, Sotiyo, Keepstar and the other capital-class
-	// hulls of the SDE fit data (35826, 35827, 35834, 40340, 47512-47516), not
-	// a Raitaru or a Fortizar (35833), and it is not allowed in high sec.
-	for _, f := range []Facility{at(35825, "null", false), at(35833, "null", false), at(35826, "high", false), at(35827, "high", false)} {
+	// 35881 fits the Azbel, Sotiyo, Keepstar, Fortizar and the other
+	// capital-class hulls of the SDE fit data (canFitShipType1-10: 35826,
+	// 35827, 35833, 35834, 40340, 47512-47516), not a Raitaru, and it is not
+	// allowed in high sec.
+	for _, f := range []Facility{at(35825, "null", false), at(35826, "high", false), at(35827, "high", false)} {
 		r := validatePlan(t, vDread, func(in *PlanInput) { in.Manufacturing = f })
 		requireBlocked(t, r, "capital_requires_35881", vDread)
 	}
 	// The zero-structure baseline (NPC station) is not judged; low sec is
 	// allowed for 35881 (only 35877 is barred from low sec).
-	for _, st := range []int32{35826, 35827, 35834, 40340, 47512, 47513, 47514, 47515, 47516} {
+	for _, st := range []int32{35826, 35827, 35833, 35834, 40340, 47512, 47513, 47514, 47515, 47516} {
 		r := validatePlan(t, vDread, func(in *PlanInput) { in.Manufacturing = at(st, "null", false) })
 		requireNotBlocked(t, r, "capital_requires_35881", vDread)
 	}
@@ -211,6 +227,9 @@ func TestFacilityActivityUnsupported(t *testing.T) {
 	// pack does not know (structure_unknown speaks for it).
 	r = validatePlan(t, 1001, func(in *PlanInput) { in.Manufacturing = at(35827, "null", false) })
 	requireNotBlocked(t, r, "facility_activity_unsupported", 1001)
+	// An unknown structure id passes for a reaction too, without a panic.
+	r = validatePlan(t, 1101, func(in *PlanInput) { in.Reactions = at(99999, "null", false) })
+	requireNotBlocked(t, r, "facility_activity_unsupported", 1101)
 	r = validatePlan(t, 1001, func(in *PlanInput) { in.Manufacturing = at(99999, "null", false) })
 	requireNotBlocked(t, r, "facility_activity_unsupported", 1001)
 	r = validatePlan(t, 1001, func(in *PlanInput) {})
@@ -271,6 +290,27 @@ func TestRigFilterExcludesNeedsEveryFilterToMiss(t *testing.T) {
 	})
 	require.Empty(t, warnCodes(r, "rig_filter_excludes"))
 	require.Len(t, warnCodes(r, "no_rig"), 1)
+}
+
+// A filterless rig takes every product: when it fails for another reason (its
+// size 3 does not fit the Sotiyo) it is no filter miss.
+func TestRigFilterExcludesFilterlessRigIsNoMiss(t *testing.T) {
+	r := validatePlan(t, vTitan, func(in *PlanInput) {
+		in.Manufacturing = Facility{StructureTypeID: 35827, RigTypeIDs: []int32{vAnyRg}, Security: "null", SovUpgradeConfirmed: true}
+	})
+	require.Empty(t, warnCodes(r, "rig_filter_excludes"))
+	require.Len(t, warnCodes(r, "no_rig"), 1)
+}
+
+// A rig with several excluding filters lists them sorted, whatever the pack order.
+func TestRigFilterExcludesListsFiltersSorted(t *testing.T) {
+	r := validatePlan(t, vTitan, func(in *PlanInput) {
+		in.Manufacturing = Facility{StructureTypeID: 35827, RigTypeIDs: []int32{vDualRg}, Security: "null", SovUpgradeConfirmed: true}
+	})
+	ws := warnCodes(r, "rig_filter_excludes")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "filter(s) 7, 11,")
+	require.Empty(t, warnCodes(r, "no_rig"))
 }
 
 // The rig warning is not limited to capital products: a manufactured product

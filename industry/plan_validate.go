@@ -29,10 +29,10 @@ const (
 )
 
 // capShipyardHulls are the structure types the capital shipyard (35881) fits,
-// from the SDE fit data: the Azbel, the Sotiyo, the Keepstar and the other
-// capital-class complexes (35834, 40340, 47512-47516), not the Raitaru or the
-// Fortizar (35833).
-var capShipyardHulls = []int32{35826, 35827, 35834, 40340, 47512, 47513, 47514, 47515, 47516}
+// from the SDE fit data (canFitShipType1-10): the Azbel, the Sotiyo, the
+// Fortizar (35833), the Keepstar and the other capital-class complexes
+// (35834, 40340, 47512-47516), not the Raitaru.
+var capShipyardHulls = []int32{35826, 35827, 35833, 35834, 40340, 47512, 47513, 47514, 47515, 47516}
 
 // validate checks the placement of one manufacturing or reaction node before
 // its jobs are built: a reaction runs in a refinery and not in high sec, a
@@ -120,12 +120,7 @@ func (p *planner) activitySupported(act int8, fac Facility) *blockErr {
 func (p *planner) noRigWarn(typeID int32, act int8, fac Facility) {
 	d := p.d
 	if tr, ok := d.types[typeID]; ok {
-		seen := map[int32]bool{}
 		for _, rig := range fac.RigTypeIDs {
-			if seen[rig] {
-				continue
-			}
-			seen[rig] = true
 			var filters []int32
 			excluded := true
 			for _, mi := range d.modSourcesByType[rig] {
