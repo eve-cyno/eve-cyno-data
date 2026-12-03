@@ -34,18 +34,18 @@
       "engineVersion": "s",
       "sdeBuild": "s",
       "packSha256": "s",
-      "packFormat": 1,
+      "packFormat": -17592186044416,
       "rules": {
         "tie": "s",
         "timeRounding": "s",
         "thirtyDay": "s",
-        "maxJobsPerNode": 1,
-        "maxDemand": 1
+        "maxJobsPerNode": -1099511627776,
+        "maxDemand": -1099511627776
       },
       "fees": [
         {
           "key": "s",
-          "e4": 1,
+          "e4": -1099511627776,
           "patch": "s",
           "source": "s"
         }

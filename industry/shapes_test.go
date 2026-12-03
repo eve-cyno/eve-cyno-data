@@ -17,16 +17,37 @@ import (
 )
 
 // update rewrites golden files: the API shapes here and, with -tags
-// industrypack, the layer 7 plans (oracle_layer7_test.go).
-var update = flag.Bool("update", false, "rewrite the golden files (API shapes; layer 7 plans with -tags industrypack)")
+// industrypack, the layer 7 plans (oracle_layer7_test.go). One flag serves
+// both: -update with -tags industrypack and no -run rewrites both golden
+// sets, so name the test with -run (TestShapesFrozen or the layer 7 test).
+var update = flag.Bool("update", false, "rewrite the golden files: the API shapes, and with -tags industrypack also the layer 7 plans; "+
+	"without -run both sets are rewritten, so pick one with -run")
 
 // shapesDir holds the frozen JSON shapes of the 1.0 API (doc.go).
 const shapesDir = "testdata/goldens/shapes"
 
+// Fill values per number kind. Each is out of range of every narrower kind
+// and signed ones are negative, so a field that changes width, sign or to a
+// float changes the full shape. The floats do not fit a float32 exactly.
+const (
+	fillInt8    = -100
+	fillInt16   = -(1 << 12)
+	fillInt32   = -(1 << 28)
+	fillInt64   = -(1 << 40)
+	fillInt     = -(1 << 44)
+	fillUint8   = 200
+	fillUint16  = 1 << 13
+	fillUint32  = 1 << 30
+	fillUint64  = 1 << 42
+	fillFloat32 = 1.5
+	fillFloat64 = 1.0000000001
+)
+
 // fill sets every exported field reachable from v to a non-zero value: numbers
-// to 1, strings to "s", booleans to true, a slice to one element, a map to one
-// entry, a pointer to a filled value. Its JSON is the "full" shape: every
-// field name, omitempty ones included. depth stops a recursive type.
+// to the fill value of their kind, strings to "s", booleans to true, a slice
+// to one element, a map to one entry, a pointer to a filled value. Its JSON is
+// the "full" shape: every field name, omitempty ones included, and every
+// number's kind. depth stops a recursive type.
 func fill(t *testing.T, v reflect.Value, depth int) {
 	t.Helper()
 	if depth > 10 {
@@ -44,12 +65,28 @@ func fill(t *testing.T, v reflect.Value, depth int) {
 	switch v.Kind() {
 	case reflect.Bool:
 		v.SetBool(true)
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		v.SetInt(1)
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		v.SetUint(1)
-	case reflect.Float32, reflect.Float64:
-		v.SetFloat(1)
+	case reflect.Int8:
+		v.SetInt(fillInt8)
+	case reflect.Int16:
+		v.SetInt(fillInt16)
+	case reflect.Int32:
+		v.SetInt(fillInt32)
+	case reflect.Int64:
+		v.SetInt(fillInt64)
+	case reflect.Int:
+		v.SetInt(fillInt)
+	case reflect.Uint8:
+		v.SetUint(fillUint8)
+	case reflect.Uint16:
+		v.SetUint(fillUint16)
+	case reflect.Uint32:
+		v.SetUint(fillUint32)
+	case reflect.Uint64, reflect.Uint:
+		v.SetUint(fillUint64)
+	case reflect.Float32:
+		v.SetFloat(fillFloat32)
+	case reflect.Float64:
+		v.SetFloat(fillFloat64)
 	case reflect.String:
 		v.SetString("s")
 	case reflect.Pointer:
@@ -93,6 +130,51 @@ func shape[T any](t *testing.T) map[string]json.RawMessage {
 	f, err := json.Marshal(full)
 	require.NoError(t, err)
 	return map[string]json.RawMessage{"zero": z, "full": f}
+}
+
+// wireStructs collects every struct type reachable from t through exported
+// fields, slices, arrays, maps and pointers, t itself included, by type name.
+// NodeKey (a text-marshalled key) and json.RawMessage are leaves.
+func wireStructs(t reflect.Type, seen map[string]reflect.Type) {
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Array:
+		wireStructs(t.Elem(), seen)
+	case reflect.Map:
+		wireStructs(t.Key(), seen)
+		wireStructs(t.Elem(), seen)
+	case reflect.Struct:
+		if t == reflect.TypeFor[industry.NodeKey]() {
+			return
+		}
+		if _, ok := seen[t.String()]; ok {
+			return
+		}
+		seen[t.String()] = t
+		for i := range t.NumField() {
+			if f := t.Field(i); f.IsExported() {
+				wireStructs(f.Type, seen)
+			}
+		}
+	}
+}
+
+// nestedZeros is the zero JSON of every struct type on the wire of the 1.0
+// ops: the roots' fields at any depth. The full shapes of the roots already
+// hold every nested name and number kind; the zero of each nested struct pins
+// which of its fields are omitempty.
+func nestedZeros(t *testing.T, roots ...reflect.Type) map[string]json.RawMessage {
+	t.Helper()
+	seen := map[string]reflect.Type{}
+	for _, r := range roots {
+		wireStructs(r, seen)
+	}
+	out := make(map[string]json.RawMessage, len(seen))
+	for name, typ := range seen {
+		z, err := json.Marshal(reflect.New(typ).Elem().Interface())
+		require.NoError(t, err, name)
+		out[name] = z
+	}
+	return out
 }
 
 // inputShape is shape for an input type, and checks that the full JSON
@@ -194,6 +276,14 @@ func TestShapesFrozen(t *testing.T) {
 			"input":  inputShape[industry.RecipeInput](t),
 			"result": shape[industry.RecipeResult](t),
 		},
+		// The zero JSON of every struct type reachable from an op's input or
+		// output: an omitempty added or removed on a nested field changes it.
+		"nested.json": nestedZeros(t,
+			reflect.TypeFor[industry.PlanInput](), reflect.TypeFor[industry.Snapshots](),
+			reflect.TypeFor[industry.PlanResult](), reflect.TypeFor[industry.InfoResult](),
+			reflect.TypeFor[industry.CatalogInput](), reflect.TypeFor[industry.CatalogResult](),
+			reflect.TypeFor[industry.SearchInput](), reflect.TypeFor[industry.SearchHit](),
+			reflect.TypeFor[industry.RecipeInput](), reflect.TypeFor[industry.RecipeResult]()),
 		// The warning-code registry with its severities: a code may be added,
 		// never removed or given another severity within 1.x.
 		"warnings.json": industry.WarningSeverities(),

@@ -2,7 +2,7 @@
   "input": {
     "full": {
       "rigTypeIds": [
-        1
+        -268435456
       ]
     },
     "zero": {
@@ -13,92 +13,92 @@
     "full": {
       "structures": [
         {
-          "typeId": 1,
+          "typeId": -268435456,
           "name": "s",
-          "group": 1,
-          "rigSize": 1,
-          "materialE4": 1,
-          "costE4": 1,
-          "timeE4": 1,
-          "reactionTimeE4": 1
+          "group": -268435456,
+          "rigSize": -268435456,
+          "materialE4": -1099511627776,
+          "costE4": -1099511627776,
+          "timeE4": -1099511627776,
+          "reactionTimeE4": -1099511627776
         }
       ],
       "rigs": [
         {
-          "typeId": 1,
+          "typeId": -268435456,
           "name": "s",
-          "size": 1,
-          "highE4": 1,
-          "lowE4": 1,
-          "nullE4": 1,
+          "size": -268435456,
+          "highE4": -1099511627776,
+          "lowE4": -1099511627776,
+          "nullE4": -1099511627776,
           "sources": [
             {
-              "activity": 1,
+              "activity": -100,
               "kind": "s",
-              "structAttr": 1,
-              "filterId": 1,
-              "bonusE4": 1
+              "structAttr": -268435456,
+              "filterId": -268435456,
+              "bonusE4": -1099511627776
             }
           ]
         }
       ],
       "unknown": [
-        1
+        -268435456
       ],
       "filters": [
         {
-          "id": 1,
+          "id": -268435456,
           "name": "s",
           "groups": [
-            1
+            -268435456
           ],
           "categories": [
-            1
+            -268435456
           ]
         }
       ],
       "serviceModules": [
         {
-          "typeId": 1,
+          "typeId": -268435456,
           "name": "s",
           "role": "s"
         }
       ],
       "decryptors": [
         {
-          "typeId": 1,
+          "typeId": -268435456,
           "name": "s",
-          "probE4": 1,
-          "me": 1,
-          "te": 1,
-          "runs": 1
+          "probE4": -1099511627776,
+          "me": -1099511627776,
+          "te": -1099511627776,
+          "runs": -1099511627776
         }
       ],
       "implants": [
         {
-          "typeId": 1,
+          "typeId": -268435456,
           "name": "s",
-          "attr": 1,
-          "e4": 1,
+          "attr": -268435456,
+          "e4": -1099511627776,
           "activities": [
-            1
+            -100
           ]
         }
       ],
       "skills": [
         {
-          "typeId": 1,
+          "typeId": -268435456,
           "name": "s",
-          "attr": 1,
-          "e4": 1,
+          "attr": -268435456,
+          "e4": -1099511627776,
           "activities": [
-            1
+            -100
           ]
         }
       ],
       "activities": [
         {
-          "id": 1,
+          "id": -100,
           "name": "s"
         }
       ]

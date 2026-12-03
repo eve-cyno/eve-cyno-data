@@ -43,11 +43,33 @@
 // format). Plan with an unknown target matches both ErrBadInput and
 // ErrUnknownType.
 //
+// The frozen types: the inputs and outputs of the operations above (PlanInput,
+// Snapshots, PlanResult, InfoResult, CatalogInput, CatalogResult,
+// SearchInput, SearchHit, RecipeInput, RecipeResult), Data, and every struct
+// type reachable from them on the wire, as listed in testdata/goldens/shapes/
+// nested.json (Target, Facility, Skills, PlanWarning, PlanJob, NodeDecision,
+// BlueprintInput, PlanCost, RecipeActivity and the rest); the named types
+// NodeKey, TargetGoal, Policy, Choice, PIPolicy and RigOverlap.
+//
+// The frozen constants: EngineVersion, PackFormat; the rule labels RuleTie,
+// RuleTimeRounding and RuleThirtyDay; SeverityInfo, SeverityWarn and
+// SeverityBlocking; GoalBuild and GoalKeep; PolicyBuild, PolicyBuy and
+// PolicyCheapest; ChoiceBuild, ChoiceBuy and ChoiceStock; PIPlanned and
+// PIBought; RigOverlapSum and RigOverlapStrongest; SearchBuildable,
+// SearchPlannable and SearchAny; SlotManufacturing, SlotScience and
+// SlotReactions.
+//
 // Everything else exported is not frozen and may change in a minor version:
-// Expand and the graph types, the quantity helpers (qty.go, checked.go), the
-// other Data accessors (DroppedRows among them: the dropped rows are not in
-// the Info output), cmd/industrypack and its flags, the test helpers and
-// industry/internal.
+// Expand and the graph-only types (Graph, GraphNode, ExpandOptions, NodeKind,
+// ActivityID, EdgeType, Counts and their constants); the arithmetic helpers
+// (RequiredMaterial, JobSeconds, ResearchSeconds, ThirtyDayCap,
+// InventionProbability, Attempts, AttemptsForConfidence, their Checked forms,
+// MaterialModifier, TimeModifier, NoBonus and ThirtyDaySeconds); the pack row
+// types (Pack and its rows, Producer, ProducerKind, LoadWarning); the term
+// types (Terms, TermOptions, RigMatch, RigOverlapNote); the other Data
+// accessors (DroppedRows among them: the dropped rows are not in the Info
+// output); TargetInputs, ActivityName, Rules and WarningSeverities;
+// cmd/industrypack and its flags; the test helpers and industry/internal.
 //
 // # Line protocol (cmd/industry-wasm)
 //
@@ -68,8 +90,9 @@
 // Params per op: Plan takes the PlanInput fields plus "snapshots"; Info
 // takes none; Catalog takes an optional {"rigTypeIds"}; Search takes {"text",
 // "limit", "kind"} with kind "buildable", "plannable" or "any"; Recipe takes
-// {"typeId"}. All params but Catalog's are decoded strictly: an unknown name
-// is bad_request.
+// {"typeId"}. Params are decoded strictly: an unknown name is bad_request.
+// Catalog's params may be left out or null (the whole catalog); when present
+// and not null they are decoded strictly too.
 //
 // # Plan input
 //
@@ -82,7 +105,9 @@
 // Enums: goal is "build" (or empty) or "keep"; defaultPolicy is "build" (or
 // empty), "buy" or "cheapest"; pi is "planned" or "bought" (empty means
 // bought); a decision's choice is "build", "buy" or "stock"; rigOverlap is
-// "sum" (the default) or "strongest". There is one plan-wide defaultPolicy;
+// "sum" (the default) or "strongest"; a decision's decidedBy is "" (unset),
+// "user", "default" or "assist", and any other value is bad_request. There is
+// one plan-wide defaultPolicy;
 // the per-category default policy of spec 7.2 is not in 1.0.
 //
 // A Facility is {structureTypeId, rigTypeIds, security, placeId, systemId,
@@ -94,7 +119,8 @@
 // 1..1e12; me 0..10 and te 0..20; skill levels 0..5; at most 10 implants;
 // skills.levels holds at most 64 entries, each a skill type id to a level
 // 0..5, and gives the time skills of a recipe (without it the plan warns
-// time_skills_unset and plans no time skill bonus); taxE4 0..10000;
+// time_skills_unset and plans no time skill bonus; snapshots.skills does not
+// supply them); taxE4 0..10000;
 // invention confidenceE4 0..9999; at most 1,000,000 snapshot blueprints. A
 // bad research request is a blocking warning, not a refusal.
 //
@@ -102,8 +128,12 @@
 // assignmentUnit {member, characterId}, assistPins (opaque JSON) and
 // priceBasis are accepted and returned to no one: the engine does not read
 // them yet, and a plan that sets one gets input_not_used naming it.
-// blueprints {me, te, runs, assumed} is read for me and te; runs is carried.
-// A decision's decidedBy is carried for the plugin. A later minor version may
+// blueprints {me, te, runs, assumed} is read for me and te; runs is carried
+// and a non-zero one warns input_not_used ("blueprints[].runs"); assumed is
+// carried for the plugin and never read, with no warning. snapshots.skills is
+// carried and warns input_not_used ("snapshots.skills"): the plan's skills
+// come from the input's skills only. A decision's decidedBy is carried for
+// the plugin and never changes the plan. A later minor version may
 // start reading a carried field; its name does not change.
 //
 // # Node keys and job ids
@@ -160,9 +190,20 @@
 // rule labels of PlanRules name the rest:
 //
 //   - the fee constants copy_base, invention_base, research_base and
-//     research_scc;
+//     research_scc (the 2 % EIV base and the research SCC 2 %), and the game
+//     patch each fee constant names;
+//   - the Exordium fee rules, which are not modelled: a facility with
+//     exordium set warns fee_rule_unverified and pays the standard fee;
 //   - the research level table and research_materials;
+//   - the research implant and skill ids: the builder finds them by
+//     attribute, and warns nothing;
+//   - whether Advanced Industry applies to copy and research: the pack's
+//     skill activities decide, and the plan warns nothing;
+//   - the Tatara reaction time bonus 0.75 (SDE attribute 2721), which warns
+//     nothing; with it the Fermionic Condensates reaction diverges from EVE
+//     Ref (673,920 s there, 505,440 s here), and which side is right is open;
 //   - the tie rule HalfUp, the time rounding ceil and the thirty-day rule;
+//   - the invention attempts rule (invention_attempts);
 //   - the freighter, jump freighter and Orca rule of the manufacturing
 //     filter (groups 513, 902 and 941), which follows the filter and warns
 //     nothing;

@@ -3,8 +3,8 @@
     "full": {
       "targets": [
         {
-          "typeId": 1,
-          "quantity": 1,
+          "typeId": -268435456,
+          "quantity": -1099511627776,
           "goal": "s"
         }
       ],
@@ -17,92 +17,92 @@
           "pinned": true
         }
       },
-      "me": 1,
-      "te": 1,
+      "me": -1099511627776,
+      "te": -1099511627776,
       "split": {
         "maxProductionLimit": true,
         "thirtyDays": true,
-        "maxRuns": 1,
-        "jobs": 1
+        "maxRuns": -1099511627776,
+        "jobs": -1099511627776
       },
       "manufacturing": {
-        "structureTypeId": 1,
+        "structureTypeId": -268435456,
         "rigTypeIds": [
-          1
+          -268435456
         ],
         "security": "s",
-        "placeId": 1,
-        "systemId": 1,
-        "taxE4": 1,
+        "placeId": -1099511627776,
+        "systemId": -1099511627776,
+        "taxE4": -1099511627776,
         "exordium": true,
         "sovUpgradeConfirmed": true
       },
       "reactions": {
-        "structureTypeId": 1,
+        "structureTypeId": -268435456,
         "rigTypeIds": [
-          1
+          -268435456
         ],
         "security": "s",
-        "placeId": 1,
-        "systemId": 1,
-        "taxE4": 1,
+        "placeId": -1099511627776,
+        "systemId": -1099511627776,
+        "taxE4": -1099511627776,
         "exordium": true,
         "sovUpgradeConfirmed": true
       },
       "skills": {
-        "industry": 1,
-        "advancedIndustry": 1,
-        "reactions": 1,
-        "science": 1,
-        "research": 1,
-        "metallurgy": 1,
+        "industry": -1099511627776,
+        "advancedIndustry": -1099511627776,
+        "reactions": -1099511627776,
+        "science": -1099511627776,
+        "research": -1099511627776,
+        "metallurgy": -1099511627776,
         "implants": [
-          1
+          -268435456
         ],
         "levels": {
-          "1": 1
+          "-268435456": -1099511627776
         }
       },
       "invention": {
         "enabled": true,
-        "science1": 1,
-        "science2": 1,
-        "encryption": 1,
-        "decryptorTypeId": 1,
+        "science1": -1099511627776,
+        "science2": -1099511627776,
+        "encryption": -1099511627776,
+        "decryptorTypeId": -268435456,
         "products": {
-          "1": 1
+          "-268435456": -268435456
         },
-        "confidenceE4": 1
+        "confidenceE4": -268435456
       },
       "pad": true,
       "research": [
         {
-          "blueprint": 1,
-          "activity": 1,
-          "fromLevel": 1,
-          "toLevel": 1
+          "blueprint": -268435456,
+          "activity": -100,
+          "fromLevel": -1099511627776,
+          "toLevel": -1099511627776
         }
       ],
       "alpha": true,
       "facilities": {
         "s": {
-          "structureTypeId": 1,
+          "structureTypeId": -268435456,
           "rigTypeIds": [
-            1
+            -268435456
           ],
           "security": "s",
-          "placeId": 1,
-          "systemId": 1,
-          "taxE4": 1,
+          "placeId": -1099511627776,
+          "systemId": -1099511627776,
+          "taxE4": -1099511627776,
           "exordium": true,
           "sovUpgradeConfirmed": true
         }
       },
       "blueprints": {
-        "1": {
-          "me": 1,
-          "te": 1,
-          "runs": 1,
+        "-268435456": {
+          "me": -1099511627776,
+          "te": -1099511627776,
+          "runs": -1099511627776,
           "assumed": true
         }
       },
@@ -110,22 +110,22 @@
         "1:1": {
           "maxProductionLimit": true,
           "thirtyDays": true,
-          "maxRuns": 1,
-          "jobs": 1
+          "maxRuns": -1099511627776,
+          "jobs": -1099511627776
         }
       },
       "stockPlaces": [
-        1
+        -1099511627776
       ],
       "reserve": {
         "countBuilt": true,
         "reserve": true,
-        "priority": 1
+        "priority": -1099511627776
       },
       "assignmentUnit": {
         "s": {
           "member": "s",
-          "characterId": 1
+          "characterId": -1099511627776
         }
       },
       "assistPins": {
@@ -177,160 +177,160 @@
         "tie": "s",
         "timeRounding": "s",
         "thirtyDay": "s",
-        "maxJobsPerNode": 1,
-        "maxDemand": 1
+        "maxJobsPerNode": -1099511627776,
+        "maxDemand": -1099511627776
       },
       "targets": [
         {
-          "typeId": 1,
-          "quantity": 1
+          "typeId": -268435456,
+          "quantity": -1099511627776
         }
       ],
       "nodes": [
         {
-          "typeId": 1,
+          "typeId": -268435456,
           "kind": "s",
-          "depth": 1,
-          "demand": 1,
-          "stock": 1,
-          "wip": 1,
-          "runs": 1,
-          "unitsPerRun": 1,
-          "produced": 1,
-          "surplus": 1,
+          "depth": -17592186044416,
+          "demand": -1099511627776,
+          "stock": -1099511627776,
+          "wip": -1099511627776,
+          "runs": -1099511627776,
+          "unitsPerRun": -1099511627776,
+          "produced": -1099511627776,
+          "surplus": -1099511627776,
           "jobIds": [
             "s"
           ],
           "marketOnly": true,
           "key": "1:1",
-          "me": 1,
-          "te": 1,
+          "me": -1099511627776,
+          "te": -1099511627776,
           "invention": {
-            "probNum": 1,
-            "probDen": 1,
-            "copies": 1,
-            "attempts": 1
+            "probNum": -1099511627776,
+            "probDen": -1099511627776,
+            "copies": -1099511627776,
+            "attempts": -1099511627776
           },
           "blueprint": {
-            "typeId": 1,
+            "typeId": -268435456,
             "source": "s",
-            "me": 1,
-            "te": 1
+            "me": -1099511627776,
+            "te": -1099511627776
           },
           "research": {
-            "activity": 1,
-            "fromLevel": 1,
-            "toLevel": 1
+            "activity": -100,
+            "fromLevel": -1099511627776,
+            "toLevel": -1099511627776
           }
         }
       ],
       "jobs": [
         {
           "id": "s",
-          "typeId": 1,
-          "activity": 1,
-          "blueprintTypeId": 1,
-          "runs": 1,
-          "me": 1,
-          "te": 1,
+          "typeId": -268435456,
+          "activity": -100,
+          "blueprintTypeId": -268435456,
+          "runs": -1099511627776,
+          "me": -1099511627776,
+          "te": -1099511627776,
           "inputs": [
             {
-              "typeId": 1,
-              "quantity": 1
+              "typeId": -268435456,
+              "quantity": -1099511627776
             }
           ],
           "outputs": [
             {
-              "typeId": 1,
-              "quantity": 1
+              "typeId": -268435456,
+              "quantity": -1099511627776
             }
           ],
           "modifier": {
-            "me": 1,
-            "structureE4": 1,
-            "rigE4": 1,
-            "securityE4": 1,
+            "me": -1099511627776,
+            "structureE4": -1099511627776,
+            "rigE4": -1099511627776,
+            "securityE4": -1099511627776,
             "rigTypeIds": [
-              1
+              -268435456
             ]
           },
-          "seconds": 1,
+          "seconds": -1099511627776,
           "needs": [
             {
               "node": "s",
-              "through": 1
+              "through": -17592186044416
             }
           ],
-          "start": 1,
-          "end": 1,
+          "start": -1099511627776,
+          "end": -1099511627776,
           "attemptsRule": "s",
-          "confidenceE4": 1,
+          "confidenceE4": -268435456,
           "pad": {
             "fee": {
-              "eiv": 1,
-              "index": 1,
-              "bonuses": 1,
-              "tax": 1,
-              "scc": 1,
-              "alpha": 1,
-              "total": 1
+              "eiv": -1099511627776,
+              "index": -1099511627776,
+              "bonuses": -1099511627776,
+              "tax": -1099511627776,
+              "scc": -1099511627776,
+              "alpha": -1099511627776,
+              "total": -1099511627776
             },
-            "characterId": 1,
-            "earliestStart": 1,
-            "plannedStart": 1,
-            "plannedEnd": 1,
-            "slack": 1
+            "characterId": -1099511627776,
+            "earliestStart": -1099511627776,
+            "plannedStart": -1099511627776,
+            "plannedEnd": -1099511627776,
+            "slack": -1099511627776
           },
           "fee": {
-            "eiv": 1,
-            "index": 1,
-            "structureCost": 1,
-            "rigCost": 1,
-            "tax": 1,
-            "scc": 1,
-            "alpha": 1,
-            "total": 1
+            "eiv": -1099511627776,
+            "index": -1099511627776,
+            "structureCost": -1099511627776,
+            "rigCost": -1099511627776,
+            "tax": -1099511627776,
+            "scc": -1099511627776,
+            "alpha": -1099511627776,
+            "total": -1099511627776
           }
         }
       ],
       "buyList": [
         {
-          "typeId": 1,
-          "quantity": 1,
+          "typeId": -268435456,
+          "quantity": -1099511627776,
           "marketOnly": true,
-          "cost": 1
+          "cost": -1099511627776
         }
       ],
       "surplus": [
         {
-          "typeId": 1,
-          "quantity": 1
+          "typeId": -268435456,
+          "quantity": -1099511627776
         }
       ],
       "haulList": [
         {
-          "typeId": 1,
-          "from": 1,
-          "to": 1,
-          "quantity": 1
+          "typeId": -268435456,
+          "from": -1099511627776,
+          "to": -1099511627776,
+          "quantity": -1099511627776
         }
       ],
       "totals": {
-        "jobs": 1,
-        "manufacturingRuns": 1,
-        "reactionRuns": 1,
-        "schematicCycles": 1,
-        "inventionAttempts": 1,
+        "jobs": -17592186044416,
+        "manufacturingRuns": -1099511627776,
+        "reactionRuns": -1099511627776,
+        "schematicCycles": -1099511627776,
+        "inventionAttempts": -1099511627776,
         "incomplete": true,
         "cost": {
-          "buy": 1,
-          "fees": 1,
-          "total": 1,
+          "buy": -1099511627776,
+          "fees": -1099511627776,
+          "total": -1099511627776,
           "perUnit": [
             {
-              "typeId": 1,
-              "quantity": 1,
-              "cost": 1
+              "typeId": -268435456,
+              "quantity": -1099511627776,
+              "cost": -1099511627776
             }
           ]
         }
@@ -338,7 +338,7 @@
       "warnings": [
         {
           "code": "s",
-          "typeId": 1,
+          "typeId": -268435456,
           "jobId": "s",
           "detail": "s",
           "severity": "s"
@@ -347,34 +347,34 @@
       "suggestions": [
         {
           "kind": "s",
-          "blueprintTypeId": 1,
-          "activity": 1,
+          "blueprintTypeId": -268435456,
+          "activity": -100,
           "source": "s",
-          "fromLevel": 1,
-          "toLevel": 1,
-          "seconds": 1,
+          "fromLevel": -1099511627776,
+          "toLevel": -1099511627776,
+          "seconds": -1099511627776,
           "materialSaved": [
             {
-              "typeId": 1,
-              "quantity": 1
+              "typeId": -268435456,
+              "quantity": -1099511627776
             }
           ]
         }
       ],
-      "makespan": 1,
+      "makespan": -1099511627776,
       "criticalPath": [
         "s"
       ],
       "slotLoad": {
         "s": [
           {
-            "time": 1,
-            "running": 1
+            "time": -1099511627776,
+            "running": -1099511627776
           }
         ]
       },
       "slotPeak": {
-        "s": 1
+        "s": -1099511627776
       }
     },
     "zero": {
@@ -412,69 +412,69 @@
   "snapshots": {
     "full": {
       "stock": {
-        "1": {
-          "1": 1
+        "-1099511627776": {
+          "-268435456": -1099511627776
         }
       },
       "blueprints": [
         {
-          "type": 1,
-          "me": 1,
-          "te": 1,
-          "runs": 1,
+          "type": -268435456,
+          "me": -1099511627776,
+          "te": -1099511627776,
+          "runs": -1099511627776,
           "isCopy": true,
-          "place": 1
+          "place": -1099511627776
         }
       ],
       "wip": {
         "s": {
-          "done": 1,
-          "delivered": 1,
-          "place": 1
+          "done": -1099511627776,
+          "delivered": -1099511627776,
+          "place": -1099511627776
         }
       },
       "prices": {
-        "1": {
-          "unit": 1,
+        "-268435456": {
+          "unit": -1099511627776,
           "ladder": [
             {
-              "price": 1,
-              "qty": 1,
-              "orderId": 1
+              "price": -1099511627776,
+              "qty": -1099511627776,
+              "orderId": -1099511627776
             }
           ],
           "source": "s"
         }
       },
       "adjustedPrices": {
-        "1": 1
+        "-268435456": -1099511627776
       },
       "indices": {
-        "1": {
-          "1": 1
+        "-1099511627776": {
+          "-100": -1099511627776
         }
       },
       "skills": {
-        "1": {
-          "industry": 1,
-          "advancedIndustry": 1,
-          "reactions": 1,
-          "science": 1,
-          "research": 1,
-          "metallurgy": 1,
+        "-1099511627776": {
+          "industry": -1099511627776,
+          "advancedIndustry": -1099511627776,
+          "reactions": -1099511627776,
+          "science": -1099511627776,
+          "research": -1099511627776,
+          "metallurgy": -1099511627776,
           "implants": [
-            1
+            -268435456
           ],
           "levels": {
-            "1": 1
+            "-268435456": -1099511627776
           }
         }
       },
       "slots": {
-        "1": {
-          "manufacturing": 1,
-          "science": 1,
-          "reactions": 1
+        "-1099511627776": {
+          "manufacturing": -1099511627776,
+          "science": -1099511627776,
+          "reactions": -1099511627776
         }
       }
     },

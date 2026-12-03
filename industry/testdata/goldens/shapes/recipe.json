@@ -1,7 +1,7 @@
 {
   "input": {
     "full": {
-      "typeId": 1
+      "typeId": -268435456
     },
     "zero": {
       "typeId": 0
@@ -9,45 +9,45 @@
   },
   "result": {
     "full": {
-      "typeId": 1,
+      "typeId": -268435456,
       "name": "s",
       "blueprint": true,
       "marketOnly": true,
       "activities": [
         {
           "kind": "s",
-          "activity": 1,
-          "blueprintId": 1,
+          "activity": -100,
+          "blueprintId": -268435456,
           "blueprintName": "s",
-          "seconds": 1,
+          "seconds": -1099511627776,
           "inputs": [
             {
-              "typeId": 1,
-              "quantity": 1
+              "typeId": -268435456,
+              "quantity": -1099511627776
             }
           ],
           "outputs": [
             {
-              "typeId": 1,
-              "quantity": 1
+              "typeId": -268435456,
+              "quantity": -1099511627776
             }
           ],
-          "runsPerCopy": 1,
-          "probE4": 1,
+          "runsPerCopy": -1099511627776,
+          "probE4": -1099511627776,
           "skills": [
             {
-              "typeId": 1,
+              "typeId": -268435456,
               "name": "s",
-              "attr": 1,
-              "e4": 1
+              "attr": -268435456,
+              "e4": -1099511627776
             }
           ],
           "timeSkills": [
             {
-              "typeId": 1,
+              "typeId": -268435456,
               "name": "s",
-              "attr": 1,
-              "e4": 1
+              "attr": -268435456,
+              "e4": -1099511627776
             }
           ]
         }

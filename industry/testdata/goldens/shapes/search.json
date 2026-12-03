@@ -1,10 +1,10 @@
 {
   "hit": {
     "full": {
-      "typeId": 1,
+      "typeId": -268435456,
       "name": "s",
-      "group": 1,
-      "category": 1
+      "group": -268435456,
+      "category": -268435456
     },
     "zero": {
       "typeId": 0,
@@ -16,7 +16,7 @@
   "input": {
     "full": {
       "text": "s",
-      "limit": 1,
+      "limit": -17592186044416,
       "kind": "s"
     },
     "zero": {

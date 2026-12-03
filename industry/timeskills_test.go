@@ -198,6 +198,15 @@ func TestTimeSkillsUnsetWarning(t *testing.T) {
 	require.Empty(t, plan(20, map[int32]int64{3397: 5}))
 	require.Empty(t, plan(10, nil), "a Tech I blueprint has no TimeSkills")
 	require.Equal(t, SeverityInfo, warningSeverity["time_skills_unset"])
+
+	// A node blocked by its run split (job_limit) plans no job, so it gets no
+	// time_skills_unset: the warning names only a job that is planned.
+	in := PlanInput{Targets: []TargetInput{{TypeID: 20, Quantity: 200000}}, PI: PIPlanned,
+		Skills: Skills{Industry: 5}, Split: SplitPolicy{MaxRuns: 1}}
+	r, err := Plan(d, in, Snapshots{})
+	require.NoError(t, err)
+	require.Len(t, warnCodes(r, "job_limit"), 1)
+	require.Empty(t, warnCodes(r, "time_skills_unset"))
 }
 
 func TestValidateSkillLevels(t *testing.T) {

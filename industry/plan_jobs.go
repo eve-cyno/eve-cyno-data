@@ -217,9 +217,6 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			if len(fac.RigTypeIDs) > 0 && len(terms[0].RigTypeIDs) == 0 {
 				p.noRigWarn(gn.TypeID, act, fac)
 			}
-			if act == 1 && runsTotal > 0 {
-				p.timeSkillsUnsetWarn(gn.TypeID)
-			}
 		}
 		var be *blockErr
 		if caps[si], be = p.runCap(gn, sg.runs, runsTotal, terms[si], sg.copyRuns); be != nil {
@@ -303,6 +300,11 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		if be := p.addDemand(p.invByBP[pr.BlueprintID], inventedRuns, fmt.Sprintf("the invented blueprint %d", pr.BlueprintID)); be != nil {
 			return be
 		}
+	}
+	// Only a node whose jobs survive every blocking check gets the info
+	// warning: a blocked node plans no job, so no job time is left untrained.
+	if act == 1 && runsTotal > 0 {
+		p.timeSkillsUnsetWarn(gn.TypeID)
 	}
 	return nil
 }

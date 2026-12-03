@@ -1,0 +1,420 @@
+{
+  "industry.AssignmentUnit": {
+    "member": ""
+  },
+  "industry.BlueprintInput": {
+    "me": 0,
+    "te": 0,
+    "runs": 0
+  },
+  "industry.BlueprintSnap": {
+    "type": 0,
+    "me": 0,
+    "te": 0,
+    "runs": 0,
+    "isCopy": false,
+    "place": 0
+  },
+  "industry.BuyItem": {
+    "typeId": 0,
+    "quantity": 0
+  },
+  "industry.CatalogActivity": {
+    "id": 0,
+    "name": ""
+  },
+  "industry.CatalogBonus": {
+    "typeId": 0,
+    "name": "",
+    "attr": 0,
+    "e4": 0,
+    "activities": null
+  },
+  "industry.CatalogDecryptor": {
+    "typeId": 0,
+    "name": "",
+    "probE4": 0,
+    "me": 0,
+    "te": 0,
+    "runs": 0
+  },
+  "industry.CatalogFilter": {
+    "id": 0,
+    "name": "",
+    "groups": null,
+    "categories": null
+  },
+  "industry.CatalogInput": {
+    "rigTypeIds": null
+  },
+  "industry.CatalogResult": {
+    "structures": null,
+    "rigs": null,
+    "unknown": null,
+    "filters": null,
+    "serviceModules": null,
+    "decryptors": null,
+    "implants": null,
+    "skills": null,
+    "activities": null
+  },
+  "industry.CatalogRig": {
+    "typeId": 0,
+    "name": "",
+    "size": 0,
+    "highE4": 0,
+    "lowE4": 0,
+    "nullE4": 0,
+    "sources": null
+  },
+  "industry.CatalogRigSource": {
+    "activity": 0,
+    "kind": "",
+    "structAttr": 0,
+    "filterId": 0,
+    "bonusE4": 0
+  },
+  "industry.CatalogServiceModule": {
+    "typeId": 0,
+    "name": "",
+    "role": ""
+  },
+  "industry.CatalogStructure": {
+    "typeId": 0,
+    "name": "",
+    "group": 0,
+    "rigSize": 0,
+    "materialE4": 0,
+    "costE4": 0,
+    "timeE4": 0,
+    "reactionTimeE4": 0
+  },
+  "industry.Facility": {
+    "structureTypeId": 0,
+    "rigTypeIds": null,
+    "security": ""
+  },
+  "industry.HaulItem": {
+    "typeId": 0,
+    "from": 0,
+    "to": 0,
+    "quantity": 0
+  },
+  "industry.InfoFee": {
+    "key": "",
+    "e4": 0,
+    "patch": "",
+    "source": ""
+  },
+  "industry.InfoResult": {
+    "engineVersion": "",
+    "sdeBuild": "",
+    "packSha256": "",
+    "packFormat": 0,
+    "rules": {
+      "tie": "",
+      "timeRounding": "",
+      "thirtyDay": "",
+      "maxJobsPerNode": 0,
+      "maxDemand": 0
+    },
+    "fees": null,
+    "loadWarnings": null
+  },
+  "industry.InventionInput": {
+    "enabled": false,
+    "science1": 0,
+    "science2": 0,
+    "encryption": 0,
+    "decryptorTypeId": 0
+  },
+  "industry.Need": {
+    "node": "",
+    "through": 0
+  },
+  "industry.NodeDecision": {},
+  "industry.PlanBlueprint": {
+    "typeId": 0,
+    "source": "",
+    "me": 0,
+    "te": 0
+  },
+  "industry.PlanCost": {
+    "buy": 0,
+    "fees": 0,
+    "total": 0
+  },
+  "industry.PlanFee": {
+    "eiv": 0,
+    "index": 0,
+    "bonuses": 0,
+    "tax": 0,
+    "scc": 0,
+    "alpha": 0,
+    "total": 0
+  },
+  "industry.PlanInput": {
+    "targets": null,
+    "pi": "",
+    "me": 0,
+    "te": 0,
+    "split": {
+      "maxProductionLimit": false,
+      "thirtyDays": false
+    },
+    "manufacturing": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": ""
+    },
+    "reactions": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": ""
+    },
+    "skills": {
+      "industry": 0,
+      "advancedIndustry": 0,
+      "reactions": 0
+    },
+    "invention": {
+      "enabled": false,
+      "science1": 0,
+      "science2": 0,
+      "encryption": 0,
+      "decryptorTypeId": 0
+    },
+    "pad": false
+  },
+  "industry.PlanInventionInfo": {
+    "probNum": 0,
+    "probDen": 0,
+    "copies": 0,
+    "attempts": 0
+  },
+  "industry.PlanJob": {
+    "id": "",
+    "typeId": 0,
+    "activity": 0,
+    "blueprintTypeId": 0,
+    "runs": 0,
+    "me": 0,
+    "te": 0,
+    "inputs": null,
+    "outputs": null,
+    "modifier": {
+      "me": 0,
+      "structureE4": 0,
+      "rigE4": 0,
+      "securityE4": 0,
+      "rigTypeIds": null
+    },
+    "seconds": 0,
+    "needs": null,
+    "start": 0,
+    "end": 0
+  },
+  "industry.PlanJobFee": {
+    "eiv": 0,
+    "index": 0,
+    "structureCost": 0,
+    "rigCost": 0,
+    "tax": 0,
+    "scc": 0,
+    "alpha": 0,
+    "total": 0
+  },
+  "industry.PlanModifier": {
+    "me": 0,
+    "structureE4": 0,
+    "rigE4": 0,
+    "securityE4": 0,
+    "rigTypeIds": null
+  },
+  "industry.PlanNode": {
+    "typeId": 0,
+    "kind": "",
+    "depth": 0,
+    "demand": 0,
+    "runs": 0,
+    "unitsPerRun": 0,
+    "produced": 0,
+    "surplus": 0,
+    "jobIds": null
+  },
+  "industry.PlanPad": {
+    "fee": {
+      "eiv": 0,
+      "index": 0,
+      "bonuses": 0,
+      "tax": 0,
+      "scc": 0,
+      "alpha": 0,
+      "total": 0
+    },
+    "characterId": 0,
+    "earliestStart": 0,
+    "plannedStart": 0,
+    "plannedEnd": 0,
+    "slack": 0
+  },
+  "industry.PlanQty": {
+    "typeId": 0,
+    "quantity": 0
+  },
+  "industry.PlanResearchInfo": {
+    "activity": 0,
+    "fromLevel": 0,
+    "toLevel": 0
+  },
+  "industry.PlanResult": {
+    "engineVersion": "",
+    "sdeBuild": "",
+    "packSha256": "",
+    "rules": {
+      "tie": "",
+      "timeRounding": "",
+      "thirtyDay": "",
+      "maxJobsPerNode": 0,
+      "maxDemand": 0
+    },
+    "targets": null,
+    "nodes": null,
+    "jobs": null,
+    "buyList": null,
+    "surplus": null,
+    "haulList": null,
+    "totals": {
+      "jobs": 0,
+      "manufacturingRuns": 0,
+      "reactionRuns": 0,
+      "schematicCycles": 0,
+      "inventionAttempts": 0,
+      "incomplete": false
+    },
+    "warnings": null,
+    "makespan": 0,
+    "criticalPath": null,
+    "slotLoad": null,
+    "slotPeak": null
+  },
+  "industry.PlanRules": {
+    "tie": "",
+    "timeRounding": "",
+    "thirtyDay": "",
+    "maxJobsPerNode": 0,
+    "maxDemand": 0
+  },
+  "industry.PlanSuggestion": {
+    "kind": "",
+    "blueprintTypeId": 0,
+    "activity": 0,
+    "source": "",
+    "fromLevel": 0,
+    "toLevel": 0,
+    "seconds": 0,
+    "materialSaved": null
+  },
+  "industry.PlanTotals": {
+    "jobs": 0,
+    "manufacturingRuns": 0,
+    "reactionRuns": 0,
+    "schematicCycles": 0,
+    "inventionAttempts": 0,
+    "incomplete": false
+  },
+  "industry.PlanUnitCost": {
+    "typeId": 0,
+    "quantity": 0,
+    "cost": 0
+  },
+  "industry.PlanWarning": {
+    "code": "",
+    "detail": "",
+    "severity": ""
+  },
+  "industry.PriceEntry": {
+    "unit": 0
+  },
+  "industry.PriceStep": {
+    "price": 0,
+    "qty": 0
+  },
+  "industry.RecipeActivity": {
+    "kind": "",
+    "activity": 0,
+    "blueprintId": 0,
+    "blueprintName": "",
+    "seconds": 0,
+    "inputs": null,
+    "outputs": null,
+    "runsPerCopy": 0,
+    "probE4": 0,
+    "skills": null
+  },
+  "industry.RecipeInput": {
+    "typeId": 0
+  },
+  "industry.RecipeResult": {
+    "typeId": 0,
+    "name": "",
+    "blueprint": false,
+    "marketOnly": false,
+    "activities": null
+  },
+  "industry.RecipeSkill": {
+    "typeId": 0,
+    "name": "",
+    "attr": 0,
+    "e4": 0
+  },
+  "industry.ResearchRequest": {
+    "blueprint": 0,
+    "activity": 0,
+    "fromLevel": 0,
+    "toLevel": 0
+  },
+  "industry.ReserveInput": {},
+  "industry.SearchHit": {
+    "typeId": 0,
+    "name": "",
+    "group": 0,
+    "category": 0
+  },
+  "industry.SearchInput": {
+    "text": "",
+    "limit": 0,
+    "kind": ""
+  },
+  "industry.Skills": {
+    "industry": 0,
+    "advancedIndustry": 0,
+    "reactions": 0
+  },
+  "industry.SlotCount": {
+    "manufacturing": 0,
+    "science": 0,
+    "reactions": 0
+  },
+  "industry.SlotPoint": {
+    "time": 0,
+    "running": 0
+  },
+  "industry.Snapshots": {},
+  "industry.SplitPolicy": {
+    "maxProductionLimit": false,
+    "thirtyDays": false
+  },
+  "industry.Target": {
+    "typeId": 0,
+    "quantity": 0
+  },
+  "industry.TargetInput": {
+    "typeId": 0,
+    "quantity": 0
+  },
+  "industry.WIPEntry": {
+    "done": 0,
+    "delivered": 0
+  }
+}
