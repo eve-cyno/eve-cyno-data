@@ -8,6 +8,7 @@
   "copy_recipe_missing": "warn",
   "demand_implausible": "blocking",
   "facility_activity_unsupported": "blocking",
+  "facility_place_unknown": "warn",
   "fee_incomplete": "blocking",
   "fee_rule_unverified": "warn",
   "implant_slot_conflict": "warn",

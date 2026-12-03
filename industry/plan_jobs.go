@@ -659,6 +659,7 @@ type feed struct {
 	stock int64
 	cum   int64 // cumulative need so far
 	at    int
+	last  int64 // the part of the last take that came from producer jobs
 }
 
 // newFeed makes the feed of a producer node from the output of each of its
@@ -684,10 +685,16 @@ func (f *feed) take(n int64) int {
 	if f.cum, ok = addChecked(f.cum, n); !ok {
 		f.cum = math.MaxInt64
 	}
+	prev := f.cum - n
+	if f.cum == math.MaxInt64 {
+		prev = f.cum
+	}
 	need := f.cum - f.stock
+	f.last = 0
 	if need <= 0 {
 		return -1
 	}
+	f.last = need - max64(prev-f.stock, 0)
 	for f.at < len(f.out)-1 && f.out[f.at] < need {
 		f.at++
 	}
@@ -743,8 +750,12 @@ func (p *planner) linkJobs() {
 		for _, q := range job.Inputs {
 			p.ready[r.job] = max64(p.ready[r.job], h.take(q.TypeID, q.Quantity, p.placeOf(*job)))
 			if k, ok := p.byType[q.TypeID]; ok {
-				if t := feedOf(k).take(q.Quantity); t >= 0 {
+				f := feedOf(k)
+				if t := f.take(q.Quantity); t >= 0 {
 					got[p.g.Nodes[k].Key()] = t
+					if t < len(p.nodeJobs[k]) {
+						h.jobOutput(q.TypeID, p.res.Jobs[jobAt[p.nodeJobs[k][t]]].Facility, job.Facility, f.last)
+					}
 				}
 			}
 		}

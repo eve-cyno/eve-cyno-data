@@ -925,6 +925,16 @@
   },
   "warnings": [
     {
+      "code": "facility_place_unknown",
+      "detail": "manufacturing",
+      "severity": "warn"
+    },
+    {
+      "code": "facility_place_unknown",
+      "detail": "reactions",
+      "severity": "warn"
+    },
+    {
       "code": "rule_unverified",
       "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
       "severity": "warn"

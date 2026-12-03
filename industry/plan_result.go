@@ -497,6 +497,9 @@ var warningSeverity = map[string]string{
 	"implant_slot_conflict":  SeverityWarn,
 	"product_type_unknown":   SeverityWarn,
 	"security_unknown":       SeverityWarn,
+	// two jobs of a feed run at different facility profiles and one profile
+	// has no place (Facility.PlaceID 0): the haul between them is not listed.
+	"facility_place_unknown": SeverityWarn,
 	// a supercapital in a Sotiyo whose sovereignty upgrade the user has not
 	// confirmed (Facility.SovUpgradeConfirmed): the engine cannot know it.
 	"sov_upgrade_unconfirmed": SeverityWarn,

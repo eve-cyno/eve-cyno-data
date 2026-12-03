@@ -112,6 +112,9 @@ type HaulItem struct {
 	From     int64 `json:"from"`
 	To       int64 `json:"to"`
 	Quantity int64 `json:"quantity"`
+	// VolumeE4 is Quantity times the packaged volume of the type, in m3 times
+	// 10000 (0 for a type with no volume in the pack).
+	VolumeE4 int64 `json:"volumeE4"`
 }
 
 // wipKey reads a WIP job key "<typeId>:<activity>:<ordinal>". Each part must
@@ -574,7 +577,7 @@ func (h *hauler) take(typ int32, n, to int64) (ready int64) {
 		s.left -= d
 		n -= d
 		if to != 0 && s.place != 0 && s.place != to && d > 0 {
-			h.lines[haulKey{typ, s.place, to}] += d
+			h.addLine(typ, s.place, to, d)
 		}
 		if s.left == 0 {
 			h.at[typ]++
@@ -583,10 +586,53 @@ func (h *hauler) take(typ int32, n, to int64) (ready int64) {
 	return ready
 }
 
+func (h *hauler) addLine(typ int32, from, to, n int64) {
+	k := haulKey{typ, from, to}
+	if q, ok := addChecked(h.lines[k], n); ok {
+		h.lines[k] = q
+	} else {
+		h.lines[k] = math.MaxInt64
+	}
+}
+
+// jobOutput records the haul of n units a producer job at the facility
+// profile from made for a consumer job at the facility profile to. Different
+// profiles at two known places give a line; a place of 0 gives no line and the
+// facility_place_unknown warning, once per profile id (the warning key is the
+// id). A job with no facility (PI) has no profile and no line.
+func (h *hauler) jobOutput(typ int32, from, to string, n int64) {
+	if n <= 0 || from == "" || to == "" || from == to {
+		return
+	}
+	pf, pt := h.p.profile(from).PlaceID, h.p.profile(to).PlaceID
+	if pf == 0 || pt == 0 {
+		if pf == 0 {
+			h.p.warns.add("facility_place_unknown", 0, "", from)
+		}
+		if pt == 0 {
+			h.p.warns.add("facility_place_unknown", 0, "", to)
+		}
+		return
+	}
+	if pf != pt {
+		h.addLine(typ, pf, pt, n)
+	}
+}
+
 func (h *hauler) list() []HaulItem {
 	out := make([]HaulItem, 0, len(h.lines))
 	for k, q := range h.lines {
-		out = append(out, HaulItem{TypeID: k.typ, From: k.from, To: k.to, Quantity: q})
+		it := HaulItem{TypeID: k.typ, From: k.from, To: k.to, Quantity: q}
+		if tr, ok := h.p.d.Type(k.typ); ok && tr.VolumeE4 != 0 {
+			v, ok := mulChecked(q, tr.VolumeE4)
+			if !ok {
+				h.p.warns.add("int64_overflow", k.typ, "", "the volume of a haul line leaves int64; the line is dropped")
+				h.p.res.Totals.Incomplete = true
+				continue
+			}
+			it.VolumeE4 = v
+		}
+		out = append(out, it)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]

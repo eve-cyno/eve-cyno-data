@@ -7113,6 +7113,16 @@
   },
   "warnings": [
     {
+      "code": "facility_place_unknown",
+      "detail": "manufacturing",
+      "severity": "warn"
+    },
+    {
+      "code": "facility_place_unknown",
+      "detail": "reactions",
+      "severity": "warn"
+    },
+    {
       "code": "market_only",
       "typeId": 57443,
       "detail": "no SDE source; buy on the market",

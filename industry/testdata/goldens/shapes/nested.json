@@ -98,7 +98,8 @@
     "typeId": 0,
     "from": 0,
     "to": 0,
-    "quantity": 0
+    "quantity": 0,
+    "volumeE4": 0
   },
   "industry.InfoFee": {
     "key": "",
