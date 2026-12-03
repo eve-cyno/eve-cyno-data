@@ -14,7 +14,7 @@ import (
 var npc = Facility{Security: "high"}
 
 func miniInput(ts ...Target) PlanInput {
-	return PlanInput{Targets: ts, PI: PIPlanned, Manufacturing: npc, Reactions: npc}
+	return PlanInput{Targets: TargetInputs(ts...), PI: PIPlanned, Manufacturing: npc, Reactions: npc}
 }
 
 func jobsOf(r *PlanResult, typ int32) []PlanJob {

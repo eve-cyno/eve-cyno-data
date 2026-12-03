@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -43,18 +44,103 @@ type ResearchRequest struct {
 	ToLevel   int64 `json:"toLevel"`
 }
 
-// NodeDecision is the per-node override of a plan. PI replaces the global PI
-// policy for a planetary product; empty keeps the global policy.
-type NodeDecision struct {
-	PI PIPolicy `json:"pi,omitempty"`
+// TargetGoal says what a target asks for: "build" (or empty) produces the
+// quantity, "keep" keeps it in stock. Until stock is netted (a later task) keep
+// plans like build; C1 makes it a one-shot target (the shortfall at revision
+// time), so the plan quantity is the same.
+type TargetGoal string
+
+const (
+	GoalBuild TargetGoal = "build"
+	GoalKeep  TargetGoal = "keep"
+)
+
+// TargetInput is one requested product of a PlanInput. PlanResult.Targets
+// stays the merged {typeId, quantity} list.
+type TargetInput struct {
+	TypeID   int32      `json:"typeId"`
+	Quantity int64      `json:"quantity"`
+	Goal     TargetGoal `json:"goal,omitempty"`
 }
 
-// PlanInput is the whole request of one plan. PI is the global policy for
-// planetary products, "planned" or "bought"; empty means bought, so PI is a
-// leaf by default. Decisions overrides it per node, keyed by the node key
-// (product type id, activity 0).
+// Policy is the default for every node no decision names: "build" (or empty)
+// builds, "buy" buys, "cheapest" compares prices. The engine has no prices
+// before the Prices task, so cheapest builds and warns price_missing. A
+// policy never touches a target (a target is built unless a decision says
+// otherwise) and never a planetary product, which the pi policy rules.
+type Policy string
+
+const (
+	PolicyBuild    Policy = "build"
+	PolicyBuy      Policy = "buy"
+	PolicyCheapest Policy = "cheapest"
+)
+
+// Choice is the decision for one node. "stock" is read like "buy" until stock
+// is netted, with the warning stock_not_modeled.
+type Choice string
+
+const (
+	ChoiceBuild Choice = "build"
+	ChoiceBuy   Choice = "buy"
+	ChoiceStock Choice = "stock"
+)
+
+// NodeDecision is the per-node override of a plan, keyed by node key.
+//
+// Choice builds, buys or stocks the node; it holds for a manufacturing or
+// reaction node (activity 1 or 11) and, as build or buy, for a planetary
+// product (activity 0). Pinned marks a user pin: a pinned choice outranks an
+// unpinned one (see resolveChoice); with an empty Choice a pin names nothing
+// and the node falls through. DecidedBy ("user", "default" or "assist") is
+// carried for the plugin and does not change the plan. PI is the older
+// planetary-only override, "planned" or "bought"; it wins over Choice for a
+// planetary product, and an empty PI keeps the global pi policy.
+type NodeDecision struct {
+	Choice    Choice   `json:"choice,omitempty"`
+	DecidedBy string   `json:"decidedBy,omitempty"`
+	Pinned    bool     `json:"pinned,omitempty"`
+	PI        PIPolicy `json:"pi,omitempty"`
+}
+
+// BlueprintInput is the ME, TE and runs the plan assumes for a blueprint the
+// user does not own; Assumed marks it as an assumption.
+type BlueprintInput struct {
+	ME      int64 `json:"me"`
+	TE      int64 `json:"te"`
+	Runs    int64 `json:"runs"`
+	Assumed bool  `json:"assumed,omitempty"`
+}
+
+// ReserveInput holds the reserve switches of spec 7.2: CountBuilt counts
+// parts already built, Reserve takes stock only above the other projects'
+// reservations, Priority is the reservation priority (lower first).
+type ReserveInput struct {
+	CountBuilt bool  `json:"countBuilt,omitempty"`
+	Reserve    bool  `json:"reserve,omitempty"`
+	Priority   int64 `json:"priority,omitempty"`
+}
+
+// AssignmentUnit is the worker of a node or stage: a member and, optionally,
+// a character (exactly one member in solo).
+type AssignmentUnit struct {
+	Member      string `json:"member"`
+	CharacterID int64  `json:"characterId,omitempty"`
+}
+
+// PlanInput is the whole request of one plan (spec 7.2). PI is the global
+// policy for planetary products, "planned" or "bought"; the empty value is
+// valid and means bought, so PI is a leaf by default. Decisions overrides
+// the policies per node: Choice for a node, PI for a planetary product, and
+// a pin outranks an unpinned decision, which outranks DefaultPolicy.
+//
+// The fields from Facilities down are accepted and carried but not read yet;
+// a plan that sets one gets the warning input_not_used for it (see
+// carriedFields) until the task that reads it removes the field from that
+// list.
 type PlanInput struct {
-	Targets       []Target                 `json:"targets"`
+	Targets       []TargetInput            `json:"targets"`
+	DefaultPolicy Policy                   `json:"defaultPolicy,omitempty"`
 	PI            PIPolicy                 `json:"pi"`
 	Decisions     map[NodeKey]NodeDecision `json:"decisions,omitempty"`
 	ME            int64                    `json:"me"`
@@ -67,6 +153,42 @@ type PlanInput struct {
 	Pad           bool                     `json:"pad"`
 	// Research lists the research jobs to plan; empty plans none.
 	Research []ResearchRequest `json:"research,omitempty"`
+
+	// Facilities maps an activity ("1", "11", ...) or a node group to a
+	// facility; Blueprints maps a blueprint type id to its assumed levels;
+	// Splits maps a node key to its split policy.
+	Facilities  map[string]Facility      `json:"facilities,omitempty"`
+	Blueprints  map[int32]BlueprintInput `json:"blueprints,omitempty"`
+	Splits      map[NodeKey]SplitPolicy  `json:"splits,omitempty"`
+	StockPlaces []int64                  `json:"stockPlaces,omitempty"`
+	Reserve     *ReserveInput            `json:"reserve,omitempty"`
+	// AssignmentUnit maps a node key or stage name to its worker.
+	AssignmentUnit map[string]AssignmentUnit `json:"assignmentUnit,omitempty"`
+	// AssistPins is opaque to the engine before M8.
+	AssistPins json.RawMessage `json:"assistPins,omitempty"`
+	PriceBasis string          `json:"priceBasis,omitempty"`
+	RigOverlap RigOverlap      `json:"rigOverlap,omitempty"`
+}
+
+// carriedFields names the carried input fields the plan sets, in a fixed
+// order.
+func carriedFields(in PlanInput) []string {
+	var out []string
+	add := func(set bool, name string) {
+		if set {
+			out = append(out, name)
+		}
+	}
+	add(len(in.Facilities) > 0, "facilities")
+	add(len(in.Blueprints) > 0, "blueprints")
+	add(len(in.Splits) > 0, "splits")
+	add(len(in.StockPlaces) > 0, "stockPlaces")
+	add(in.Reserve != nil, "reserve")
+	add(len(in.AssignmentUnit) > 0, "assignmentUnit")
+	add(len(in.AssistPins) > 0, "assistPins")
+	add(in.PriceBasis != "", "priceBasis")
+	add(in.RigOverlap != "", "rigOverlap")
+	return out
 }
 
 const maxQuantity = 1_000_000_000_000
@@ -82,21 +204,48 @@ func badf(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrBadInput, fmt.Sprintf(format, a...))
 }
 
+// validate checks the shape of the input. An error names the field path and
+// the rule, never the value of a string field (M1 #25): a string the caller
+// sent is not echoed back.
 func validate(in PlanInput) error {
 	if len(in.Targets) == 0 {
-		return badf("no targets")
+		return badf("targets: none given")
 	}
-	for _, t := range in.Targets {
+	for i, t := range in.Targets {
 		if t.Quantity <= 0 || t.Quantity > maxQuantity {
-			return badf("target %d quantity %d out of range", t.TypeID, t.Quantity)
+			return badf("targets[%d].quantity out of range 1..%d", i, int64(maxQuantity))
+		}
+		if t.Goal != "" && t.Goal != GoalBuild && t.Goal != GoalKeep {
+			return badf("targets[%d].goal is neither build nor keep", i)
 		}
 	}
-	if in.PI != "" && in.PI != PIPlanned && in.PI != PIBought {
-		return badf("pi policy %q is neither planned nor bought", in.PI)
+	switch in.DefaultPolicy {
+	case "", PolicyBuild, PolicyBuy, PolicyCheapest:
+	default:
+		return badf("defaultPolicy is none of build, buy, cheapest")
 	}
-	for k, dc := range in.Decisions {
+	if in.PI != "" && in.PI != PIPlanned && in.PI != PIBought {
+		return badf("pi is neither planned nor bought")
+	}
+	switch in.RigOverlap {
+	case "", RigOverlapSum, RigOverlapStrongest:
+	default:
+		return badf("rigOverlap is neither sum nor strongest")
+	}
+	for _, k := range sortedNodeKeys(in.Decisions) {
+		dc := in.Decisions[k]
+		switch dc.Choice {
+		case "", ChoiceBuild, ChoiceBuy, ChoiceStock:
+		default:
+			return badf("decisions[%d:%d].choice is none of build, buy, stock", k.Type, k.Activity)
+		}
+		switch dc.DecidedBy {
+		case "", "user", "default", "assist":
+		default:
+			return badf("decisions[%d:%d].decidedBy is none of user, default, assist", k.Type, k.Activity)
+		}
 		if dc.PI != "" && dc.PI != PIPlanned && dc.PI != PIBought {
-			return badf("decision %d:%d has a pi policy that is neither planned nor bought", k.Type, k.Activity)
+			return badf("decisions[%d:%d].pi is neither planned nor bought", k.Type, k.Activity)
 		}
 	}
 	if in.ME < 0 || in.ME > 10 {
@@ -144,6 +293,12 @@ const maxImplants = 10
 // decryptor is checked only when invention is enabled: with invention off the
 // decryptor is never read, so a stale id left in the request is not an error.
 func validateData(d *Data, in PlanInput) error {
+	for i, t := range in.Targets {
+		if _, ok := d.Type(t.TypeID); !ok {
+			// Both sentinels: a bad request that the bridge reports as unknown_type.
+			return fmt.Errorf("%w: %w: targets[%d].typeId", ErrBadInput, ErrUnknownType, i)
+		}
+	}
 	id := in.Invention.DecryptorTypeID
 	if id == 0 || !in.Invention.Enabled {
 		return nil
@@ -153,22 +308,43 @@ func validateData(d *Data, in PlanInput) error {
 			return nil
 		}
 	}
-	return badf("decryptor %d is not an invention decryptor", id)
+	return badf("invention.decryptorTypeId is not an invention decryptor")
 }
 
 // mergeTargets merges duplicate targets and sorts them by type id.
-func mergeTargets(in []Target) ([]Target, error) {
+func mergeTargets(in []TargetInput) ([]Target, error) {
 	tm := map[int32]int64{}
 	for _, t := range in {
 		tm[t.TypeID] += t.Quantity
 	}
 	targets := make([]Target, 0, len(tm))
 	for id, q := range tm {
-		if q > maxQuantity {
-			return nil, badf("target %d quantity %d out of range", id, q)
-		}
 		targets = append(targets, Target{id, q})
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].TypeID < targets[j].TypeID })
+	for _, t := range targets {
+		if t.Quantity > maxQuantity {
+			return nil, badf("targets: merged quantity of one type out of range 1..%d", int64(maxQuantity))
+		}
+	}
 	return targets, nil
+}
+
+// sortedNodeKeys lists the node keys of a map in key order.
+func sortedNodeKeys[V any](m map[NodeKey]V) []NodeKey {
+	keys := make([]NodeKey, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i].less(keys[j]) })
+	return keys
+}
+
+// TargetInputs lifts plain targets to build targets of a PlanInput.
+func TargetInputs(ts ...Target) []TargetInput {
+	out := make([]TargetInput, len(ts))
+	for i, t := range ts {
+		out[i] = TargetInput{TypeID: t.TypeID, Quantity: t.Quantity}
+	}
+	return out
 }

@@ -1,0 +1,330 @@
+package industry
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// chainPack makes Mini Product B (1002) consume 2 of Mini Product (1001) per
+// run, so 1001 is a manufactured intermediate. By hand, one run of 1002 under
+// build: 1001 x2 runs x 173 = 346 of 3001, plus 50 of 3001 for 1002 itself, 396
+// in all, and 3 of 57442. Under buy: 1001 x2, 3001 x50.
+func chainPack(t *testing.T) *Data {
+	t.Helper()
+	return patchedPack(t, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2002), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 1001, "N": 2})
+	})
+}
+
+var key1001 = NodeKey{1001, 1}
+
+func chainPlan(t *testing.T, mod func(*PlanInput)) *PlanResult {
+	t.Helper()
+	in := miniInput(Target{1002, 1})
+	mod(&in)
+	r, err := Plan(chainPack(t), in)
+	require.NoError(t, err)
+	return r
+}
+
+func TestChainBaseline(t *testing.T) {
+	r := chainPlan(t, func(*PlanInput) {})
+	require.Equal(t, int64(396), buyOf(r.BuyList, 3001))
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 1001))
+	require.Len(t, jobsOf(r, 1001), 1)
+	require.Empty(t, warnCodes(r, "price_missing"))
+	require.Empty(t, warnCodes(r, "input_not_used"))
+}
+
+// The order is the user's pin, then the node's decision, then the default
+// policy; a target is built whatever the policy says.
+func TestDecideOrder(t *testing.T) {
+	cases := []struct {
+		name   string
+		dec    NodeDecision
+		has    bool
+		policy Policy
+		target bool
+		want   resolution
+	}{
+		{"no input builds", NodeDecision{}, false, "", false, resolution{ChoiceBuild, sourcePolicy, false}},
+		{"policy buy", NodeDecision{}, false, PolicyBuy, false, resolution{ChoiceBuy, sourcePolicy, false}},
+		{"policy build", NodeDecision{}, false, PolicyBuild, false, resolution{ChoiceBuild, sourcePolicy, false}},
+		{"policy cheapest falls back", NodeDecision{}, false, PolicyCheapest, false, resolution{ChoiceBuild, sourcePolicy, true}},
+		{"decision beats policy", NodeDecision{Choice: ChoiceBuild}, true, PolicyBuy, false, resolution{ChoiceBuild, sourceDecision, false}},
+		{"decision buy beats build policy", NodeDecision{Choice: ChoiceBuy}, true, PolicyBuild, false, resolution{ChoiceBuy, sourceDecision, false}},
+		{"decision beats cheapest", NodeDecision{Choice: ChoiceStock}, true, PolicyCheapest, false, resolution{ChoiceStock, sourceDecision, false}},
+		{"pin beats decision source", NodeDecision{Choice: ChoiceBuy, Pinned: true}, true, PolicyBuild, false, resolution{ChoiceBuy, sourcePin, false}},
+		{"pin beats policy", NodeDecision{Choice: ChoiceBuild, Pinned: true}, true, PolicyBuy, false, resolution{ChoiceBuild, sourcePin, false}},
+		{"pin without choice falls through", NodeDecision{Pinned: true}, true, PolicyBuy, false, resolution{ChoiceBuy, sourcePolicy, false}},
+		{"pi-only decision falls through", NodeDecision{PI: PIBought}, true, PolicyBuy, false, resolution{ChoiceBuy, sourcePolicy, false}},
+		{"target ignores policy buy", NodeDecision{}, false, PolicyBuy, true, resolution{ChoiceBuild, sourcePolicy, false}},
+		{"target ignores cheapest", NodeDecision{}, false, PolicyCheapest, true, resolution{ChoiceBuild, sourcePolicy, false}},
+		{"target obeys its decision", NodeDecision{Choice: ChoiceBuy}, true, PolicyBuild, true, resolution{ChoiceBuy, sourceDecision, false}},
+		{"target obeys its pin", NodeDecision{Choice: ChoiceBuy, Pinned: true}, true, "", true, resolution{ChoiceBuy, sourcePin, false}},
+		{"unpinned flag without a decision entry", NodeDecision{Choice: ChoiceBuy, Pinned: true}, false, "", false, resolution{ChoiceBuild, sourcePolicy, false}},
+	}
+	for _, c := range cases {
+		require.Equal(t, c.want, resolveChoice(c.dec, c.has, c.policy, c.target), c.name)
+	}
+}
+
+func TestDecideOrderInPlan(t *testing.T) {
+	// The policy buy turns the intermediate into a purchase.
+	r := chainPlan(t, func(in *PlanInput) { in.DefaultPolicy = PolicyBuy })
+	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
+	require.Equal(t, int64(50), buyOf(r.BuyList, 3001))
+	require.Empty(t, jobsOf(r, 1001))
+	require.Len(t, jobsOf(r, 1002), 1, "the target is built under the policy")
+
+	// A decision to build beats the buy policy.
+	r = chainPlan(t, func(in *PlanInput) {
+		in.DefaultPolicy = PolicyBuy
+		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceBuild}}
+	})
+	require.Equal(t, int64(396), buyOf(r.BuyList, 3001))
+	require.Len(t, jobsOf(r, 1001), 1)
+
+	// A pin to buy beats a decision-free build policy.
+	r = chainPlan(t, func(in *PlanInput) {
+		in.DefaultPolicy = PolicyBuild
+		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceBuy, Pinned: true, DecidedBy: "user"}}
+	})
+	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
+	require.Empty(t, jobsOf(r, 1001))
+
+	// A decision on the target itself to buy: no job, the target is bought.
+	r = chainPlan(t, func(in *PlanInput) {
+		in.Decisions = map[NodeKey]NodeDecision{{1002, 1}: {Choice: ChoiceBuy}}
+	})
+	require.Empty(t, jobsOf(r, 1002))
+	require.Equal(t, int64(1), buyOf(r.BuyList, 1002))
+}
+
+func TestCheapestWithoutPriceWarns(t *testing.T) {
+	r := chainPlan(t, func(in *PlanInput) { in.DefaultPolicy = PolicyCheapest })
+	// Nothing to compare against: the intermediate is built, as under build.
+	require.Equal(t, int64(396), buyOf(r.BuyList, 3001))
+	require.Len(t, jobsOf(r, 1001), 1)
+	ws := warnCodes(r, "price_missing")
+	require.Len(t, ws, 1, "the target is exempt, the intermediate warns once")
+	require.Equal(t, int32(1001), ws[0].TypeID)
+	require.NotEqual(t, "blocking", ws[0].Severity)
+
+	// A decision settles the node: no warning.
+	r = chainPlan(t, func(in *PlanInput) {
+		in.DefaultPolicy = PolicyCheapest
+		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceBuild}}
+	})
+	require.Empty(t, warnCodes(r, "price_missing"))
+}
+
+func TestStockWarnsAndBuys(t *testing.T) {
+	r := chainPlan(t, func(in *PlanInput) {
+		in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceStock}}
+	})
+	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
+	ws := warnCodes(r, "stock_not_modeled")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(1001), ws[0].TypeID)
+	// A stock decision on a type the plan does not reach says nothing.
+	r = chainPlan(t, func(in *PlanInput) {
+		in.Decisions = map[NodeKey]NodeDecision{{1003, 1}: {Choice: ChoiceStock}}
+	})
+	require.Empty(t, warnCodes(r, "stock_not_modeled"))
+}
+
+func TestCarriedFieldsWarnNotUsed(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	r, err := Plan(d, miniInput(Target{1001, 1}))
+	require.NoError(t, err)
+	require.Empty(t, warnCodes(r, "input_not_used"))
+
+	in := miniInput(Target{1001, 1})
+	in.StockPlaces = []int64{60003760}
+	in.PriceBasis = "sell"
+	r, err = Plan(d, in)
+	require.NoError(t, err)
+	ws := warnCodes(r, "input_not_used")
+	require.Len(t, ws, 2)
+	require.Contains(t, ws[0].Detail+ws[1].Detail, "stockPlaces")
+	require.Contains(t, ws[0].Detail+ws[1].Detail, "priceBasis")
+}
+
+func TestPlanInputCarriedFieldList(t *testing.T) {
+	require.Empty(t, carriedFields(PlanInput{}))
+	in := PlanInput{
+		Facilities:     map[string]Facility{"a": {}},
+		Blueprints:     map[int32]BlueprintInput{1: {}},
+		Splits:         map[NodeKey]SplitPolicy{{1, 1}: {}},
+		StockPlaces:    []int64{1},
+		Reserve:        &ReserveInput{},
+		AssignmentUnit: map[string]AssignmentUnit{"a": {}},
+		AssistPins:     json.RawMessage(`{}`),
+		PriceBasis:     "x",
+		RigOverlap:     RigOverlapSum,
+	}
+	require.Equal(t, []string{"facilities", "blueprints", "splits", "stockPlaces", "reserve",
+		"assignmentUnit", "assistPins", "priceBasis", "rigOverlap"}, carriedFields(in))
+}
+
+// An error names the field and the rule; it never carries a string the caller
+// sent.
+func TestValidateDoesNotEchoStrings(t *testing.T) {
+	const evil = "<script>"
+	bad := []PlanInput{}
+	add := func(mod func(*PlanInput)) {
+		in := validInput()
+		mod(&in)
+		bad = append(bad, in)
+	}
+	add(func(in *PlanInput) { in.PI = evil })
+	add(func(in *PlanInput) { in.DefaultPolicy = evil })
+	add(func(in *PlanInput) { in.RigOverlap = evil })
+	add(func(in *PlanInput) { in.Targets[0].Goal = evil })
+	add(func(in *PlanInput) { in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: evil}} })
+	add(func(in *PlanInput) { in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {DecidedBy: evil}} })
+	add(func(in *PlanInput) { in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {PI: evil}} })
+	for i, in := range bad {
+		err := validate(in)
+		require.Error(t, err, i)
+		require.True(t, errors.Is(err, ErrBadInput), i)
+		require.NotContains(t, err.Error(), evil, i)
+		require.NotContains(t, err.Error(), "script", i)
+	}
+	// The field path is there.
+	in := validInput()
+	in.PI = evil
+	require.Contains(t, validate(in).Error(), "pi")
+	in = validInput()
+	in.Decisions = map[NodeKey]NodeDecision{{7, 3}: {Choice: evil}}
+	require.Contains(t, validate(in).Error(), "decisions[7:3].choice")
+	in = validInput()
+	in.Targets[0].Goal = evil
+	require.Contains(t, validate(in).Error(), "targets[0].goal")
+}
+
+func TestValidateAcceptsTheNewFields(t *testing.T) {
+	in := validInput()
+	in.DefaultPolicy = PolicyCheapest
+	in.RigOverlap = RigOverlapStrongest
+	in.Targets[0].Goal = GoalKeep
+	in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: ChoiceStock, DecidedBy: "assist", Pinned: true, PI: PIBought}}
+	require.NoError(t, validate(in))
+	for _, p := range []Policy{PolicyBuild, PolicyBuy, ""} {
+		in.DefaultPolicy = p
+		require.NoError(t, validate(in))
+	}
+	for _, g := range []TargetGoal{"", GoalBuild} {
+		in.Targets[0].Goal = g
+		require.NoError(t, validate(in))
+	}
+	for _, s := range []string{"user", "default", "assist", ""} {
+		in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {DecidedBy: s}}
+		require.NoError(t, validate(in), s)
+	}
+	for _, c := range []Choice{ChoiceBuild, ChoiceBuy, ChoiceStock, ""} {
+		in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: c}}
+		require.NoError(t, validate(in), c)
+	}
+	for _, p := range []PIPolicy{PIPlanned, PIBought, ""} {
+		in.PI = p
+		in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {PI: p}}
+		require.NoError(t, validate(in), p)
+	}
+	for _, q := range []int64{1, maxQuantity} {
+		in.Targets[0].Quantity = q
+		require.NoError(t, validate(in), q)
+	}
+	for _, q := range []int64{0, -1, maxQuantity + 1} {
+		in.Targets[0].Quantity = q
+		require.Error(t, validate(in), q)
+	}
+}
+
+// An empty pi means bought and stays valid, and the per-node PI override still
+// reaches the engine.
+func TestEmptyPIIsValidAndBought(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 1})
+	in.PI = ""
+	require.NoError(t, validate(in))
+	_, err := Plan(d, in)
+	require.NoError(t, err)
+}
+
+func TestPIPolicyOfDecision(t *testing.T) {
+	require.Equal(t, PIPolicy(""), piPolicy(NodeDecision{}))
+	require.Equal(t, PIPlanned, piPolicy(NodeDecision{Choice: ChoiceBuild}))
+	require.Equal(t, PIBought, piPolicy(NodeDecision{Choice: ChoiceBuy}))
+	require.Equal(t, PIBought, piPolicy(NodeDecision{Choice: ChoiceStock}))
+	require.Equal(t, PIPlanned, piPolicy(NodeDecision{Choice: ChoiceBuy, PI: PIPlanned}))
+	require.Equal(t, PIBought, piPolicy(NodeDecision{Choice: ChoiceBuild, PI: PIBought}))
+}
+
+func TestUnknownTargetTypeIsBadInputAndUnknownType(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	_, err := Plan(d, miniInput(Target{999999, 1}))
+	require.Error(t, err)
+	require.True(t, errors.Is(err, ErrBadInput))
+	require.True(t, errors.Is(err, ErrUnknownType))
+	require.Contains(t, err.Error(), "targets[0].typeId")
+	_, err = Plan(d, miniInput(Target{1001, 1}, Target{999999, 1}))
+	require.Contains(t, err.Error(), "targets[1].typeId")
+}
+
+func TestMergeTargetsRange(t *testing.T) {
+	ts, err := mergeTargets([]TargetInput{{TypeID: 2, Quantity: 3}, {TypeID: 1, Quantity: 4}, {TypeID: 2, Quantity: 5}})
+	require.NoError(t, err)
+	require.Equal(t, []Target{{1, 4}, {2, 8}}, ts)
+	_, err = mergeTargets([]TargetInput{{TypeID: 1, Quantity: maxQuantity}, {TypeID: 1, Quantity: 1}})
+	require.True(t, errors.Is(err, ErrBadInput))
+}
+
+func TestNodeKeyJSON(t *testing.T) {
+	b, err := json.Marshal(map[NodeKey]NodeDecision{{11567, 1}: {Choice: ChoiceBuy, Pinned: true}})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"11567:1":{"choice":"buy","pinned":true}}`, string(b))
+	var back map[NodeKey]NodeDecision
+	require.NoError(t, json.Unmarshal(b, &back))
+	require.Equal(t, map[NodeKey]NodeDecision{{11567, 1}: {Choice: ChoiceBuy, Pinned: true}}, back)
+	// A value of the key type marshals as a string, too.
+	b, err = json.Marshal(NodeKey{971, 5})
+	require.NoError(t, err)
+	require.Equal(t, `"971:5"`, string(b))
+	// A malformed key is an error, not a zero key.
+	for _, bad := range []string{`{"11567":{}}`, `{"a:1":{}}`, `{"1:2:3":{}}`, `{"01:1":{}}`} {
+		require.Error(t, json.Unmarshal([]byte(bad), &back), bad)
+	}
+	// A whole input round-trips through JSON.
+	in := validInput()
+	in.DefaultPolicy = PolicyBuy
+	in.Decisions = map[NodeKey]NodeDecision{{1, 1}: {Choice: ChoiceBuild, DecidedBy: "user", Pinned: true, PI: PIBought}}
+	in.Splits = map[NodeKey]SplitPolicy{{1, 1}: {ThirtyDays: true}}
+	raw, err := json.Marshal(in)
+	require.NoError(t, err)
+	var got PlanInput
+	require.NoError(t, json.Unmarshal(raw, &got))
+	require.Equal(t, in, got)
+}
+
+// A reaction intermediate warns like a manufactured one when cheapest has no
+// price: 1002 consumes one Mini Reaction Product (1101).
+func TestCheapestWithoutPriceWarnsForReaction(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2002), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 1101, "N": 1})
+	})
+	in := miniInput(Target{1002, 1})
+	in.DefaultPolicy = PolicyCheapest
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	ws := warnCodes(r, "price_missing")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(1101), ws[0].TypeID)
+	require.Len(t, jobsOf(r, 1101), 1)
+}

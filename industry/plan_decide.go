@@ -1,5 +1,104 @@
 package industry
 
+// Decision sources, in the order they are tried.
+const (
+	sourcePin      = "pin"
+	sourceDecision = "decision"
+	sourcePolicy   = "policy"
+)
+
+// resolution is how one node was decided. Fallback is set when the default
+// policy was cheapest and the engine had no price to compare, so it built.
+type resolution struct {
+	Choice   Choice
+	Source   string
+	Fallback bool
+}
+
+// resolveChoice decides a node: the user's pin first, then the node's
+// decision, then the default policy. A decision with no choice (a PI-only
+// override, or an empty pin) names nothing and falls through. A target is
+// built under the default policy, whatever it says.
+func resolveChoice(dec NodeDecision, has bool, policy Policy, target bool) resolution {
+	if has && dec.Pinned && dec.Choice != "" {
+		return resolution{Choice: dec.Choice, Source: sourcePin}
+	}
+	if has && dec.Choice != "" {
+		return resolution{Choice: dec.Choice, Source: sourceDecision}
+	}
+	if target {
+		return resolution{Choice: ChoiceBuild, Source: sourcePolicy}
+	}
+	switch policy {
+	case PolicyBuy:
+		return resolution{Choice: ChoiceBuy, Source: sourcePolicy}
+	case PolicyCheapest:
+		return resolution{Choice: ChoiceBuild, Source: sourcePolicy, Fallback: true}
+	}
+	return resolution{Choice: ChoiceBuild, Source: sourcePolicy}
+}
+
+// decider holds the decisions of a plan.
+type decider struct {
+	decisions map[NodeKey]NodeDecision
+	policy    Policy
+	targets   map[int32]bool
+}
+
+func newDecider(in PlanInput, targets []Target) *decider {
+	t := make(map[int32]bool, len(targets))
+	for _, x := range targets {
+		t[x.TypeID] = true
+	}
+	return &decider{decisions: in.Decisions, policy: in.DefaultPolicy, targets: t}
+}
+
+// resolve decides the manufacturing or reaction node with this key.
+func (c *decider) resolve(k NodeKey) resolution {
+	dec, has := c.decisions[k]
+	return resolveChoice(dec, has, c.policy, c.targets[k.Type])
+}
+
+// leaf reports whether the node is bought (or stocked) instead of built.
+func (c *decider) leaf(k NodeKey) bool { return c.resolve(k).Choice != ChoiceBuild }
+
+// piPolicy is the planetary policy the decision of one product sets, empty
+// for none: the PI field wins, then a choice (build plans it, buy and stock
+// buy it).
+func piPolicy(dec NodeDecision) PIPolicy {
+	if dec.PI != "" {
+		return dec.PI
+	}
+	switch dec.Choice {
+	case ChoiceBuild:
+		return PIPlanned
+	case ChoiceBuy, ChoiceStock:
+		return PIBought
+	}
+	return ""
+}
+
+// notes adds the warnings of the decisions: price_missing for a node the
+// cheapest policy built for lack of a price, stock_not_modeled for a node
+// whose decision is stock.
+func (c *decider) notes(p *planner) {
+	for _, gn := range p.g.Nodes {
+		if gn.Kind == KindManufacturing || gn.Kind == KindReaction {
+			if c.resolve(gn.Key()).Fallback {
+				p.warns.add("price_missing", gn.TypeID, "", "cheapest has no price to compare; the node is built")
+			}
+		}
+	}
+	for _, k := range sortedNodeKeys(c.decisions) {
+		if c.decisions[k].Choice != ChoiceStock {
+			continue
+		}
+		if _, ok := p.byType[k.Type]; ok {
+			p.warns.add("stock_not_modeled", k.Type, "", "stock is not netted yet; the node is bought")
+		}
+	}
+}
+
 // decideNodes walks the graph in order and decides each node: leaves go to the
 // buy list, the others get their jobs from the passes in plan_jobs.go.
 func (p *planner) decideNodes() error {

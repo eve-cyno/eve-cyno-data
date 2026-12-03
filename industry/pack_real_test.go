@@ -327,7 +327,7 @@ func TestRealPlanGoldens(t *testing.T) {
 	t1Rea := industry.Facility{StructureTypeID: 35836, RigTypeIDs: []int32{46496}, Security: "null"}
 	skills := industry.Skills{Industry: 5, AdvancedIndustry: 5, Reactions: 5}
 	base := func(pi industry.PIPolicy, ts ...industry.Target) industry.PlanInput {
-		return industry.PlanInput{Targets: ts, PI: pi, Manufacturing: npc, Reactions: npc}
+		return industry.PlanInput{Targets: industry.TargetInputs(ts...), PI: pi, Manufacturing: npc, Reactions: npc}
 	}
 	t1 := func(in industry.PlanInput) industry.PlanInput {
 		in.Manufacturing, in.Reactions, in.Skills = t1Man, t1Rea, skills

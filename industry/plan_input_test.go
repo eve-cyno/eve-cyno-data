@@ -8,7 +8,7 @@ import (
 )
 
 func validInput() PlanInput {
-	return PlanInput{Targets: []Target{{TypeID: 1, Quantity: 1}}, PI: PIPlanned}
+	return PlanInput{Targets: []TargetInput{{TypeID: 1, Quantity: 1}}, PI: PIPlanned}
 }
 
 func TestValidateSkillRanges(t *testing.T) {

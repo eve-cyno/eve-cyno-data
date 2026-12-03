@@ -30,7 +30,7 @@ func TestRealResearchBlueprint971(t *testing.T) {
 	npc := industry.Facility{Security: "high"}
 	plan := func(rq ...industry.ResearchRequest) *industry.PlanResult {
 		r, err := industry.Plan(d, industry.PlanInput{
-			Targets: []industry.Target{{TypeID: target, Quantity: 1}}, PI: industry.PIBought,
+			Targets: []industry.TargetInput{{TypeID: target, Quantity: 1}}, PI: industry.PIBought,
 			Manufacturing: npc, Reactions: npc, Research: rq,
 		})
 		require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestRealResearchAndCopyRigTerm(t *testing.T) {
 	me, ok := d.ResearchRecipe(971, 4)
 	require.True(t, ok)
 	r := plan(industry.PlanInput{
-		Targets: []industry.Target{{TypeID: me.Product, Quantity: 1}}, PI: industry.PIBought,
+		Targets: []industry.TargetInput{{TypeID: me.Product, Quantity: 1}}, PI: industry.PIBought,
 		Research: []industry.ResearchRequest{
 			{Blueprint: 971, Activity: 3, FromLevel: 0, ToLevel: 1},
 			{Blueprint: 971, Activity: 4, FromLevel: 0, ToLevel: 1}},
@@ -96,7 +96,7 @@ func TestRealResearchAndCopyRigTerm(t *testing.T) {
 	}
 	require.Equal(t, 2, seen)
 	r = plan(industry.PlanInput{
-		Targets: []industry.Target{{TypeID: 11176, Quantity: 11}}, PI: industry.PIBought,
+		Targets: []industry.TargetInput{{TypeID: 11176, Quantity: 11}}, PI: industry.PIBought,
 		Skills:    industry.Skills{AdvancedIndustry: 5},
 		Invention: industry.InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5},
 	})

@@ -29,7 +29,11 @@ type ExpandOptions struct {
 	// PINodes overrides PI for one product type id: the policy of a node is
 	// PINodes[id] when set and not empty, else PI. The empty policy is
 	// "bought", the default: PI is a leaf unless asked for.
-	PINodes   map[int32]PIPolicy
+	PINodes map[int32]PIPolicy
+	// Leaf, when set, is asked for each manufacturing or reaction node: true
+	// makes the type a leaf (bought) instead of expanding its recipe. A
+	// planetary product is ruled by PI and PINodes, not by Leaf.
+	Leaf      func(NodeKey) bool
 	Invention bool
 	// Decryptor is the decryptor type id every invention node consumes, 0 for none.
 	Decryptor int32
@@ -177,6 +181,9 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 			// under any policy: it has no SDE source worth planning.
 			if p.Kind == ProducerSchematic && (pi != PIPlanned || d.IsMarketOnly(id)) {
 				continue
+			}
+			if o.Leaf != nil && p.Kind != ProducerSchematic && o.Leaf(NodeKey{id, ActivityID(p.Activity)}) {
+				return Producer{}, false
 			}
 			return p, true
 		}

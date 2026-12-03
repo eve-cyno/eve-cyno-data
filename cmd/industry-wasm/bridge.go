@@ -155,10 +155,12 @@ func strict(raw json.RawMessage, v any) error {
 
 func mapErr(id string, err error) []byte {
 	switch {
-	case errors.Is(err, industry.ErrBadInput):
-		return fail(id, "bad_request", err.Error())
+	// An unknown target type is both a bad input and an unknown type; the
+	// code the plugin sees is unknown_type, so that case comes first.
 	case errors.Is(err, industry.ErrUnknownType):
 		return fail(id, "unknown_type", err.Error())
+	case errors.Is(err, industry.ErrBadInput):
+		return fail(id, "bad_request", err.Error())
 	case errors.Is(err, industry.ErrCycle):
 		return fail(id, "cycle", err.Error())
 	}

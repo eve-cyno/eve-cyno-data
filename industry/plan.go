@@ -16,19 +16,25 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 	}
 	var piNodes map[int32]PIPolicy
 	for k, dc := range in.Decisions {
-		if dc.PI != "" && k.Activity == 0 {
+		if v := piPolicy(dc); v != "" && k.Activity == 0 {
 			if piNodes == nil {
 				piNodes = map[int32]PIPolicy{}
 			}
-			piNodes[k.Type] = dc.PI
+			piNodes[k.Type] = v
 		}
 	}
-	g, err := Expand(d, targets, ExpandOptions{PI: in.PI, PINodes: piNodes, Invention: in.Invention.Enabled,
+	dcd := newDecider(in, targets)
+	g, err := Expand(d, targets, ExpandOptions{PI: in.PI, PINodes: piNodes, Leaf: dcd.leaf,
+		Invention: in.Invention.Enabled,
 		Decryptor: in.Invention.DecryptorTypeID, Products: in.Invention.Products})
 	if err != nil {
 		return nil, err
 	}
 	p := newPlanner(d, in, g, targets)
+	dcd.notes(p)
+	for _, f := range carriedFields(in) {
+		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
+	}
 	if err := p.decideNodes(); err != nil {
 		return nil, err
 	}
