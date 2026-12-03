@@ -141,6 +141,10 @@ func TestHandlerReadOps(t *testing.T) {
 		{`{"id":"x","op":"Search","params":{"text":"a","kind":"all"}}`, "bad_request"},
 		{`{"id":"x","op":"Search"}`, "bad_request"},
 		{`{"id":"x","op":"Recipe","params":{"typeId":999999}}`, "unknown_type"},
+		{`{"id":"x","op":"Recipe","params":null}`, "bad_request"},
+		{`{"id":"x","op":"Recipe","params":{}}`, "bad_request"},
+		{`{"id":"x","op":"Recipe","params":{"typeId":0}}`, "bad_request"},
+		{`{"id":"x","op":"Recipe"}`, "bad_request"},
 		{`{"id":"x","op":"Recipe","params":{"typeId":1,"extra":2}}`, "bad_request"},
 		{`{"id":"x","op":"Rigs","params":{"typeIds":[1001]}}`, "unknown_op"},
 	} {

@@ -53,7 +53,7 @@ func TestCatalogMini(t *testing.T) {
 // nothing. Unknown ids come back in request order, once each.
 func TestCatalogUnknownRig(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
-	c := Catalog(d, CatalogInput{RigTypeIDs: []int32{99, 5001, 6001, 99}})
+	c := Catalog(d, CatalogInput{RigTypeIDs: []int32{99, 5001, 6001, 99, 5001}})
 	require.Len(t, c.Rigs, 1)
 	require.Equal(t, int32(5001), c.Rigs[0].TypeID)
 	require.Equal(t, []int32{99, 6001}, c.Unknown)
@@ -129,8 +129,12 @@ func TestSearchKindsMini(t *testing.T) {
 		// Material D (3004) is market-only; A, B, C, E, F are not producible.
 		{"material", "plannable", []int32{3004}},
 		{"material", "any", []int32{3001, 3002, 3003, 3004, 3005, 3006}},
-		// 2001 is a blueprint, not a type: not searchable.
-		{"blueprint", "any", []int32{2003}},
+		// 2003 is a type row and a blueprint (the invented T2 one): a
+		// blueprint is not searchable under any kind, not even by id.
+		{"blueprint", "any", []int32{}},
+		{"blueprint", "", []int32{}},
+		{"blueprint", "plannable", []int32{}},
+		{"2003", "any", []int32{}},
 	} {
 		got, err := Search(d, SearchInput{Text: c.text, Kind: c.kind})
 		require.NoError(t, err)
@@ -204,6 +208,53 @@ func TestRecipeMini(t *testing.T) {
 
 // Blueprint 2001 lists its activities in pack order: manufacturing, copying
 // (480 s, no products) and invention (3600 s, 8 of 3005 into 2003, 2600).
+// The same activity has the same kind whether asked by product or by blueprint.
+func TestRecipeKindsAgree(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	byProduct, err := Recipe(d, RecipeInput{TypeID: 1101})
+	require.NoError(t, err)
+	byFormula, err := Recipe(d, RecipeInput{TypeID: 2101})
+	require.NoError(t, err)
+	require.Equal(t, "reaction", byProduct.Activities[0].Kind)
+	require.Equal(t, byProduct.Activities[0].Kind, byFormula.Activities[0].Kind)
+	require.Equal(t, int8(11), byFormula.Activities[0].Activity)
+
+	byProduct, err = Recipe(d, RecipeInput{TypeID: 1001})
+	require.NoError(t, err)
+	byBP, err := Recipe(d, RecipeInput{TypeID: 2001})
+	require.NoError(t, err)
+	require.Equal(t, byProduct.Activities[0].Kind, byBP.Activities[0].Kind)
+	require.Equal(t, "copy", byBP.Activities[1].Kind)
+	require.Equal(t, int8(5), byBP.Activities[1].Activity)
+}
+
+// Research (3 and 4) share the kind "research"; the activity id tells them
+// apart. An id outside the table falls back to "activity_N".
+func TestRecipeResearchAndFallbackKinds(t *testing.T) {
+	act := func(id int8) Activity { return Activity{ID: id, Time: 100} }
+	raw, err := json.Marshal(Pack{Format: 2, SDEBuild: "s",
+		Types:      []TypeRow{{ID: 1, Name: "X"}},
+		Blueprints: []Blueprint{{ID: 50, MaxRuns: 1, Acts: []Activity{act(3), act(4), act(9)}}}})
+	require.NoError(t, err)
+	d, err := LoadPack(gz(t, raw))
+	require.NoError(t, err)
+	r, err := Recipe(d, RecipeInput{TypeID: 50})
+	require.NoError(t, err)
+	require.Len(t, r.Activities, 3)
+	require.Equal(t, []string{"research", "research", "activity_9"},
+		[]string{r.Activities[0].Kind, r.Activities[1].Kind, r.Activities[2].Kind})
+	require.Equal(t, []int8{3, 4, 9}, []int8{r.Activities[0].Activity, r.Activities[1].Activity, r.Activities[2].Activity})
+}
+
+func TestRecipeRejectsZeroID(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	for _, id := range []int32{0, -5} {
+		_, err := Recipe(d, RecipeInput{TypeID: id})
+		require.ErrorIs(t, err, ErrBadInput)
+		require.NotErrorIs(t, err, ErrUnknownType)
+	}
+}
+
 func TestRecipeBlueprintMini(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	r, err := Recipe(d, RecipeInput{TypeID: 2001})
@@ -211,7 +262,7 @@ func TestRecipeBlueprintMini(t *testing.T) {
 	require.True(t, r.Blueprint)
 	require.Equal(t, "Mini Blueprint", r.Name)
 	require.Len(t, r.Activities, 3)
-	require.Equal(t, []string{"manufacturing", "copying", "invention"},
+	require.Equal(t, []string{"manufacturing", "copy", "invention"},
 		[]string{r.Activities[0].Kind, r.Activities[1].Kind, r.Activities[2].Kind})
 	cp := r.Activities[1]
 	require.Equal(t, int64(480), cp.Seconds)

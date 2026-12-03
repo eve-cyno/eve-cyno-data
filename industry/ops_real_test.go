@@ -41,5 +41,16 @@ func TestRecipeIshtarBlueprint(t *testing.T) {
 	for _, a := range bp.Activities {
 		kinds = append(kinds, a.Kind)
 	}
-	require.Equal(t, []string{"manufacturing", "te_research", "me_research", "copying"}, kinds[:4])
+	require.Equal(t, []string{"manufacturing", "research", "research", "copy"}, kinds[:4])
+	require.Equal(t, []int8{1, 3, 4, 5}, []int8{bp.Activities[0].Activity, bp.Activities[1].Activity,
+		bp.Activities[2].Activity, bp.Activities[3].Activity})
+
+	// A blueprint id is never a search hit, under any kind.
+	for _, kind := range []string{"", "buildable", "plannable", "any"} {
+		hits, err := industry.Search(d, industry.SearchInput{Text: "ishtar blueprint", Kind: kind})
+		require.NoError(t, err)
+		for _, h := range hits {
+			require.NotEqual(t, int32(12006), h.TypeID, kind)
+		}
+	}
 }

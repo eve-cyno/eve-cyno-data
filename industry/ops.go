@@ -10,6 +10,14 @@ package industry
 //   - per-blueprint required skills: the pack has no such table. Recipe lists,
 //     per activity, the pack's job-time skills (Pack.Skills) whose Activities
 //     include the activity.
+//   - names of skills, implants and decryptors: the pack's Names section holds
+//     only types and blueprints, so those names are empty strings in Catalog
+//     and Recipe (the type ids are present). Follow-up: add the names to the
+//     pack; additive, no format change for readers.
+//
+// Recipe of a blueprint id lists that blueprint's own activities. A T2
+// blueprint lists its own manufacturing; the invention that makes it is read
+// from the T1 blueprint id (or from the T2 product's Recipe).
 
 import (
 	"cmp"
@@ -131,7 +139,8 @@ type CatalogServiceModule struct {
 	Role   string `json:"role"`
 }
 
-// CatalogDecryptor is an invention decryptor.
+// CatalogDecryptor is an invention decryptor. Name is empty: the pack holds no
+// decryptor names (see the package note above).
 type CatalogDecryptor struct {
 	TypeID int32  `json:"typeId"`
 	Name   string `json:"name"`
@@ -142,7 +151,8 @@ type CatalogDecryptor struct {
 }
 
 // CatalogBonus is a job-time implant or skill: its bonus attribute, the value
-// (per level for a skill) times 10000 and the activities it applies to.
+// (per level for a skill) times 10000 and the activities it applies to. Name is
+// empty: the pack holds no skill or implant names (see the package note above).
 type CatalogBonus struct {
 	TypeID     int32  `json:"typeId"`
 	Name       string `json:"name"`
@@ -322,8 +332,17 @@ func Search(d *Data, in SearchInput) ([]SearchHit, error) {
 		bucket int
 		fold   string
 	}
+	// Every blueprint of the pack has a Blueprints row, so that set is
+	// complete; a real pack lists blueprints in Types too and they are skipped.
+	isBP := make(map[int32]bool, len(d.pack.Blueprints))
+	for _, bp := range d.pack.Blueprints {
+		isBP[bp.ID] = true
+	}
 	var cs []cand
 	for _, t := range d.pack.Types {
+		if isBP[t.ID] {
+			continue
+		}
 		switch kind {
 		case SearchBuildable:
 			if len(d.producers[t.ID]) == 0 {
@@ -363,6 +382,28 @@ func Search(d *Data, in SearchInput) ([]SearchHit, error) {
 	return out, nil
 }
 
+// activityKind is the node-kind name of an activity id, the same name a
+// producer of that activity carries: manufacturing, reaction, schematic
+// (planetary), copy, research (ME and TE both; the numeric activity tells them
+// apart), invention. An unlisted id is "activity_N".
+func activityKind(id int8) string {
+	switch id {
+	case 0:
+		return string(ProducerSchematic)
+	case 1:
+		return string(KindManufacturing)
+	case 3, 4:
+		return string(KindResearch)
+	case 5:
+		return string(KindCopy)
+	case 8:
+		return string(KindInvention)
+	case 11:
+		return string(KindReaction)
+	}
+	return "activity_" + strconv.Itoa(int(id))
+}
+
 // RecipeInput is the Recipe input: a type id or a blueprint id.
 type RecipeInput struct {
 	TypeID int32 `json:"typeId"`
@@ -378,7 +419,8 @@ type RecipeSkill struct {
 
 // RecipeActivity is one recipe. For a type it is a producer (manufacturing,
 // reaction or schematic); for a blueprint id it is each activity of the
-// blueprint. BlueprintID is the schematic id for a schematic. Seconds is the
+// blueprint. Kind is the node-kind name (see activityKind), the same for an
+// activity whichever way it is asked. BlueprintID is the schematic id for a schematic. Seconds is the
 // base time (a schematic's cycle). RunsPerCopy is the blueprint's maximum
 // runs per copy (0 for a schematic). ProbE4 is set for invention only.
 type RecipeActivity struct {
@@ -425,9 +467,14 @@ func (d *Data) recipeSkills(activity int8) []RecipeSkill {
 // Recipe describes one node: for a type its producers (manufacturing,
 // reaction, schematic, in that order), for a blueprint id its activities in
 // pack order, each with inputs, outputs, runs per copy and skills. An id that
-// is neither is ErrUnknownType.
+// is neither is ErrUnknownType; a type id of 0 or less (a missing field) is
+// ErrBadInput. A blueprint id lists that blueprint's own activities only: the
+// invention of a T2 blueprint is on the T1 blueprint id, not on the T2 one.
 func Recipe(d *Data, in RecipeInput) (*RecipeResult, error) {
 	id := in.TypeID
+	if id <= 0 {
+		return nil, fmt.Errorf("%w: typeId is required", ErrBadInput)
+	}
 	// Blueprints are checked first: a real pack lists them in Types too.
 	for _, bp := range d.pack.Blueprints {
 		if bp.ID != id {
@@ -435,11 +482,7 @@ func Recipe(d *Data, in RecipeInput) (*RecipeResult, error) {
 		}
 		r := &RecipeResult{TypeID: id, Name: d.Name(id), Blueprint: true, Activities: []RecipeActivity{}}
 		for _, act := range bp.Acts {
-			kind := ActivityName(act.ID)
-			if kind == "" {
-				kind = "activity_" + strconv.Itoa(int(act.ID))
-			}
-			r.Activities = append(r.Activities, RecipeActivity{Kind: kind, Activity: act.ID, BlueprintID: id,
+			r.Activities = append(r.Activities, RecipeActivity{Kind: activityKind(act.ID), Activity: act.ID, BlueprintID: id,
 				BlueprintName: d.Name(id), Seconds: act.Time, Inputs: qtys(act.Mats), Outputs: qtys(act.Prods),
 				RunsPerCopy: bp.MaxRuns, ProbE4: act.ProbE4, Skills: d.recipeSkills(act.ID)})
 		}
