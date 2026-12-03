@@ -25,6 +25,11 @@ const (
 type ExpandOptions struct {
 	PI        PIPolicy
 	Invention bool
+	// Decryptor is the decryptor type id every invention node consumes, 0 for none.
+	Decryptor int32
+	// Products maps a T1 blueprint to the T2 product picked for it, see
+	// Data.PickInventor.
+	Products map[int32]int32
 }
 
 // NodeKind is the kind of a graph node; the strings are the Plan node kinds.
@@ -177,7 +182,7 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		return gn
 	}
 	buildInvention := func(bp int32) *gnode {
-		inv, _ := d.Inventor(bp)
+		inv, _, _ := d.PickInventor(bp, o.Products)
 		gn := &gnode{node: GraphNode{TypeID: bp, Activity: ActInvention, Kind: KindInvention, Producer: &inv}}
 		direct := false
 		for _, in := range inv.Inputs {
@@ -185,6 +190,9 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 			if in.Type == inv.BlueprintID {
 				direct = true
 			}
+		}
+		if o.Decryptor != 0 {
+			addEdge(gn, keyOf(o.Decryptor), EdgeMaterial)
 		}
 		if !direct {
 			addEdge(gn, NodeKey{inv.BlueprintID, ActCopy}, EdgeBlueprint)

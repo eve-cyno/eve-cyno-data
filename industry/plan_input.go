@@ -15,14 +15,18 @@ type SplitPolicy struct {
 	ThirtyDays         bool `json:"thirtyDays"`
 }
 
-// InventionInput switches invention on and gives the skill levels. M0
-// supports decryptor 0 only.
+// InventionInput switches invention on and gives the skill levels, the
+// decryptor and the product picks. DecryptorTypeID 0 is no decryptor; any other
+// value must be a decryptor of the pack. Products maps a T1 blueprint to the
+// T2 product picked for it; it matters only where a T2 blueprint has several
+// inventors and the plan names none (Data.PickInventor).
 type InventionInput struct {
-	Enabled         bool  `json:"enabled"`
-	Science1        int64 `json:"science1"`
-	Science2        int64 `json:"science2"`
-	Encryption      int64 `json:"encryption"`
-	DecryptorTypeID int32 `json:"decryptorTypeId"`
+	Enabled         bool            `json:"enabled"`
+	Science1        int64           `json:"science1"`
+	Science2        int64           `json:"science2"`
+	Encryption      int64           `json:"encryption"`
+	DecryptorTypeID int32           `json:"decryptorTypeId"`
+	Products        map[int32]int32 `json:"products,omitempty"`
 }
 
 // PlanInput is the whole request of one plan.
@@ -87,6 +91,20 @@ func validate(in PlanInput) error {
 		}
 	}
 	return nil
+}
+
+// validateData checks the parts of the input that need the pack.
+func validateData(d *Data, in PlanInput) error {
+	id := in.Invention.DecryptorTypeID
+	if id == 0 {
+		return nil
+	}
+	for _, dc := range d.Decryptors() {
+		if dc.Type == id {
+			return nil
+		}
+	}
+	return badf("decryptor %d is not an invention decryptor", id)
 }
 
 // mergeTargets merges duplicate targets and sorts them by type id.

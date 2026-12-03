@@ -539,6 +539,41 @@ func (d *Data) Inventor(blueprintID int32) (Producer, bool) {
 	return cloneProducer(l[0]), true
 }
 
+// PickInventor chooses the invention recipe of a T2 blueprint. One inventor
+// leaves nothing to choose. With several, products maps a T1 blueprint to the
+// product the user picked for it (a T2 blueprint id or the type id of the T2
+// item it builds); the first inventor, in blueprint-id order, whose pick
+// names this T2 blueprint wins. With no such pick the lowest blueprint id is
+// used and defaulted is true. ok is false when nothing invents the blueprint.
+func (d *Data) PickInventor(t2bp int32, products map[int32]int32) (p Producer, defaulted, ok bool) {
+	l := d.inventors[t2bp]
+	if len(l) == 0 {
+		return Producer{}, false, false
+	}
+	if len(l) == 1 {
+		return cloneProducer(l[0]), false, true
+	}
+	for _, c := range l {
+		if want, has := products[c.BlueprintID]; has && d.namesBlueprint(want, t2bp) {
+			return cloneProducer(c), false, true
+		}
+	}
+	return cloneProducer(l[0]), true, true
+}
+
+// namesBlueprint reports whether id is the T2 blueprint or the item it builds.
+func (d *Data) namesBlueprint(id, t2bp int32) bool {
+	if id == t2bp {
+		return true
+	}
+	for _, pr := range d.producers[id] {
+		if pr.Kind == ProducerManufacturing && pr.BlueprintID == t2bp {
+			return true
+		}
+	}
+	return false
+}
+
 // Inventors returns every invention recipe that makes a blueprint, sorted by
 // blueprint id (then by input order, stable); nil when none.
 func (d *Data) Inventors(blueprintID int32) []Producer {

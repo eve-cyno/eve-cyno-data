@@ -95,9 +95,6 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 			p.demand[i] += t.Quantity
 		}
 	}
-	if in.Invention.DecryptorTypeID != 0 {
-		p.warns.add("decryptor_ignored", in.Invention.DecryptorTypeID, "", "M0 supports decryptor 0 only")
-	}
 	return p
 }
 

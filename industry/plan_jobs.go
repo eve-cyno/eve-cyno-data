@@ -20,7 +20,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) error {
 	if gn.Kind == KindManufacturing {
 		if k, ok := p.invByBP[pr.BlueprintID]; ok {
 			invIdx, invented = k, true
-			me, te = 2, 4
+			me, te = p.inventedMETE()
 		}
 	}
 	terms := p.d.FacilityTerms(gn.TypeID, act, fac, me, te, in.Skills)
@@ -111,35 +111,80 @@ func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) error {
 	return nil
 }
 
+// decryptor is the decryptor of the input; the zero Decryptor is "none" with
+// a probability multiplier of 1 (10000). Plan has checked that it exists.
+func (p *planner) decryptor() Decryptor {
+	id := p.in.Invention.DecryptorTypeID
+	for _, dc := range p.d.Decryptors() {
+		if dc.Type == id && id != 0 {
+			return dc
+		}
+	}
+	return Decryptor{ProbE4: 10000}
+}
+
+// inventedMETE is the ME and TE of an invented copy: 2 and 4 changed by the
+// decryptor.
+func (p *planner) inventedMETE() (me, te int64) {
+	dc := p.decryptor()
+	return 2 + dc.ME, 4 + dc.TE
+}
+
 // invent plans an invention node: the attempts it takes to get the copies.
+// Each success is a copy of OutQty + decryptor runs runs of the T2 blueprint.
 func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 	in := p.in
 	pr := gn.Producer
-	copies := ceilDiv64(dem, pr.OutQty)
+	dc := p.decryptor()
+	if _, defaulted, _ := p.d.PickInventor(gn.TypeID, in.Invention.Products); defaulted {
+		p.warns.add("product_pick_default", gn.TypeID, "",
+			"several Tech I blueprints invent this blueprint and none was picked; the lowest blueprint id is used")
+	}
+	runsPerCopy := pr.OutQty + dc.Runs
+	copies := ceilDiv64(dem, runsPerCopy)
 	num, den := InventionProbability(pr.ProbE4, in.Invention.Science1, in.Invention.Science2,
-		in.Invention.Encryption, 10000)
+		in.Invention.Encryption, dc.ProbE4)
 	var attempts int64
 	if num > 0 {
-		attempts, _ = Attempts(copies, num, den)
+		var ok bool
+		attempts, ok = Attempts(copies, num, den)
+		if !ok && copies > 0 {
+			return badf("type %d invention attempts are out of range", gn.TypeID)
+		}
 	} else {
 		p.warns.add("invention_probability_zero", gn.TypeID, "", "success probability is zero; attempts left at 0")
 	}
-	p.warns.add("invention_stub", 0, "", "invention is a stub in M0: no decryptors, fixed ME 2 and TE 4")
 	p.rules["invention_attempts"] = "invention attempts are ceil(copies/P) rounded once"
-	pn.Runs, pn.UnitsPerRun = attempts, pr.OutQty
-	pn.Produced = copies * pr.OutQty
+	terms := p.d.FacilityTerms(gn.TypeID, 8, in.Manufacturing, 0, 0, in.Skills)
+	for _, w := range terms.Warnings {
+		p.warns.add(w, gn.TypeID, "", "from the facility terms")
+	}
+	produced, ok := mulChecked(copies, runsPerCopy)
+	if !ok {
+		return badf("type %d invented runs leave int64", gn.TypeID)
+	}
+	pn.Runs, pn.UnitsPerRun = attempts, runsPerCopy
+	pn.Produced = produced
 	pn.Surplus = pn.Produced - dem
 	pn.Invention = &PlanInventionInfo{ProbNum: num, ProbDen: den, Copies: copies, Attempts: attempts}
 	job := PlanJob{
 		ID: fmt.Sprintf("%d:8:1", gn.TypeID), TypeID: gn.TypeID, Activity: 8,
 		BlueprintTypeID: pr.BlueprintID, Runs: attempts,
-		Outputs:  []PlanQty{{gn.TypeID, pn.Produced}},
-		Modifier: PlanModifier{StructureE4: 10000, SecurityE4: 10000, RigTypeIDs: []int32{}},
-		Seconds:  attempts * pr.Time, DependsOn: []string{},
+		Outputs: []PlanQty{{gn.TypeID, pn.Produced}},
+		Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
+			SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
+		Seconds: JobSeconds(attempts, pr.Time, terms.Time), DependsOn: []string{},
 	}
 	ins := []PlanQty{{pr.BlueprintID, attempts}}
 	for _, q := range pr.Inputs {
-		ins = append(ins, PlanQty{q.Type, attempts * q.N})
+		n, ok := mulChecked(attempts, q.N)
+		if !ok {
+			return badf("type %d invention input %d quantity leaves int64", gn.TypeID, q.Type)
+		}
+		ins = append(ins, PlanQty{q.Type, n})
+	}
+	if in.Invention.DecryptorTypeID != 0 {
+		ins = append(ins, PlanQty{in.Invention.DecryptorTypeID, attempts})
 	}
 	if err := p.addInputs(&job, ins, 0); err != nil {
 		return err

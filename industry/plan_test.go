@@ -220,3 +220,131 @@ func TestRequiredMaterialCheckedOverflow(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, RequiredMaterial(7, 173, MaterialModifier{}), v)
 }
+
+// miniInvention plans one Mini T2 Product (1003, 2003 is its blueprint) on the
+// mini pack with science 5/5/5. Two Tech I blueprints invent 2003: 2001 (P
+// 0.26, 8 Material E) and 2002 (P 0.21, 9 Material E).
+func miniInvention(t *testing.T, qty int64, mod func(*PlanInput)) (*PlanResult, error) {
+	t.Helper()
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1003, qty})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	if mod != nil {
+		mod(&in)
+	}
+	return Plan(d, in)
+}
+
+func warnCodes(r *PlanResult, code string) []PlanWarning {
+	var out []PlanWarning
+	for _, w := range r.Warnings {
+		if w.Code == code {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func inventionNode(t *testing.T, r *PlanResult) PlanNode {
+	t.Helper()
+	for _, n := range r.Nodes {
+		if n.Kind == KindInvention {
+			return n
+		}
+	}
+	require.FailNow(t, "no invention node")
+	return PlanNode{}
+}
+
+func TestInventionDecryptorMini(t *testing.T) {
+	// Decryptor 7001: probability x1.2, ME +2, TE +10, runs +1. Demand is 3
+	// runs of 1003, a copy has 1+1 = 2 runs, so copies = ceil(3/2) = 2.
+	// P = 0.26 x (1 + 10/30 + 5/40) x 1.2 = 91/240 x 6/5 = 91/200.
+	// Attempts = ceil(2 x 200 / 91) = ceil(4.40) = 5.
+	// Material E: 8 x 5 = 40. ME 2+2 = 4, TE 4+10 = 14.
+	r, err := miniInvention(t, 3, func(in *PlanInput) { in.Invention.DecryptorTypeID = 7001 })
+	require.NoError(t, err)
+	n := inventionNode(t, r)
+	require.Equal(t, PlanInventionInfo{ProbNum: 91, ProbDen: 200, Copies: 2, Attempts: 5}, *n.Invention)
+	require.Equal(t, int64(2), n.UnitsPerRun)
+	require.Equal(t, int64(4), n.Produced)
+	require.Equal(t, int64(1), n.Surplus)
+	require.Equal(t, int64(40), buyOf(r.BuyList, 3005))
+	require.Equal(t, int64(5), buyOf(r.BuyList, 7001))
+	j := jobsOf(r, 1003)[0]
+	require.Equal(t, int64(4), j.ME)
+	require.Equal(t, int64(14), j.TE)
+	require.Empty(t, warnCodes(r, "decryptor_ignored"))
+	require.Empty(t, warnCodes(r, "invention_stub"))
+	ij := jobsOf(r, 2003)
+	require.Len(t, ij, 1)
+	require.Equal(t, int64(5), qtyOf(ij[0].Inputs, 7001))
+}
+
+func TestInventionNoDecryptorMini(t *testing.T) {
+	// No decryptor: ME 2, TE 4, copy of 1 run, P 91/240, copies 3, attempts
+	// ceil(3 x 240 / 91) = ceil(7.91) = 8, and no decryptor line.
+	r, err := miniInvention(t, 3, nil)
+	require.NoError(t, err)
+	n := inventionNode(t, r)
+	require.Equal(t, PlanInventionInfo{ProbNum: 91, ProbDen: 240, Copies: 3, Attempts: 8}, *n.Invention)
+	require.Equal(t, int64(2), jobsOf(r, 1003)[0].ME)
+	require.Equal(t, int64(4), jobsOf(r, 1003)[0].TE)
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 7001))
+}
+
+func TestInventionUnknownDecryptorBadRequest(t *testing.T) {
+	for _, id := range []int32{99999, 3001, -5} {
+		_, err := miniInvention(t, 1, func(in *PlanInput) { in.Invention.DecryptorTypeID = id })
+		require.True(t, errors.Is(err, ErrBadInput), "decryptor %d: %v", id, err)
+	}
+}
+
+func TestInventionProductPickDefaultWarns(t *testing.T) {
+	// 2003 is invented by 2001 (P 0.26) and 2002 (P 0.21); nothing names one.
+	// Default: lowest blueprint id 2001, warning product_pick_default.
+	// 2001: P 91/240, copies 3, attempts 8, Material E 8 x 8 = 64.
+	r, err := miniInvention(t, 3, nil)
+	require.NoError(t, err)
+	ws := warnCodes(r, "product_pick_default")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(2003), ws[0].TypeID)
+	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
+
+	// Picked 2002 for the T2 blueprint 2003 (or its item 1003): no warning.
+	// 2002: P = 0.21 x 35/24 = 49/160, attempts ceil(3 x 160 / 49) = ceil(9.80) = 10,
+	// Material E 9 x 10 = 90.
+	for _, pick := range []int32{2003, 1003} {
+		r, err = miniInvention(t, 3, func(in *PlanInput) { in.Invention.Products = map[int32]int32{2002: pick} })
+		require.NoError(t, err)
+		require.Empty(t, warnCodes(r, "product_pick_default"), "pick %d", pick)
+		require.Equal(t, PlanInventionInfo{ProbNum: 49, ProbDen: 160, Copies: 3, Attempts: 10}, *inventionNode(t, r).Invention)
+		require.Equal(t, int64(90), buyOf(r.BuyList, 3005))
+	}
+
+	// An explicit pick of the lowest inventor: no warning either.
+	r, err = miniInvention(t, 3, func(in *PlanInput) { in.Invention.Products = map[int32]int32{2001: 2003} })
+	require.NoError(t, err)
+	require.Empty(t, warnCodes(r, "product_pick_default"))
+	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
+
+	// A pick that names another product does not decide this one.
+	r, err = miniInvention(t, 3, func(in *PlanInput) { in.Invention.Products = map[int32]int32{2002: 1001} })
+	require.NoError(t, err)
+	require.Len(t, warnCodes(r, "product_pick_default"), 1)
+	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
+}
+
+func TestInventionTimeAdvancedIndustryMini(t *testing.T) {
+	// Skill 3388 (attr 1961, -3 percent a level) applies to invention, effect
+	// 5906. Mini: 8 attempts x 3600 s = 28800 s before the skill.
+	// Level 5: x 0.85 = 24480. Level 3: x 0.91 = 26208. Level 0: 28800.
+	for _, c := range []struct {
+		lvl  int64
+		secs int64
+	}{{0, 28800}, {3, 26208}, {5, 24480}} {
+		r, err := miniInvention(t, 3, func(in *PlanInput) { in.Skills.AdvancedIndustry = c.lvl })
+		require.NoError(t, err)
+		require.Equal(t, c.secs, jobsOf(r, 2003)[0].Seconds, "AdvInd %d", c.lvl)
+	}
+}

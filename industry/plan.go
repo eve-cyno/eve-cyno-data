@@ -11,7 +11,11 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	g, err := Expand(d, targets, ExpandOptions{PI: in.PI, Invention: in.Invention.Enabled})
+	if err := validateData(d, in); err != nil {
+		return nil, err
+	}
+	g, err := Expand(d, targets, ExpandOptions{PI: in.PI, Invention: in.Invention.Enabled,
+		Decryptor: in.Invention.DecryptorTypeID, Products: in.Invention.Products})
 	if err != nil {
 		return nil, err
 	}
