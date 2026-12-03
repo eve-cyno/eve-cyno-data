@@ -187,7 +187,10 @@ func TestWarningSeverityByCode(t *testing.T) {
 		"research_invalid": SeverityBlocking, "research_overflow": SeverityBlocking,
 		"confidence_unreachable": SeverityBlocking, "invention_probability_zero": SeverityBlocking,
 		"sov_upgrade_unconfirmed": SeverityWarn, "rig_overlap": SeverityWarn,
-		"price_missing": SeverityWarn, "rule_unverified": SeverityWarn,
+		"price_missing": SeverityBlocking, "rule_unverified": SeverityWarn,
+		"index_missing": SeverityBlocking, "fee_incomplete": SeverityBlocking,
+		"price_top_of_book": SeverityWarn, "price_depth_short": SeverityWarn,
+		"fee_rule_unverified": SeverityWarn, "tax_capped": SeverityWarn,
 	}
 	for c, s := range want {
 		require.Equal(t, s, warningSeverity[c], c)

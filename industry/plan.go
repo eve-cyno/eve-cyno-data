@@ -30,7 +30,7 @@ func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 			piNodes[k.Type] = v
 		}
 	}
-	dcd := newDecider(in, targets)
+	dcd := newDecider(d, in, snap, targets)
 	g, err := Expand(d, targets, ExpandOptions{PI: in.PI, PINodes: piNodes, Leaf: dcd.leaf,
 		Invention: in.Invention.Enabled,
 		Decryptor: in.Invention.DecryptorTypeID, Products: in.Invention.Products, CutCycles: true})
@@ -54,8 +54,8 @@ func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 	return p.res, nil
 }
 
-// finish builds the surplus list, the buy list, the totals, the pad and the
-// warnings.
+// finish builds the surplus list, the buy list, the cost (fees and prices,
+// plan_cost.go), the totals, the pad and the warnings.
 func (p *planner) finish() {
 	res := p.res
 	for _, n := range res.Nodes {
@@ -65,6 +65,7 @@ func (p *planner) finish() {
 	}
 	sort.Slice(res.Surplus, func(i, j int) bool { return res.Surplus[i].TypeID < res.Surplus[j].TypeID })
 	p.buyList()
+	p.cost()
 	res.Totals.Jobs = len(res.Jobs)
 
 	if p.in.Pad {

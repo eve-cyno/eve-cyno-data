@@ -11,11 +11,14 @@ type PlanQty struct {
 	Quantity int64 `json:"quantity"`
 }
 
-// BuyItem is one buy-list line.
+// BuyItem is one buy-list line. Cost is what buying Quantity costs at the
+// snapshot's prices (hundredths of ISK, see pricedCost); it is left out when
+// the plan has no prices or the type has none (price_missing).
 type BuyItem struct {
-	TypeID     int32 `json:"typeId"`
-	Quantity   int64 `json:"quantity"`
-	MarketOnly bool  `json:"marketOnly,omitempty"`
+	TypeID     int32  `json:"typeId"`
+	Quantity   int64  `json:"quantity"`
+	MarketOnly bool   `json:"marketOnly,omitempty"`
+	Cost       *int64 `json:"cost,omitempty"`
 }
 
 // PlanInventionInfo is the invention block of an invention node.
@@ -182,6 +185,45 @@ type PlanJob struct {
 	AttemptsRule string   `json:"attemptsRule,omitempty"`
 	ConfidenceE4 int32    `json:"confidenceE4,omitempty"`
 	Pad          *PlanPad `json:"pad,omitempty"`
+	// Fee is the job installation fee (plan_cost.go); set only when the
+	// snapshot carries adjusted prices or indices (or the input is alpha)
+	// and every part of the fee is known.
+	Fee *PlanJobFee `json:"fee,omitempty"`
+}
+
+// PlanJobFee is the installation fee of one job and its parts:
+// Total = HalfUp(EIV x (Index x StructureCost x RigCost + Tax + SCC + Alpha)),
+// with the rates times 10000 and the ISK amounts in hundredths. EIV is the
+// estimated item value of the job's runs (base input quantities at adjusted
+// prices, no ME); StructureCost and RigCost are the structure and rig cost
+// multipliers (10000 is none).
+type PlanJobFee struct {
+	EIV           int64 `json:"eiv"`
+	Index         int64 `json:"index"`
+	StructureCost int64 `json:"structureCost"`
+	RigCost       int64 `json:"rigCost"`
+	Tax           int64 `json:"tax"`
+	SCC           int64 `json:"scc"`
+	Alpha         int64 `json:"alpha"`
+	Total         int64 `json:"total"`
+}
+
+// PlanCost is the money of a plan (hundredths of ISK): Buy is the priced
+// buy list, Fees the job fees, Total their sum. PerUnit is Total over the
+// quantity of the only target, rounded half up; it is left out for a plan of
+// several targets, whose shared parts have no fair split.
+type PlanCost struct {
+	Buy     int64          `json:"buy"`
+	Fees    int64          `json:"fees"`
+	Total   int64          `json:"total"`
+	PerUnit []PlanUnitCost `json:"perUnit,omitempty"`
+}
+
+// PlanUnitCost is the cost of one unit of a target.
+type PlanUnitCost struct {
+	TypeID   int32 `json:"typeId"`
+	Quantity int64 `json:"quantity"`
+	Cost     int64 `json:"cost"`
 }
 
 // PlanTotals are the job counts of the plan. Incomplete is true exactly when a
@@ -195,6 +237,9 @@ type PlanTotals struct {
 	SchematicCycles   int64 `json:"schematicCycles"`
 	InventionAttempts int64 `json:"inventionAttempts"`
 	Incomplete        bool  `json:"incomplete"`
+	// Cost is set when the plan priced anything (see PlanCost); it counts
+	// only the parts whose price or fee is known.
+	Cost *PlanCost `json:"cost,omitempty"`
 }
 
 // PlanWarning is one warning; typeId and jobId are left out when unset.
@@ -288,6 +333,13 @@ var warningSeverity = map[string]string{
 	// zero success probability: the T2 node still plans and buys, so the plan
 	// is not buildable.
 	"invention_probability_zero": SeverityBlocking,
+	// a price the plan needs is missing: the item or fee is left out of the
+	// cost totals, which are then incomplete.
+	"price_missing": SeverityBlocking,
+	// the cost index of a job's system and activity is missing: no fee.
+	"index_missing": SeverityBlocking,
+	// a fee constant or the recipe a fee is based on is missing: no fee.
+	"fee_incomplete": SeverityBlocking,
 	// info
 	"structure_unknown": SeverityInfo,
 	"slots_short":       SeverityInfo, // not emitted yet
@@ -298,7 +350,6 @@ var warningSeverity = map[string]string{
 	"product_pick_default":    SeverityWarn,
 	"copy_recipe_missing":     SeverityWarn,
 	"blueprint_assumed":       SeverityWarn,
-	"price_missing":           SeverityWarn,
 	"blueprint_runs_short":    SeverityWarn,
 	"thirty_day_unbounded":    SeverityWarn,
 	"market_only":             SeverityWarn,
@@ -312,8 +363,10 @@ var warningSeverity = map[string]string{
 	"product_type_unknown":    SeverityWarn,
 	"security_unknown":        SeverityWarn,
 	"sov_upgrade_unconfirmed": SeverityWarn, // not emitted yet
-	"price_top_of_book":       SeverityWarn, // not emitted yet
-	"fee_rule_unverified":     SeverityWarn, // not emitted yet
+	"price_top_of_book":       SeverityWarn,
+	"price_depth_short":       SeverityWarn,
+	"fee_rule_unverified":     SeverityWarn,
+	"tax_capped":              SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

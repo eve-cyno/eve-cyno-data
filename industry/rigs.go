@@ -15,6 +15,16 @@ type Facility struct {
 	// PlaceID is the station or structure the facility is, 0 when unknown.
 	// The haul list moves stock from other places to it.
 	PlaceID int64 `json:"placeId,omitempty"`
+	// SystemID is the solar system of the facility, whose cost index the
+	// fee pass reads (Snapshots.Indices); 0 is unknown.
+	SystemID int64 `json:"systemId,omitempty"`
+	// TaxE4 is the structure owner's facility tax (times 10000, 0..10000).
+	// It counts at most the pack's structure_tax_cap; an NPC station (no
+	// structure) pays the pack's npc_tax instead.
+	TaxE4 int64 `json:"taxE4,omitempty"`
+	// Exordium marks a facility under the Exordium fee rules, which the
+	// engine does not model: the plan only warns fee_rule_unverified.
+	Exordium bool `json:"exordium,omitempty"`
 }
 
 // Skills holds the trained levels (0 to 5) that shorten jobs, and the

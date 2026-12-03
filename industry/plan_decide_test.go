@@ -231,7 +231,9 @@ func TestCheapestWithoutPriceWarns(t *testing.T) {
 	ws := warnCodes(r, "price_missing")
 	require.Len(t, ws, 1, "the target is exempt, the intermediate warns once")
 	require.Equal(t, int32(1001), ws[0].TypeID)
-	require.NotEqual(t, "blocking", ws[0].Severity)
+	// Ruling (T21): price_missing is blocking, so the plan is incomplete.
+	require.Equal(t, SeverityBlocking, ws[0].Severity)
+	require.True(t, r.Totals.Incomplete)
 
 	// A decision settles the node: no warning.
 	r = chainPlan(t, func(in *PlanInput) {

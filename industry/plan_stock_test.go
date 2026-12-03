@@ -211,13 +211,14 @@ func TestSnapshotValidation(t *testing.T) {
 	require.True(t, errors.Is(err, ErrBadInput))
 }
 
-// The parts of the snapshot T21 reads are carried, with input_not_used.
+// The skills snapshot is carried, with input_not_used; prices and indices
+// are read by the cost pass since T21.
 func TestSnapshotCarriedParts(t *testing.T) {
 	r := planSnap(t, miniInput(Target{1001, 1}), Snapshots{
-		Prices: json.RawMessage(`{}`), Indices: json.RawMessage(`{}`),
 		Skills: map[int64]Skills{7: {}}})
 	ws := warnCodes(r, "input_not_used")
-	require.Len(t, ws, 3)
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "snapshots.skills")
 	in := miniInput(Target{1001, 1})
 	in.Blueprints = map[int32]BlueprintInput{2001: {Runs: 5}}
 	r = planSnap(t, in, Snapshots{})

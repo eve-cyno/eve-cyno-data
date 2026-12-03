@@ -1,7 +1,6 @@
 package industry
 
 import (
-	"encoding/json"
 	"math"
 	"sort"
 	"strconv"
@@ -10,8 +9,13 @@ import (
 
 // Snapshots is what the plugin knows of the user's assets when it asks for a
 // plan (spec 10.3). Plan nets the demand against Stock, Blueprints and WIP;
-// Prices, Indices and Skills are carried for the pricing task and get
-// input_not_used until it reads them.
+// the cost pass (plan_cost.go) reads Prices, AdjustedPrices and Indices.
+// Skills is carried and gets input_not_used until a task reads it.
+//
+// All ISK amounts are in hundredths (100.00 ISK is 10000). Prices maps a
+// type to its market price for buying; AdjustedPrices maps a type to its
+// adjusted price, the base of a job's estimated item value; Indices maps a
+// solar system id to the cost index (times 10000) of each activity there.
 //
 // Stock maps a place (a station or structure id) to the quantity of each type
 // there. Only the places PlanInput.StockPlaces lists count, in that order.
@@ -23,10 +27,41 @@ type Snapshots struct {
 	Stock      map[int64]map[int32]int64 `json:"stock,omitempty"`
 	Blueprints []BlueprintSnap           `json:"blueprints,omitempty"`
 	WIP        map[string]WIPEntry       `json:"wip,omitempty"`
-	Prices     json.RawMessage           `json:"prices,omitempty"`
-	Indices    json.RawMessage           `json:"indices,omitempty"`
-	Skills     map[int64]Skills          `json:"skills,omitempty"`
+	Prices     map[int32]PriceEntry      `json:"prices,omitempty"`
+	// AdjustedPrices and Indices are read only by the fee pass, which runs
+	// when either is set or PlanInput.Alpha is.
+	AdjustedPrices map[int32]int64          `json:"adjustedPrices,omitempty"`
+	Indices        map[int64]map[int8]int64 `json:"indices,omitempty"`
+	Skills         map[int64]Skills         `json:"skills,omitempty"`
 }
+
+// PriceEntry is the market price of one type: Unit is the best sell price
+// (hundredths of ISK), Ladder the sell orders the plugin saw, in any order,
+// and Source where the numbers come from: "depth" (an order book), "top" (the
+// best order only) or "own" (the user's own price); empty is unknown and is
+// read like "top". The engine walks the ladder cheapest first; with no
+// ladder it prices every unit at Unit and warns price_top_of_book.
+type PriceEntry struct {
+	Unit   int64       `json:"unit"`
+	Ladder []PriceStep `json:"ladder,omitempty"`
+	Source string      `json:"source,omitempty"`
+}
+
+// PriceStep is one sell order: Qty units at Price (hundredths of ISK).
+// OrderID breaks a tie of price, so the walk is the same whatever order the
+// ladder came in.
+type PriceStep struct {
+	Price   int64 `json:"price"`
+	Qty     int64 `json:"qty"`
+	OrderID int64 `json:"orderId,omitempty"`
+}
+
+// maxLadderSteps bounds the sell orders of one price entry, and maxISK one
+// price (1e15 hundredths is ten trillion ISK).
+const (
+	maxLadderSteps = 100_000
+	maxISK         = 1_000_000_000_000_000
+)
 
 // BlueprintSnap is one blueprint the user owns: an original (IsCopy false,
 // Runs ignored) or a copy with Runs runs left, at the place Place. Only
@@ -116,6 +151,44 @@ func validateSnap(snap Snapshots) error {
 			return badf("snapshots.wip: done out of range 0..%d or delivered not in 0..done", int64(maxDemand))
 		}
 	}
+	return validatePrices(snap)
+}
+
+// validatePrices checks the shape of the price, adjusted price and index
+// snapshots.
+func validatePrices(snap Snapshots) error {
+	for _, typ := range sortedMapKeys(snap.Prices) {
+		e := snap.Prices[typ]
+		if e.Unit < 0 || e.Unit > maxISK {
+			return badf("snapshots.prices[%d].unit out of range 0..%d", typ, int64(maxISK))
+		}
+		switch e.Source {
+		case "", "depth", "top", "own":
+		default:
+			return badf("snapshots.prices[%d].source is none of depth, top, own", typ)
+		}
+		if len(e.Ladder) > maxLadderSteps {
+			return badf("snapshots.prices[%d].ladder: %d steps, at most %d", typ, len(e.Ladder), maxLadderSteps)
+		}
+		for i, s := range e.Ladder {
+			if s.Price < 1 || s.Price > maxISK || s.Qty < 1 || s.Qty > maxDemand {
+				return badf("snapshots.prices[%d].ladder[%d] price or qty out of range 1..%d, 1..%d",
+					typ, i, int64(maxISK), int64(maxDemand))
+			}
+		}
+	}
+	for _, typ := range sortedMapKeys(snap.AdjustedPrices) {
+		if v := snap.AdjustedPrices[typ]; v < 0 || v > maxISK {
+			return badf("snapshots.adjustedPrices[%d] out of range 0..%d", typ, int64(maxISK))
+		}
+	}
+	for _, sys := range sortedMapKeys(snap.Indices) {
+		for _, act := range sortedMapKeys(snap.Indices[sys]) {
+			if v := snap.Indices[sys][act]; v < 0 || v > 10000 {
+				return badf("snapshots.indices[%d][%d] out of range 0..10000", sys, act)
+			}
+		}
+	}
 	return nil
 }
 
@@ -140,12 +213,6 @@ func snapCarried(in PlanInput, snap Snapshots) []string {
 	}
 	if runs {
 		out = append(out, "blueprints[].runs")
-	}
-	if len(snap.Prices) > 0 {
-		out = append(out, "snapshots.prices")
-	}
-	if len(snap.Indices) > 0 {
-		out = append(out, "snapshots.indices")
 	}
 	if len(snap.Skills) > 0 {
 		out = append(out, "snapshots.skills")

@@ -64,9 +64,9 @@ type TargetInput struct {
 }
 
 // Policy is the default for every node no decision names: "build" (or empty)
-// builds, "buy" buys, "cheapest" compares prices. The engine has no prices
-// before the Prices task, so cheapest builds and warns price_missing. A
-// policy never touches a target (a target is built unless a decision says
+// builds, "buy" buys, "cheapest" compares the snapshot's prices (see
+// cheapestBuys): it buys only when buying is strictly cheaper, and builds and
+// warns price_missing when a price it needs is missing. A policy never touches a target (a target is built unless a decision says
 // otherwise) and never a planetary product, which the pi policy rules.
 type Policy string
 
@@ -154,6 +154,9 @@ type PlanInput struct {
 	Pad           bool                     `json:"pad"`
 	// Research lists the research jobs to plan; empty plans none.
 	Research []ResearchRequest `json:"research,omitempty"`
+	// Alpha marks an alpha-clone character, whose jobs pay the pack's
+	// alpha_tax on top of the job fee.
+	Alpha bool `json:"alpha,omitempty"`
 
 	// Facilities maps an activity ("1", "11", ...) or a node group to a
 	// facility; Blueprints maps a blueprint type id to its assumed levels;
@@ -256,6 +259,17 @@ func validate(in PlanInput) error {
 	}
 	if in.TE < 0 || in.TE > 20 {
 		return badf("te %d out of range 0..20", in.TE)
+	}
+	for _, f := range []struct {
+		n string
+		f Facility
+	}{{"manufacturing", in.Manufacturing}, {"reactions", in.Reactions}} {
+		if f.f.TaxE4 < 0 || f.f.TaxE4 > 10000 {
+			return badf("%s.taxE4 %d out of range 0..10000", f.n, f.f.TaxE4)
+		}
+		if f.f.SystemID < 0 {
+			return badf("%s.systemId %d is not valid", f.n, f.f.SystemID)
+		}
 	}
 	lvl := func(name string, v int64) error {
 		if v < 0 || v > 5 {
