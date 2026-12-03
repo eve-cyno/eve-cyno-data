@@ -49,7 +49,7 @@ func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, err
 		cap = pr.MaxRuns
 	}
 	if p.in.Split.ThirtyDays {
-		p.rules["thirty_day"] = "thirty-day run cap reads " + ThirtyDayRule
+		p.rules["thirty_day"] = "thirty-day run cap reads " + RuleThirtyDay
 		if pr.Time > 0 && JobSeconds(1, pr.Time, terms.Time) > 0 {
 			if tc, ok := ThirtyDayCap(pr.Time, terms.Time); ok && tc < cap {
 				cap = tc
@@ -58,7 +58,7 @@ func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms) (int64, err
 			p.warns.add("thirty_day_unbounded", gn.TypeID, "", "zero time per run; no thirty-day cap applied")
 		}
 	}
-	p.rules["time_rounding"] = "job seconds round " + TimeRounding
+	p.rules["time_rounding"] = "job seconds round " + RuleTimeRounding
 	if cap < 1 {
 		cap = 1
 	}

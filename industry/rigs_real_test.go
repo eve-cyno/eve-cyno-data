@@ -56,7 +56,7 @@ func TestRealStructureGoldensNoRig(t *testing.T) {
 	}
 }
 
-// Rig 47883 has none of the security attributes 2355-2357 (an Outpost rig, not
+// Rig 47883 has none of the security attributes 2355-2357 (an unscaled rig, not
 // modelled in M1): its bonus counts as 0 and rig_unmodelled says so.
 func TestRealRigWithoutSecurityScaleWarns(t *testing.T) {
 	d := realPack(t)

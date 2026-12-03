@@ -100,10 +100,12 @@ const (
 // activity, sorted by (RigTypeID, Kind, FilterID). A row applies when the
 // product's group is in the filter's Groups or its category is in the
 // filter's Categories (EVE Ref's reading of the SDE, UNVERIFIED in game).
-// An unknown product type matches nothing. Rows with Filter 0 (structure-wide
-// bonuses, such as the Outpost rigs' material bonus on attribute 2600) name no
-// product filter and are not returned; FacilityTermsOpt reports them with
-// rig_unmodelled.
+// An unknown product type matches nothing. A row with Filter 0 names no
+// product filter. On a rig that carries the security attributes 2355-2357
+// and has a material or time kind (the standard science rigs, for example
+// groups 1843, 1845, 1847 and 1849) it means "all blueprints" and matches
+// every product. Other Filter 0 rows are not rig bonuses: a structure's own
+// rows, and cost rows, are not returned.
 func (d *Data) ApplicableRigs(productTypeID int32, activity int8) []RigMatch {
 	tr, ok := d.types[productTypeID]
 	if !ok {
@@ -115,11 +117,14 @@ func (d *Data) ApplicableRigs(productTypeID int32, activity int8) []RigMatch {
 	}
 	var out []RigMatch
 	for _, ms := range d.pack.ModSources {
-		if ms.Activity != activity || ms.Filter == 0 {
+		if ms.Activity != activity {
 			continue
 		}
-		f, ok := filters[ms.Filter]
-		if !ok || !filterHas(f, tr) {
+		if ms.Filter == 0 {
+			if (ms.Kind != "material" && ms.Kind != "time") || !d.rigHasSecurityAttrs(ms.Type) {
+				continue
+			}
+		} else if f, ok := filters[ms.Filter]; !ok || !filterHas(f, tr) {
 			continue
 		}
 		m := RigMatch{RigTypeID: ms.Type, FilterID: ms.Filter, Kind: ms.Kind, StructAttr: ms.StructAttr}
@@ -296,19 +301,6 @@ func (d *Data) rigHasSecurityAttrs(id int32) bool {
 	return false
 }
 
-// rigHasStructureWideRow reports whether the rig has a bonus row of a
-// material or time kind for the activity that names no product filter
-// (Filter 0). ApplicableRigs skips those rows.
-func (d *Data) rigHasStructureWideRow(id int32, activity int8) bool {
-	for _, i := range d.modSourcesByType[id] {
-		ms := d.pack.ModSources[i]
-		if ms.Type == id && ms.Activity == activity && ms.Filter == 0 && (ms.Kind == "material" || ms.Kind == "time") {
-			return true
-		}
-	}
-	return false
-}
-
 // structureRigSize is the rig size a structure takes (0 when unknown).
 func (d *Data) structureRigSize(id int32) int32 {
 	for _, s := range d.pack.Structures {
@@ -336,27 +328,24 @@ func (d *Data) FacilityTerms(productTypeID int32, activity int8, f Facility, me,
 // multiplier used in high sec contributes nothing and adds
 // rig_disallowed_highsec.
 //
-// Outpost rigs are not modelled in M1 and add rig_unmodelled. Two shapes
-// qualify. A rig with none of the three security attributes 2355-2357 (SDE
-// rows such as type 47883) is not an engineering or reactor rig
-// of the usual kind: standard rigs carry effect 6842, which scales the
-// bonus by attribute 2358, whereas these rigs have only effects 2663, 7098,
-// 7099 and 7100, so their bonus is unscaled (the SDE defaults 2355-2357 to
-// 1.0). The engine counts no bonus for such a rig. A rig with a structure-wide
-// row for the activity (a ModSource row with filter 0, for example the
-// Outpost material bonus on attribute 2600) adds the warning too, because
-// ApplicableRigs reads only filtered rows and that row is dropped; the rig's
-// filtered rows, if any, still count. Only "all three absent" marks the first
-// shape: a rig that has just one of the attributes (a null-only or low-only
-// rig) is a normal rig.
+// A rig with none of the three security attributes 2355-2357 (SDE rows such
+// as type 47883) is not an engineering or reactor rig of
+// the usual kind: standard rigs carry effect 6842, which scales the bonus by
+// attribute 2358, whereas these rigs have only effects 2663, 7098, 7099 and
+// 7100, so their bonus is unscaled (the SDE defaults 2355-2357 to 1.0). The
+// engine does not model them: it counts no bonus and adds rig_unmodelled.
+// Only "all three absent" marks such a rig: a rig that has just one of the
+// attributes (a null-only or low-only rig) is a normal rig. A rig with the
+// security attributes whose bonus row has filter 0 is a standard rig that
+// applies to all blueprints (see ApplicableRigs).
 //
 // When several rigs apply to one kind, TermOptions.Overlap decides: "sum"
 // (default) adds the bonuses, 1 + sum(bonus x security multiplier); "strongest"
 // keeps the best one. Either way the call adds rig_overlap and lists the rigs
 // in Terms.Overlaps. Not modelled: effect 7099, which sets attribute 2594 to
-// zero on the rigs of groups 1850 to 1862 fitted in the same structure (the
-// Outpost rigs' way of cancelling other material-bonus rigs); it belongs with
-// the Outpost model.
+// zero on the rigs of groups 1850 to 1862 fitted in the same structure (a
+// way of cancelling other material-bonus rigs); it belongs with the model of
+// such rigs.
 func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, me, te int64, s Skills, o TermOptions) Terms {
 	if activity == 11 {
 		me, te = 0, 0
@@ -395,9 +384,6 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			if !d.rigHasSecurityAttrs(id) {
 				warn[warnRigUnmodelled] = true
 				continue
-			}
-			if d.rigHasStructureWideRow(id, activity) {
-				warn[warnRigUnmodelled] = true
 			}
 			installed[id] = true
 		}

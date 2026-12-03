@@ -180,11 +180,14 @@ func facPack(t *testing.T) *Data {
 		ModSource{Type: 107, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 3, BonusAttr: 2594},
 		ModSource{Type: 108, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2594},
 		ModSource{Type: 108, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 3, BonusAttr: 2653},
-		// 109: an Outpost-style structure-wide row (filter 0) next to full security
-		// attributes; 110: the same row, but for reactions.
-		ModSource{Type: 109, Activity: 1, Kind: "material", StructAttr: 2600},
-		ModSource{Type: 110, Activity: 11, Kind: "material", StructAttr: 2600},
-		ModSource{Type: 111, Activity: 1, Kind: "time", StructAttr: 2599},
+		// 109: a standard science-style rig whose material row has filter 0
+		// ("all blueprints"), next to full security attributes; 110: the same
+		// row, but for reactions; 111: a filter-0 time row; 112: a filter-0
+		// cost row, which no rig bonus reads.
+		ModSource{Type: 109, Activity: 1, Kind: "material", StructAttr: 2600, BonusAttr: 2594},
+		ModSource{Type: 110, Activity: 11, Kind: "material", StructAttr: 2600, BonusAttr: 2594},
+		ModSource{Type: 111, Activity: 1, Kind: "time", StructAttr: 2599, BonusAttr: 2593},
+		ModSource{Type: 112, Activity: 1, Kind: "cost", StructAttr: 2601, BonusAttr: 2594},
 	)
 	rig := func(id int32, bonus int64) []Attr {
 		return []Attr{{id, 2355, 10000}, {id, 2356, 19000}, {id, 2357, 21000}, {id, 2593, -200000}, {id, 2594, bonus}}
@@ -200,9 +203,10 @@ func facPack(t *testing.T) *Data {
 		{106, 2356, 19000}, {106, 2594, -20000},
 		{107, 2355, 10000}, {107, 2356, 19000}, {107, 2357, 21000}, {107, 2594, -10000}, {107, 2653, -30000},
 		{108, 2355, 10000}, {108, 2356, 19000}, {108, 2357, 21000}, {108, 2594, -10000}, {108, 2653, -30000},
-		{109, 2355, 10000}, {109, 2356, 19000}, {109, 2357, 21000}, {109, 2600, 9000},
-		{110, 2355, 10000}, {110, 2356, 19000}, {110, 2357, 21000}, {110, 2600, 9000},
-		{111, 2355, 10000}, {111, 2356, 19000}, {111, 2357, 21000}, {111, 2599, 9000},
+		{109, 2355, 10000}, {109, 2356, 19000}, {109, 2357, 21000}, {109, 2594, -20000},
+		{110, 2355, 10000}, {110, 2356, 19000}, {110, 2357, 21000}, {110, 2594, -20000},
+		{111, 2355, 10000}, {111, 2356, 19000}, {111, 2357, 21000}, {111, 2593, -200000},
+		{112, 2355, 10000}, {112, 2356, 19000}, {112, 2357, 21000}, {112, 2594, -20000},
 	}
 	attrs = append(attrs, rig(100, -20000)...)
 	attrs = append(attrs, rig(101, -20000)...)
@@ -233,6 +237,7 @@ func facPack(t *testing.T) *Data {
 			{Type: 109, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
 			{Type: 110, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
 			{Type: 111, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
+			{Type: 112, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
 		},
 		Skills: testSkills,
 		Implants: []Implant{
@@ -366,7 +371,7 @@ func TestReactorRigHighSecDisallowed(t *testing.T) {
 	require.Equal(t, int64(7500), tm.Time.StructureE4)
 }
 
-// A rig with none of the security attributes 2355-2357 (the SDE's Outpost rig
+// A rig with none of the security attributes 2355-2357 (the SDE's unscaled rig
 // rows, for example type 47883) is not modelled in M1: the engine counts no
 // bonus for it and says rig_unmodelled; it does not call the rig disallowed in
 // high sec.
@@ -462,25 +467,58 @@ func TestRigWithOnlyLowMultiplier(t *testing.T) {
 	require.Empty(t, tm.RigTypeIDs)
 }
 
-// A structure-wide row (filter 0) on a rig is dropped by ApplicableRigs; the
-// engine says so with rig_unmodelled, for the activity of the row only.
-func TestRigStructureWideRowWarns(t *testing.T) {
+// A material or time row with filter 0 on a rig that carries the security
+// attributes means "all blueprints" (the standard science rigs): it applies
+// to every product with the normal security scale and adds no warning. A
+// cost row with filter 0 is read by no rig bonus. A filter-0 row of a
+// structure (no security attributes) is the structure's own bonus, not a rig
+// row.
+func TestRigFilterZeroRowsApplyToAllProducts(t *testing.T) {
 	d := facPack(t)
+	has := func(ms []RigMatch, rig int32, kind string) bool {
+		for _, m := range ms {
+			if m.RigTypeID == rig && m.Kind == kind && m.FilterID == 0 {
+				return true
+			}
+		}
+		return false
+	}
+	for _, prod := range []int32{1, 2} {
+		require.True(t, has(d.ApplicableRigs(prod, 1), 109, "material"), prod)
+		require.True(t, has(d.ApplicableRigs(prod, 1), 111, "time"), prod)
+	}
+	// Other activity, cost kind and structure rows do not match.
+	require.False(t, has(d.ApplicableRigs(1, 11), 109, "material"))
+	require.False(t, has(d.ApplicableRigs(1, 1), 112, "cost"))
 	for _, m := range d.ApplicableRigs(1, 1) {
-		require.NotEqual(t, int32(109), m.RigTypeID)
+		require.NotEqual(t, int32(112), m.RigTypeID)
+		require.NotEqual(t, int32(35825), m.RigTypeID)
 	}
 	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{109}, Security: "null"}
 	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
-	require.Equal(t, []string{"rig_unmodelled"}, tm.Warnings)
-	require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material)
-	// Rig 110's row belongs to reactions: no warning for manufacturing.
+	require.Empty(t, tm.Warnings)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 21000}, tm.Material)
+	f.Security = "high"
+	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 10000}, tm.Material)
+	// Rig 110's row belongs to reactions: nothing for manufacturing.
 	f.RigTypeIDs = []int32{110}
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Empty(t, tm.Warnings)
-	// A structure-wide time row warns too.
+	require.Empty(t, tm.RigTypeIDs)
+	// A filter-0 time row counts as a time bonus.
 	f.RigTypeIDs = []int32{111}
+	f.Security = "null"
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
-	require.Equal(t, []string{"rig_unmodelled"}, tm.Warnings)
+	require.Empty(t, tm.Warnings)
+	require.Equal(t, int64(-200000), tm.Time.RigE4)
+	require.Equal(t, int64(21000), tm.Time.SecurityE4)
+	// A cost-only filter-0 row changes nothing and warns of nothing.
+	f.RigTypeIDs = []int32{112}
+	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Empty(t, tm.Warnings)
+	require.Empty(t, tm.RigTypeIDs)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material)
 }
 
 // The rig size is checked only when both sides know it.

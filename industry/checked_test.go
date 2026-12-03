@@ -164,6 +164,25 @@ func TestAttemptsForConfidenceBoundedWork(t *testing.T) {
 	}
 }
 
+// The reason of a refusal names the bound that was hit.
+func TestAttemptsForConfidenceReasons(t *testing.T) {
+	n, why := attemptsForConfidence(3, 1, 2, 9000)
+	require.Equal(t, int64(9), n) // 3 successes of fair coin flips at 0.9
+	require.Equal(t, "", why)
+	_, why = attemptsForConfidence(maxConfidenceAttempts+1, 1, 2, 9000)
+	require.Equal(t, confCopiesBound, why)
+	// Many copies at a low probability run out of work long before the
+	// attempt bound.
+	_, why = attemptsForConfidence(5000, 1, 100, 9000)
+	require.Equal(t, confWorkBound, why)
+	// One copy at one in 100000: 20000 attempts are not enough and the work
+	// stays under its bound.
+	_, why = attemptsForConfidence(1, 1, 100_000, 9000)
+	require.Equal(t, confNoAnswer, why)
+	_, why = attemptsForConfidence(3, 1, 2, 10_000)
+	require.Equal(t, confInvalid, why)
+}
+
 func TestAttemptsOverflowAndNegative(t *testing.T) {
 	// ceil(MaxInt64 x 2 / 1) does not fit int64.
 	n, ok := Attempts(math.MaxInt64, 1, 2)

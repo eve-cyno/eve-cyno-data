@@ -301,6 +301,17 @@ func TestInventionUnknownDecryptorBadRequest(t *testing.T) {
 	}
 }
 
+func TestUnknownDecryptorIgnoredWhenInventionOff(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1003, 3})
+	in.Invention = InventionInput{Enabled: false, DecryptorTypeID: 99999}
+	_, err := Plan(d, in)
+	require.NoError(t, err)
+	in.Invention.Enabled = true
+	_, err = Plan(d, in)
+	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
+}
+
 func TestInventionProductPickDefaultWarns(t *testing.T) {
 	// 2003 is invented by 2001 (P 0.26) and 2002 (P 0.21); nothing names one.
 	// Default: lowest blueprint id 2001, warning product_pick_default.
@@ -310,6 +321,9 @@ func TestInventionProductPickDefaultWarns(t *testing.T) {
 	ws := warnCodes(r, "product_pick_default")
 	require.Len(t, ws, 1)
 	require.Equal(t, int32(2003), ws[0].TypeID)
+	require.Contains(t, ws[0].Detail, "several inventors")
+	require.Contains(t, ws[0].Detail, "lowest id")
+	require.NotContains(t, ws[0].Detail, "Tech I blueprints")
 	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
 
 	// Picked 2002 for the T2 blueprint 2003 (or its item 1003): no warning.
@@ -378,6 +392,9 @@ func TestInventionConfidenceBeyondBoundIsBadRequest(t *testing.T) {
 	// Until T18 turns refusals into blocking warnings this is a bad request.
 	_, err := miniInvention(t, 30000, func(in *PlanInput) { in.Invention.ConfidenceE4 = 9000 })
 	require.True(t, errors.Is(err, ErrBadInput), "%v", err)
+	// The message names the bound that was hit, not a generic range error.
+	require.Contains(t, err.Error(), "copies count exceeds the attempt bound")
+	require.Contains(t, err.Error(), "confidence 9000/10000")
 	_, err = miniInvention(t, 30000, nil)
 	require.NoError(t, err)
 }
@@ -390,7 +407,12 @@ func TestInventionTimeAdvancedIndustryMini(t *testing.T) {
 		lvl  int64
 		secs int64
 	}{{0, 28800}, {3, 26208}, {5, 24480}} {
-		r, err := miniInvention(t, 3, func(in *PlanInput) { in.Skills.AdvancedIndustry = c.lvl })
+		// Industry 5 is a manufacturing-time skill: it never touches the
+		// invention (activity 8) time.
+		r, err := miniInvention(t, 3, func(in *PlanInput) {
+			in.Skills.AdvancedIndustry = c.lvl
+			in.Skills.Industry = 5
+		})
 		require.NoError(t, err)
 		require.Equal(t, c.secs, jobsOf(r, 2003)[0].Seconds, "AdvInd %d", c.lvl)
 	}

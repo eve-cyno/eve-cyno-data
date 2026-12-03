@@ -73,7 +73,7 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		d: d, in: in, g: g,
 		res: &PlanResult{
 			EngineVersion: EngineVersion, SDEBuild: d.SDEBuild(), PackSHA256: d.SHA256(),
-			Rules:   PlanRules{Tie: string(MaterialTie), TimeRounding: TimeRounding, ThirtyDay: ThirtyDayRule},
+			Rules:   PlanRules{Tie: string(RuleTie), TimeRounding: RuleTimeRounding, ThirtyDay: RuleThirtyDay},
 			Targets: targets,
 			Nodes:   make([]PlanNode, 0, len(g.Nodes)),
 			Jobs:    []PlanJob{}, BuyList: []BuyItem{}, Surplus: []PlanQty{},
@@ -83,7 +83,7 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		copyByBP: map[int32]int{},
 		invByBP:  map[int32]int{},
 		nodeJobs: make([][]string, len(g.Nodes)),
-		rules:    map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(MaterialTie)},
+		rules:    map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(RuleTie)},
 	}
 	for i, n := range g.Nodes {
 		switch n.Kind {

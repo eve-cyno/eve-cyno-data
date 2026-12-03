@@ -121,7 +121,12 @@ func TestInventionAdvancedIndustryPerLevelIshtar(t *testing.T) {
 	// 3 3147417, 4 3043656, 5 2939895.
 	want := []int64{3458700, 3354939, 3251178, 3147417, 3043656, 2939895}
 	for lvl, secs := range want {
-		r, _ := ishtarInvention(t, func(in *industry.PlanInput) { in.Skills.AdvancedIndustry = int64(lvl) })
+		// Industry 5 shortens manufacturing time only: the invention time
+		// (activity 8) must not move with it.
+		r, _ := ishtarInvention(t, func(in *industry.PlanInput) {
+			in.Skills.AdvancedIndustry = int64(lvl)
+			in.Skills.Industry = 5
+		})
 		var sum int64
 		for _, j := range inventionJobs(r) {
 			sum += j.Seconds
@@ -131,9 +136,11 @@ func TestInventionAdvancedIndustryPerLevelIshtar(t *testing.T) {
 }
 
 func TestInventionConfidenceIshtar(t *testing.T) {
-	// 10 copies at 0.9 confidence need more than the 27 expected attempts.
+	// 10 copies at P = 91/240 (0.379) and confidence 0.9: the least n with
+	// P(X >= 10) >= 0.9 for X ~ Binomial(n, 91/240) is 35 (the mean at 35 is
+	// 13.3; at 34 the chance is below 0.9).
 	r, n := ishtarInvention(t, func(in *industry.PlanInput) { in.Invention.ConfidenceE4 = 9000 })
-	require.Greater(t, n.Invention.Attempts, int64(27))
+	require.Equal(t, industry.PlanInventionInfo{ProbNum: 91, ProbDen: 240, Copies: 10, Attempts: 35}, *n.Invention)
 	require.Equal(t, "confidence", inventionJob(t, r).AttemptsRule)
 }
 
@@ -228,4 +235,33 @@ func TestNoT1BlueprintOnBuyList(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, assumed)
+}
+
+// Rig 43880 (a standard science rig, security attributes 1.0 / 1.9 / 2.1) has
+// one invention row: kind time, filter 0 ("all blueprints"), bonus -20
+// percent. A Raitaru's invention time factor is 0.85, Advanced Industry 5 is
+// 0.85. A job of 9 attempts is 1152900 s before modifiers. High sec: x 0.85 x
+// 0.85 x (1 - 0.20 x 1.0) = 0.578, 1152900 x 0.578 = 666376.2, ceiled to
+// 666377 s a job, 1999131 s over 3 jobs. Null sec: x 0.7225 x (1 - 0.20 x
+// 2.1 = 0.58), 1152900 x 0.41905 = 483122.4, ceiled to 483123 s a job,
+// 1449369 s over 3 jobs. No rig_unmodelled.
+func TestInventionScienceRigFilterZeroIshtar(t *testing.T) {
+	for _, c := range []struct {
+		sec  string
+		want int64
+	}{{"high", 1999131}, {"null", 1449369}} {
+		r, _ := ishtarInvention(t, func(in *industry.PlanInput) {
+			in.Manufacturing = industry.Facility{StructureTypeID: 35825, RigTypeIDs: []int32{43880}, Security: c.sec}
+		})
+		var sum int64
+		for _, j := range inventionJobs(r) {
+			sum += j.Seconds
+			require.Equal(t, []int32{43880}, j.Modifier.RigTypeIDs, c.sec)
+		}
+		require.Equal(t, c.want, sum, c.sec)
+		require.NotEqual(t, int64(2939895), sum, c.sec)
+		for _, w := range r.Warnings {
+			require.NotEqual(t, "rig_unmodelled", w.Code, c.sec)
+		}
+	}
 }

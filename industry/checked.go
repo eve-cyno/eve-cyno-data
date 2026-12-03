@@ -89,14 +89,29 @@ const maxConfidenceWork = 400_000_000
 // Pascal's rule, T(n,k) = q T(n-1,k) + p T(n-1,k-1), so each step costs
 // O(copies) small multiplications instead of a fresh binomial sum.
 func AttemptsForConfidence(copies, pNum, pDen, confE4 int64) (int64, bool) {
+	n, why := attemptsForConfidence(copies, pNum, pDen, confE4)
+	return n, why == ""
+}
+
+// Why AttemptsForConfidence found no answer; the empty string is success.
+const (
+	confInvalid     = "the probability, copies or confidence are not valid"
+	confCopiesBound = "the copies count exceeds the attempt bound of 20000"
+	confWorkBound   = "the work bound of the confidence search was exceeded"
+	confNoAnswer    = "no attempt count up to the attempt bound of 20000 reaches the confidence"
+)
+
+// attemptsForConfidence is AttemptsForConfidence with the reason it has no
+// answer (one of the conf* constants), or "" when it has one.
+func attemptsForConfidence(copies, pNum, pDen, confE4 int64) (int64, string) {
 	if copies <= 0 || pNum <= 0 || pDen <= 0 || pNum > pDen || confE4 <= 0 || confE4 > 10_000 {
-		return 0, false
+		return 0, confInvalid
 	}
 	if confE4 == 10_000 && pNum < pDen {
-		return 0, false
+		return 0, confInvalid
 	}
 	if copies > maxConfidenceAttempts {
-		return 0, false
+		return 0, confCopiesBound
 	}
 	if g := new(big.Int).GCD(nil, nil, bi(pNum), bi(pDen)); g.IsInt64() && g.Int64() > 1 {
 		pNum, pDen = pNum/g.Int64(), pDen/g.Int64()
@@ -118,7 +133,7 @@ func AttemptsForConfidence(copies, pNum, pDen, confE4 int64) (int64, bool) {
 		words := n*denBits/64 + 1
 		work += 3 * (top + 1) * words
 		if work > maxConfidenceWork {
-			return 0, false
+			return 0, confWorkBound
 		}
 		for k := top; k >= 0; k-- {
 			t[k].Mul(t[k], q)
@@ -136,8 +151,8 @@ func AttemptsForConfidence(copies, pNum, pDen, confE4 int64) (int64, bool) {
 		}
 		// need fail/den^n <= slack/10000.
 		if lhs.Mul(fail, bi(10_000)).Cmp(rhs.Mul(slack, total)) <= 0 {
-			return n, true
+			return n, ""
 		}
 	}
-	return 0, false
+	return 0, confNoAnswer
 }

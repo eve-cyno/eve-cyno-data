@@ -112,10 +112,12 @@ func validate(in PlanInput) error {
 // maxImplants bounds Skills.Implants; a character has ten implant slots.
 const maxImplants = 10
 
-// validateData checks the parts of the input that need the pack.
+// validateData checks the parts of the input that need the pack. The
+// decryptor is checked only when invention is enabled: with invention off the
+// decryptor is never read, so a stale id left in the request is not an error.
 func validateData(d *Data, in PlanInput) error {
 	id := in.Invention.DecryptorTypeID
-	if id == 0 {
+	if id == 0 || !in.Invention.Enabled {
 		return nil
 	}
 	for _, dc := range d.Decryptors() {

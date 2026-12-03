@@ -133,13 +133,16 @@ func (p *planner) inventedMETE() (me, te int64) {
 
 // invent plans an invention node: the attempts it takes to get the copies.
 // Each success is a copy of OutQty + decryptor runs runs of the T2 blueprint.
+// product_pick_default is added only when one invented blueprint has several
+// inventors (for example a relic and a blueprint) and Invention.Products names
+// none of them; the default is the inventor with the lowest id.
 func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 	in := p.in
 	pr := gn.Producer
 	dc := p.decryptor()
 	if _, defaulted, _ := p.d.PickInventor(gn.TypeID, in.Invention.Products); defaulted {
 		p.warns.add("product_pick_default", gn.TypeID, "",
-			"several Tech I blueprints invent this blueprint and none was picked; the lowest blueprint id is used")
+			"several inventors (blueprints or relics) can invent this blueprint and none was picked; the inventor with the lowest id is used")
 	}
 	runsPerCopy := pr.OutQty + dc.Runs
 	copies := ceilDiv64(dem, runsPerCopy)
@@ -151,14 +154,19 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 	}
 	var attempts int64
 	if num > 0 {
-		var ok bool
 		if rule == "confidence" {
-			attempts, ok = AttemptsForConfidence(copies, num, den, int64(in.Invention.ConfidenceE4))
+			var why string
+			attempts, why = attemptsForConfidence(copies, num, den, int64(in.Invention.ConfidenceE4))
+			if why != "" && copies > 0 {
+				return badf("type %d invention attempts at confidence %d/10000 for %d copies: %s",
+					gn.TypeID, in.Invention.ConfidenceE4, copies, why)
+			}
 		} else {
+			var ok bool
 			attempts, ok = Attempts(copies, num, den)
-		}
-		if !ok && copies > 0 {
-			return badf("type %d invention attempts are out of range", gn.TypeID)
+			if !ok && copies > 0 {
+				return badf("type %d invention attempts are out of range", gn.TypeID)
+			}
 		}
 	} else {
 		p.warns.add("invention_probability_zero", gn.TypeID, "", "success probability is zero; attempts left at 0")
