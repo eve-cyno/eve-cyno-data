@@ -33,6 +33,10 @@ type Snapshots struct {
 	AdjustedPrices map[int32]int64          `json:"adjustedPrices,omitempty"`
 	Indices        map[int64]map[int8]int64 `json:"indices,omitempty"`
 	Skills         map[int64]Skills         `json:"skills,omitempty"`
+	// Slots maps a character id to its job slots. The schedule pass sums
+	// them per family and compares the sum with the plan's peak load
+	// (slots_short); it assigns nothing.
+	Slots map[int64]SlotCount `json:"slots,omitempty"`
 }
 
 // PriceEntry is the market price of one type: Unit is the best sell price
@@ -140,6 +144,14 @@ func validateSnap(snap Snapshots) error {
 		}
 		if b.Runs < 0 || b.Runs > maxDemand {
 			return badf("snapshots.blueprints[%d].runs out of range 0..%d", i, int64(maxDemand))
+		}
+	}
+	for _, id := range sortedMapKeys(snap.Slots) {
+		sc := snap.Slots[id]
+		for _, v := range []int64{sc.Manufacturing, sc.Science, sc.Reactions} {
+			if v < 0 || v > maxSlotCount {
+				return badf("snapshots.slots[%d] out of range 0..%d", id, int64(maxSlotCount))
+			}
 		}
 	}
 	for _, k := range sortedMapKeys(snap.WIP) {

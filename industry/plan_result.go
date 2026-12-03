@@ -180,6 +180,11 @@ type PlanJob struct {
 	// node it takes input from (and one for its own copy, for an invention
 	// job). Always present, empty when the job waits for nothing.
 	Needs []Need `json:"needs"`
+	// Start and End are the schedule on unlimited slots (plan_schedule.go),
+	// in seconds from the plan's start: Start is the latest end of the
+	// producer jobs in Needs (0 with none), End is Start plus Seconds.
+	Start int64 `json:"start"`
+	End   int64 `json:"end"`
 	// AttemptsRule and ConfidenceE4 are set on invention jobs: "expected" or
 	// "confidence", and the confidence (times 10000) for the latter.
 	AttemptsRule string   `json:"attemptsRule,omitempty"`
@@ -294,6 +299,15 @@ type PlanResult struct {
 	Totals        PlanTotals       `json:"totals"`
 	Warnings      []PlanWarning    `json:"warnings"`
 	Suggestions   []PlanSuggestion `json:"suggestions,omitempty"`
+	// Makespan is the end of the last job and CriticalPath the job ids of the
+	// chain that sets it, first job first (plan_schedule.go for the tie
+	// rule). SlotLoad is the step function of running jobs per slot family
+	// ("manufacturing", "science", "reactions") and SlotPeak its maximum; a
+	// family with no running job is absent. All four are always on the wire.
+	Makespan     int64                  `json:"makespan"`
+	CriticalPath []string               `json:"criticalPath"`
+	SlotLoad     map[string][]SlotPoint `json:"slotLoad"`
+	SlotPeak     map[string]int64       `json:"slotPeak"`
 }
 
 type warnKey struct {
@@ -342,7 +356,7 @@ var warningSeverity = map[string]string{
 	"fee_incomplete": SeverityBlocking,
 	// info
 	"structure_unknown": SeverityInfo,
-	"slots_short":       SeverityInfo, // not emitted yet
+	"slots_short":       SeverityInfo,
 	// warn
 	"input_not_used":          SeverityWarn,
 	"rule_unverified":         SeverityWarn,

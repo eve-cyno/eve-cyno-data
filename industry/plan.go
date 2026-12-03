@@ -66,6 +66,7 @@ func (p *planner) finish() {
 	sort.Slice(res.Surplus, func(i, j int) bool { return res.Surplus[i].TypeID < res.Surplus[j].TypeID })
 	p.buyList()
 	p.cost()
+	p.schedule()
 	res.Totals.Jobs = len(res.Jobs)
 
 	if p.in.Pad {
