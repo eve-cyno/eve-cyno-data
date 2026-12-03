@@ -134,7 +134,7 @@ func TestRuleLabels(t *testing.T) {
 // factor is (1 - 0.042) x (1 - 0.0504) = 0.958 x 0.9496 = 0.9097168.
 //
 //	material: 10 runs x 100 x 0.9 x 0.99 x 0.9097168 = 810.5576688,
-//	          round 810.57, ceil 811 (sum, 1 - 0.0924 = 0.9076: 808.6716 -> 809)
+//	          round 810.56, ceil 811 (sum, 1 - 0.0924 = 0.9076: 808.6716 -> 809)
 //	time:     10,000 s x 0.9097168 = 9097.168 -> 9098
 func TestRigFactorsMultiplyHand(t *testing.T) {
 	two := []int64{9_580_000_000, 9_496_000_000}

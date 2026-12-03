@@ -602,6 +602,57 @@ func TestFeeCostRigNonPositive(t *testing.T) {
 	require.Contains(t, ws[0].Detail, "(5001)")
 }
 
+// Under strongest with several cost rigs, the warning names only the rig
+// that fed the fee: 5002 at -50 % x 2.1 outweighs 5001 at -2.0 % x 2.1, and
+// its factor 1 - 1.05 is below zero.
+func TestFeeCostRigStrongestNamesFedRig(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = Facility{StructureTypeID: 6001, Security: "null", SystemID: costSystem, RigTypeIDs: []int32{5001, 5002}}
+	in.RigOverlap = RigOverlapStrongest
+	r, err := Plan(costPack(t, 100, costRigPatch, func(tree map[string]any) {
+		for _, a := range tree["Attrs"].([]any) {
+			if m := a.(map[string]any); m["Type"] == 5002.0 && m["Attr"] == 2596.0 {
+				m["E4"] = -500000.0
+			}
+		}
+	}), in, feeSnap())
+	require.NoError(t, err)
+	ws := warnCodes(r, "rig_factor_nonpositive")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "(5002)")
+	require.Nil(t, jobsOf(r, 1001)[0].Fee)
+}
+
+// A cost rig whose bonus x sec overflows int64 blocks the fee like a factor
+// at or below zero (as the material and time rigs do), instead of adding
+// nothing. Under strongest it is the rig named.
+func TestFeeCostRigOverflowBlocks(t *testing.T) {
+	for _, mode := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
+		in := miniInput(Target{1001, 1})
+		in.Manufacturing = Facility{StructureTypeID: 6001, Security: "null", SystemID: costSystem, RigTypeIDs: []int32{5001, 5002}}
+		in.RigOverlap = mode
+		r, err := Plan(costPack(t, 100, costRigPatch, func(tree map[string]any) {
+			for _, a := range tree["Attrs"].([]any) {
+				if m := a.(map[string]any); m["Type"] == 5002.0 && m["Attr"] == 2596.0 {
+					m["E4"] = bigRigBonus
+				}
+			}
+		}), in, feeSnap())
+		require.NoError(t, err)
+		require.True(t, r.Totals.Incomplete, "%q", mode)
+		jobs := jobsOf(r, 1001)
+		require.Len(t, jobs, 1, "%q", mode)
+		require.Nil(t, jobs[0].Fee, "%q", mode)
+		ws := warnCodes(r, "rig_factor_nonpositive")
+		require.Len(t, ws, 1, "%q", mode)
+		require.Equal(t, SeverityBlocking, ws[0].Severity, "%q", mode)
+		require.Contains(t, ws[0].Detail, "5002", "%q", mode)
+		if mode == RigOverlapStrongest {
+			require.Contains(t, ws[0].Detail, "(5002)", "%q", mode)
+		}
+	}
+}
+
 // A facility with no solar system has no cost index, even when the snapshot
 // carries one under system 0.
 func TestFeeSystemZero(t *testing.T) {

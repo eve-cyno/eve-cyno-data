@@ -383,3 +383,42 @@ func TestRigFactorNonPositiveSkipsResearchSuggestion(t *testing.T) {
 		require.NotEqual(t, "me_research", s.Kind, "seconds %d", s.Seconds)
 	}
 }
+
+// bigRigBonus x 2.1 (null sec) is about -1.8e19, past int64; unchecked it
+// wraps to -8384, a weaker product than -2.0 % x 2.1 = -420M.
+const bigRigBonus = -878416384462360.0
+
+// A rig with two material rows keeps the row whose bonus x sec overflows, so
+// the node blocks instead of quietly keeping the -2.0 % row.
+func TestRigPickOverflowRowBlocks(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		rigPlanPatch(tree)
+		tree["ModSources"] = append(tree["ModSources"].([]any), map[string]any{
+			"Type": 5001.0, "Activity": 1.0, "Kind": "material", "StructAttr": 2592.0, "Filter": 7.0, "BonusAttr": 2599.0})
+		tree["Attrs"] = append(tree["Attrs"].([]any), map[string]any{"Type": 5001.0, "Attr": 2599.0, "E4": bigRigBonus})
+	})
+	f := Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001}, Security: "null"}
+	for _, mode := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
+		tm := d.FacilityTermsOpt(1001, 1, f, 0, 0, Skills{}, TermOptions{Overlap: mode})
+		require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{5001}}}, tm.NonPositive, "%q", mode)
+		require.Nil(t, tm.Material.RigFactorsE10, "%q", mode)
+	}
+}
+
+// Under strongest, the rig whose bonus x sec overflows is the one kept and
+// named, not the lowest id with a product that fits.
+func TestRigStrongestNamesOverflowRig(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		rigPlanPatch(tree)
+		for _, a := range tree["Attrs"].([]any) {
+			if m := a.(map[string]any); m["Type"] == 5002.0 && m["Attr"] == 2594.0 {
+				m["E4"] = bigRigBonus
+			}
+		}
+	})
+	f := Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001, 5002}, Security: "null"}
+	tm := d.FacilityTermsOpt(1001, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
+	require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{5002}}}, tm.NonPositive)
+	require.Equal(t, []int32{5002}, tm.RigTypeIDs)
+	require.Nil(t, tm.Material.RigFactorsE10)
+}

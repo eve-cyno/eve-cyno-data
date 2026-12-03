@@ -413,7 +413,9 @@ func (p *planner) matsEIV(j PlanJob, mats []Qty, runs int64) (int64, bool) {
 // below zero (the job then has no fee). A rig counts when
 // it is installed, has the security attributes, fits the structure's rig
 // size and has a multiplier for the facility's security (none in high sec
-// without one). The rig warnings are the material and time pass's.
+// without one). A bonus x sec past int64 blocks the fee like a factor at or
+// below zero (as in the material and time pass); under strongest that rig is
+// the one fed. The rig warnings are the material and time pass's.
 func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 int64, fed []int32, ok bool) {
 	if len(fac.RigTypeIDs) == 0 {
 		return nil, 10000, nil, true
@@ -432,6 +434,7 @@ func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 
 		return nil, 10000, nil, true
 	}
 	best := map[int32]int64{} // rig -> its strongest (most negative) bonus x sec
+	over := map[int32]bool{}  // rig -> one of its rows has a bonus x sec past int64
 	for _, ms := range p.d.pack.ModSources {
 		if ms.Kind != "cost" || ms.Filter != 0 || ms.Activity != activity || !installed[ms.Type] || ms.BonusAttr == 0 {
 			continue
@@ -443,7 +446,11 @@ func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 
 		bonus, _ := p.d.AttrE4(ms.Type, ms.BonusAttr)
 		v, vok := mulChecked(bonus, sec)
 		if !vok {
-			continue // an attribute out of all bounds: the rig adds nothing
+			over[ms.Type], best[ms.Type] = true, 0
+			continue
+		}
+		if over[ms.Type] {
+			continue
 		}
 		if cur, ok := best[ms.Type]; !ok || v < cur {
 			best[ms.Type] = v
@@ -457,8 +464,19 @@ func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 
 	for i, r := range rigs {
 		products[i] = best[r]
 	}
-	factors, ok = rigFactors(products, p.in.RigOverlap)
 	fed = rigs
+	if len(over) > 0 {
+		if p.in.RigOverlap == RigOverlapStrongest {
+			for _, r := range rigs {
+				if over[r] {
+					fed = []int32{r}
+					break
+				}
+			}
+		}
+		return nil, 10000, fed, false
+	}
+	factors, ok = rigFactors(products, p.in.RigOverlap)
 	if p.in.RigOverlap == RigOverlapStrongest {
 		fed = []int32{rigs[strongestRig(products)]}
 	}

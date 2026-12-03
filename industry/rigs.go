@@ -2,6 +2,7 @@ package industry
 
 import (
 	"math"
+	"math/big"
 	"slices"
 	"sort"
 )
@@ -569,7 +570,16 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			if chosen[m.Kind] == nil {
 				chosen[m.Kind] = map[int32]pick{}
 			}
-			if cur, ok := chosen[m.Kind][m.RigTypeID]; !ok || m.BonusE4*sec < cur.bonus*cur.sec {
+			// A row whose bonus x sec overflows int64 wins and stays, so the
+			// factor pass below sees the overflow and blocks the node.
+			cur, ok := chosen[m.Kind][m.RigTypeID]
+			if !ok {
+				chosen[m.Kind][m.RigTypeID] = pick{m.RigTypeID, m.BonusE4, sec}
+				continue
+			}
+			v, vok := mulChecked(m.BonusE4, sec)
+			cv, cok := mulChecked(cur.bonus, cur.sec)
+			if cok && (!vok || v < cv) {
 				chosen[m.Kind][m.RigTypeID] = pick{m.RigTypeID, m.BonusE4, sec}
 			}
 		}
@@ -596,17 +606,25 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			overlaps = append(overlaps, note)
 		}
 		products := make([]int64, len(rigs))
-		pok := true
+		over := -1 // the first rig whose bonus x sec is past int64
 		for i, p := range rigs {
 			v, mok := mulChecked(p.bonus, p.sec)
-			products[i], pok = v, pok && mok
+			products[i] = v
+			if !mok && over < 0 {
+				over = i
+			}
 		}
 		factors, ok := rigFactors(products, o.Overlap)
-		if !pok {
+		if over >= 0 {
 			factors, ok = nil, false // a bonus x sec past int64: blocked like a factor at or below zero
 		}
 		if o.Overlap == RigOverlapStrongest {
-			rigs = []pick{rigs[strongestRig(products)]}
+			// An overflowing product is the strongest; its 0 placeholder in
+			// products must not hand the note to another rig.
+			if over < 0 {
+				over = strongestRig(products)
+			}
+			rigs = []pick{rigs[over]}
 		}
 		if !ok {
 			note := RigOverlapNote{Kind: kind}
@@ -649,20 +667,36 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 // multiplier 10000, each product truncated toward zero. One RigE4 unit is
 // 1e-6 of the modifier, and the truncation is exact only when bonus x sec is a
 // multiple of 10000, which holds for the real values (bonuses and
-// multipliers are multiples of 10000).
+// multipliers are multiples of 10000). The sum is exact and saturates at the
+// int64 bounds instead of wrapping (wire only; the job numbers come from
+// rigFactors).
 func combineRigs(bonus, sec []int64) (rigE4, secE4 int64) {
 	same := true
 	for _, s := range sec[1:] {
 		same = same && s == sec[0]
 	}
+	sum := new(big.Int)
 	if same {
 		for _, b := range bonus {
-			rigE4 += b
+			sum.Add(sum, big.NewInt(b))
 		}
-		return rigE4, sec[0]
+		return saturateInt64(sum), sec[0]
 	}
+	v, ten := new(big.Int), big.NewInt(10000)
 	for i := range bonus {
-		rigE4 += bonus[i] * sec[i] / 10000
+		v.Mul(big.NewInt(bonus[i]), big.NewInt(sec[i]))
+		sum.Add(sum, v.Quo(v, ten)) // Quo truncates toward zero
 	}
-	return rigE4, 10000
+	return saturateInt64(sum), 10000
+}
+
+// saturateInt64 is v clamped to the int64 range.
+func saturateInt64(v *big.Int) int64 {
+	if r, ok := bigToInt64(v); ok {
+		return r
+	}
+	if v.Sign() < 0 {
+		return math.MinInt64
+	}
+	return math.MaxInt64
 }

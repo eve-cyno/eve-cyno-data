@@ -2,6 +2,7 @@ package industry
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -598,6 +599,12 @@ func TestCombineRigs(t *testing.T) {
 		{"mixed, truncated toward zero", []int64{-3, -3}, []int64{5000, 5001}, -1 + -1, 10000},
 		{"mixed, positive truncated", []int64{3, 3}, []int64{5000, 5001}, 1 + 1, 10000},
 		{"mixed, one product is zero", []int64{-20000, 0}, []int64{10000, 21000}, -20000, 10000},
+		// The wire sum saturates instead of wrapping (a positive modifier
+		// never reads as a negative RigE4, nor the other way round).
+		{"same multiplier, sum past int64", []int64{math.MaxInt64 - 1e10, math.MaxInt64 - 1e10}, []int64{1, 1}, math.MaxInt64, 1},
+		{"same multiplier, sum below int64", []int64{math.MinInt64 + 1e10, math.MinInt64 + 1e10}, []int64{1, 1}, math.MinInt64, 1},
+		{"mixed, product past int64", []int64{math.MaxInt64 / 2, -20000}, []int64{30000, 10000}, math.MaxInt64, 10000},
+		{"mixed, sum past int64", []int64{math.MaxInt64, math.MaxInt64}, []int64{10000, 9999}, math.MaxInt64, 10000},
 	} {
 		rig, sec := combineRigs(c.bonus, c.sec)
 		require.Equal(t, c.rig, rig, c.name)
