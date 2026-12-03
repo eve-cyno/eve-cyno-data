@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math/rand"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -112,7 +113,9 @@ func l5Gen(s l5Src, wild bool) (PlanInput, Snapshots) {
 		}
 	}
 	if s.intn(5) == 0 {
-		in.Research = []ResearchRequest{{Blueprint: 2001, Activity: int8(l5Pick(s, 3, 4)), FromLevel: 0, ToLevel: int64(1 + s.intn(5))}}
+		in.Research = []ResearchRequest{
+			{Blueprint: 2001, Activity: int8(l5Pick(s, 3, 4)), FromLevel: 0, ToLevel: int64(1 + s.intn(5))},
+			{Blueprint: 2002, Activity: int8(l5Pick(s, 3, 4)), FromLevel: int64(s.intn(3)), ToLevel: int64(1 + s.intn(6))}}
 	}
 	if s.intn(4) == 0 {
 		in.Blueprints = map[int32]BlueprintInput{2001: {ME: int64(s.intn(11)), TE: int64(s.intn(21)), Assumed: true}}
@@ -186,9 +189,16 @@ func l5Invariants(t testing.TB, r *PlanResult) {
 	// 5: a warning that stops a node leaves it with no job.
 	stops := map[string]bool{"job_limit": true, "int64_overflow": true, "demand_implausible": true,
 		"recipe_cycle": true, "facility_activity_unsupported": true, "supercap_requires_sotiyo": true,
-		"capital_requires_35881": true, "reaction_highsec": true}
+		"capital_requires_35881": true, "reaction_highsec": true, "confidence_unreachable": true}
 	for _, w := range r.Warnings {
 		if w.Severity != SeverityBlocking || !stops[w.Code] || w.TypeID == 0 {
+			continue
+		}
+		// int64_overflow is also raised for fees, the schedule, the buy list
+		// and research, none of which removes a job. Only the node blocks say
+		// "the node has no job" (plan_jobs.go, plan_demand.go); the others
+		// carry a job id or another detail.
+		if w.Code == "int64_overflow" && (w.JobID != "" || !strings.Contains(w.Detail, "the node has no job")) {
 			continue
 		}
 		for _, n := range r.Nodes {
@@ -201,6 +211,22 @@ func l5Invariants(t testing.TB, r *PlanResult) {
 				require.Failf(t, "blocked node has a job", "%s on %d: job %s", w.Code, w.TypeID, j.ID)
 			}
 		}
+	}
+	// An invalid research request plans no research job for its blueprint.
+	for _, w := range r.Warnings {
+		if w.Code == "research_invalid" {
+			for _, j := range r.Jobs {
+				if (j.Activity == 3 || j.Activity == 4) && j.BlueprintTypeID == w.TypeID {
+					require.Failf(t, "invalid research has a job", "blueprint %d: job %s", w.TypeID, j.ID)
+				}
+			}
+		}
+	}
+	// Stock and WIP of a node are non-negative and never exceed its demand.
+	for _, n := range r.Nodes {
+		require.GreaterOrEqual(t, n.Stock, int64(0), "node %d", n.TypeID)
+		require.GreaterOrEqual(t, n.WIP, int64(0), "node %d", n.TypeID)
+		require.LessOrEqual(t, n.Stock+n.WIP, n.Demand, "node %d", n.TypeID)
 	}
 	// A buy list names each type once; a type is market only at most once.
 	seen := map[int32]bool{}
@@ -308,6 +334,25 @@ func TestLayer5Permutation(t *testing.T) {
 	})
 }
 
+// A fee overflow raises a blocking int64_overflow on a type that still has
+// its jobs; it is not a node block, and the invariants must accept it.
+func TestLayer5FeeOverflowKeepsJobs(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 1_000_000_000})
+	snap := Snapshots{AdjustedPrices: map[int32]int64{3001: 1_000_000_000_000_000}}
+	r, _, err := l5Plan(t, d, in, snap)
+	require.NoError(t, err)
+	var w *PlanWarning
+	for i := range r.Warnings {
+		if r.Warnings[i].Code == "int64_overflow" && r.Warnings[i].TypeID == 1001 {
+			w = &r.Warnings[i]
+		}
+	}
+	require.NotNil(t, w, "%+v", r.Warnings)
+	require.NotEmpty(t, jobsOf(r, 1001))
+	l5Invariants(t, r)
+}
+
 func l5Buys(r *PlanResult) map[int32]int64 {
 	m := map[int32]int64{}
 	for _, b := range r.BuyList {
@@ -336,6 +381,8 @@ func TestLayer5DoubleQuantity(t *testing.T) {
 		}
 		b, _, err := l5Plan(t, d, dbl, snap)
 		require.NoError(t, err)
+		l5Invariants(t, a)
+		l5Invariants(t, b)
 		if l5Blocked(a) || l5Blocked(b) {
 			return
 		}
@@ -359,6 +406,7 @@ func TestLayer5StockNetting(t *testing.T) {
 		}
 		a, _, err := l5Plan(t, d, in, snap)
 		require.NoError(t, err)
+		l5Invariants(t, a)
 		if l5Blocked(a) {
 			return
 		}
@@ -369,6 +417,7 @@ func TestLayer5StockNetting(t *testing.T) {
 				s2.Stock = stockAt(60003760, typ, x)
 				b, _, err := l5Plan(t, d, in, s2)
 				require.NoError(t, err)
+				l5Invariants(t, b)
 				if l5Blocked(b) {
 					continue
 				}
