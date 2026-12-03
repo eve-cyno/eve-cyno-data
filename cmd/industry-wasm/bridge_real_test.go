@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"eve-cyno.dev/go/data/industry"
@@ -198,4 +200,49 @@ func TestBridgeOps(t *testing.T) {
 	require.True(t, rec.Blueprint)
 	require.Equal(t, "manufacturing", rec.Activities[0].Kind)
 	require.Equal(t, int64(240000), rec.Activities[0].Seconds)
+}
+
+// Oracle layer 8, native half: each line of testdata/goldens.ndjson is the
+// bridge request for one layer 7 golden input, and its response carries the
+// pinned golden plan. oracle/run.sh holds the WASM half (byte equality).
+func TestGoldenRequestsCarryGoldenPlans(t *testing.T) {
+	skipIfBuildMoved(t)
+	d, err := defaultLoad()
+	require.NoError(t, err)
+	dir := filepath.Join("..", "..", "industry", "testdata", "goldens", d.SDEBuild())
+	f, err := os.Open("testdata/goldens.ndjson")
+	require.NoError(t, err)
+	defer f.Close()
+	h := realHandler()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<24)
+	var names []string
+	for sc.Scan() {
+		line := append([]byte(nil), sc.Bytes()...)
+		var req struct {
+			ID     string
+			Params json.RawMessage
+		}
+		require.NoError(t, json.Unmarshal(line, &req))
+		name := strings.TrimPrefix(req.ID, "golden-")
+		names = append(names, name)
+		wantIn, err := os.ReadFile(filepath.Join(dir, name+".input.json"))
+		require.NoError(t, err)
+		var a, b any
+		require.NoError(t, json.Unmarshal(wantIn, &a))
+		require.NoError(t, json.Unmarshal(req.Params, &b))
+		require.Equal(t, a, b, "%s: request params are the golden input", name)
+
+		r := call(t, h, line)
+		require.True(t, r.OK, name)
+		var res industry.PlanResult
+		require.NoError(t, json.Unmarshal(r.Result, &res), name)
+		got, err := json.MarshalIndent(&res, "", "  ")
+		require.NoError(t, err)
+		want, err := os.ReadFile(filepath.Join(dir, name+".plan.json"))
+		require.NoError(t, err)
+		require.Equal(t, string(want), string(got)+"\n", "%s: golden plan", name)
+	}
+	require.NoError(t, sc.Err())
+	require.Equal(t, []string{"avatar", "nyx", "revelation", "ishtar", "fermionic"}, names)
 }
