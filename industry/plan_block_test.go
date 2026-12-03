@@ -275,10 +275,10 @@ func TestRunCapJobLimitEdge(t *testing.T) {
 	p := &planner{rules: map[string]string{}}
 	p.in.Split.MaxProductionLimit = true
 	gn := GraphNode{TypeID: 1001, Kind: KindManufacturing, Producer: &Producer{MaxRuns: 1, Time: 60}}
-	c, be := p.runCap(gn, maxJobsPerNode, Terms{}, 0)
+	c, be := p.runCap(gn, maxJobsPerNode, 0, Terms{}, 0)
 	require.Nil(t, be)
 	require.Equal(t, int64(1), c)
-	_, be = p.runCap(gn, maxJobsPerNode+1, Terms{}, 0)
+	_, be = p.runCap(gn, maxJobsPerNode+1, 0, Terms{}, 0)
 	require.NotNil(t, be)
 	require.Equal(t, "job_limit", be.code)
 }

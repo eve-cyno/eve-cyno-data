@@ -1,6 +1,9 @@
 package industry
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+)
 
 // Plan runs the demand pass over the recipe graph of the targets, netted
 // against the user's assets in snap.
@@ -46,12 +49,31 @@ func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 	for _, f := range snapCarried(in, snap) {
 		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
 	}
+	p.splitKeysUnused()
 	p.decideNodes()
 	p.suggestResearch()
 	p.planResearch()
 	p.linkJobs()
 	p.finish()
 	return p.res, nil
+}
+
+// splitKeysUnused adds input_not_used (non-blocking) for each key of Splits
+// that names no manufacturing or reaction node of the graph: only those nodes
+// read a split policy.
+func (p *planner) splitKeysUnused() {
+	for _, k := range sortedNodeKeys(p.in.Splits) {
+		used := false
+		for _, gn := range p.g.Nodes {
+			if gn.Key() == k && (gn.Kind == KindManufacturing || gn.Kind == KindReaction) {
+				used = true
+				break
+			}
+		}
+		if !used {
+			p.warns.add("input_not_used", k.Type, "", fmt.Sprintf("splits[%d:%d] names no manufacturing or reaction node of the plan; it is not used", k.Type, k.Activity))
+		}
+	}
 }
 
 // finish builds the surplus list, the buy list, the cost (fees and prices,

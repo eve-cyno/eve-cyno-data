@@ -14,12 +14,85 @@ func runsOf(js []PlanJob) []int64 {
 	return out
 }
 
+func miniCopySplit(t *testing.T, runs int64, sp SplitPolicy) *PlanResult {
+	d := patchedPack(t, func(tree map[string]any) {
+		for _, x := range tree["Decryptors"].([]any) {
+			x.(map[string]any)["Runs"] = 3.0 // copies of 1 + 3 = 4 runs
+		}
+	})
+	in := miniInput(Target{1003, runs})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5, DecryptorTypeID: 7001}
+	in.Splits = map[NodeKey]SplitPolicy{{1003, 1}: sp}
+	r, err := Plan(d, in, Snapshots{})
+	require.NoError(t, err)
+	return r
+}
+
+// Jobs divides the node's runs, not each segment's: 30 runs on owned copies of
+// 10 and 25 runs (segments of 10 and 20) under jobs 3 give cap 10, so 10, 10,
+// 10; per segment the second would be cut 7, 7, 6.
+func TestSplitJobsDividesNodeRuns(t *testing.T) {
+	in := miniInput(Target{1001, 30})
+	in.StockPlaces = []int64{placeA}
+	in.Split = SplitPolicy{Jobs: 3}
+	bpc := BlueprintSnap{Type: 2001, ME: 10, TE: 20, Runs: 10, IsCopy: true, Place: placeA}
+	bpc2 := bpc
+	bpc2.Runs = 25
+	r := planSnap(t, in, Snapshots{Blueprints: []BlueprintSnap{bpc, bpc2}})
+	require.Equal(t, []int64{10, 10, 10}, runsOf(jobsOf(r, 1001)))
+}
+
+// A split cap that does not divide the copy's runs must not make a job span two
+// copies: 1003 x 12 on copies of 4 runs under maxRuns 3 cuts each copy into
+// 3 + 1, so three copies serve six jobs, and the invention plans three copies.
+func TestSplitCapNeverSpansCopies(t *testing.T) {
+	r := miniCopySplit(t, 12, SplitPolicy{MaxRuns: 3})
+	require.Equal(t, []int64{3, 1, 3, 1, 3, 1}, runsOf(jobsOf(r, 1003)))
+	var copies int64
+	for _, n := range r.Nodes {
+		if n.Invention != nil {
+			copies = n.Invention.Copies
+		}
+	}
+	require.Equal(t, int64(3), copies)
+	// Each copy of 4 runs serves the consecutive jobs of one chunk; no job is
+	// larger than a copy and each chunk of jobs sums to at most one copy.
+	var chunk, chunks int64
+	for _, j := range jobsOf(r, 1003) {
+		require.LessOrEqual(t, j.Runs, int64(4))
+		if chunk+j.Runs > 4 {
+			chunk, chunks = 0, chunks+1
+		}
+		chunk += j.Runs
+	}
+	require.Equal(t, copies, chunks+1)
+	// A cap that divides the copy keeps one job per copy half.
+	r = miniCopySplit(t, 12, SplitPolicy{MaxRuns: 2})
+	require.Equal(t, []int64{2, 2, 2, 2, 2, 2}, runsOf(jobsOf(r, 1003)))
+}
+
+// A Splits key that no manufacturing or reaction node reads is reported
+// (input_not_used, not blocking): the invention node and a node not in the
+// plan ignore it.
+func TestSplitsUnusedKeyWarns(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 5})
+	in.Splits = map[NodeKey]SplitPolicy{{1001, 1}: {Jobs: 2}, {99999, 1}: {Jobs: 2}}
+	r, err := Plan(d, in, Snapshots{})
+	require.NoError(t, err)
+	ws := warnCodes(r, "input_not_used")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "99999")
+	require.False(t, r.Totals.Incomplete)
+}
+
 // "jobs N" cuts the runs into at most N jobs of ceil(runs/N), larger first.
 // 1001 x 10 on the mini pack, hand derived:
 //
 //	N=1 -> 10; N=3 -> cap 4 -> 4, 4, 2; N=4 -> cap 3 -> 3, 3, 3, 1;
 //	N=20 -> cap 1 -> ten jobs (never more runs than there are).
 //
+// Jobs divides the runs of the whole node, not of each segment.
 // A per-node policy replaces the plan-wide one for that node: the plan-wide
 // maxProductionLimit would cut 81 runs at 40, the node's "jobs 2" cuts 41, 40.
 func TestSplitJobsN(t *testing.T) {
@@ -76,7 +149,7 @@ func TestSplitOrder(t *testing.T) {
 	} {
 		p := &planner{rules: map[string]string{}, warns: warnSet{}}
 		p.in.Split = c.pol
-		got, be := p.runCap(gn, 1000, neutral, c.copyCap)
+		got, be := p.runCap(gn, 1000, 0, neutral, c.copyCap)
 		require.Nil(t, be, c.name)
 		require.Equal(t, c.want, got, c.name)
 	}

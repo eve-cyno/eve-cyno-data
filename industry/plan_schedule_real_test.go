@@ -73,7 +73,10 @@ func TestScheduleIshtarCriticalPath(t *testing.T) {
 	require.Len(t, r.CriticalPath, 3)
 	require.Equal(t, by[5][2].ID, r.CriticalPath[0])
 	require.Equal(t, by[8][2].ID, r.CriticalPath[1])
+	// All ten manufacturing jobs end together; the tie goes to the lowest job
+	// key compared as numbers (ordinal 1, not "10" before "2").
 	require.True(t, ids[r.CriticalPath[2]], r.CriticalPath[2])
+	require.Equal(t, "12005:1:1", r.CriticalPath[2])
 	require.Equal(t, int64(3), r.SlotPeak[industry.SlotScience])
 	require.Equal(t, int64(10), r.SlotPeak[industry.SlotManufacturing])
 	// The copies end as the inventions start, so science has no step at 55,080.

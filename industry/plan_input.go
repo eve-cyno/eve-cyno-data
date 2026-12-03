@@ -11,11 +11,14 @@ import (
 var ErrBadInput = errors.New("bad input")
 
 // SplitPolicy says how a node's runs are cut into jobs. MaxRuns is a run cap
-// per job and Jobs asks for at most that many jobs (a cap of ceil(runs/Jobs));
-// 0 sets neither. The caps apply in this order, and each only tightens the
-// ones before it: the runs of an invented copy, then MaxRuns and Jobs, then the
-// thirty-day cap, then the blueprint's maxProductionLimit. A policy in
-// PlanInput.Splits replaces the plan-wide one for its node.
+// per job and Jobs asks for about that many jobs: a cap of ceil(node runs/Jobs)
+// on the runs of the whole node, so the segments of owned copies or of invented
+// copies (one chunk per copy, never a job across two copies) can still add
+// jobs. 0 sets neither. The caps apply in this order, and each only tightens
+// the ones before it: the runs of an invented copy, then MaxRuns and Jobs, then
+// the thirty-day cap, then the blueprint's maxProductionLimit. A policy in
+// PlanInput.Splits replaces the plan-wide one for its node; a key that names no
+// manufacturing or reaction node of the plan gets input_not_used.
 type SplitPolicy struct {
 	MaxProductionLimit bool  `json:"maxProductionLimit"`
 	ThirtyDays         bool  `json:"thirtyDays"`

@@ -37,6 +37,28 @@ func TestValidateSkillRanges(t *testing.T) {
 	}
 }
 
+func TestValidateSplitNegative(t *testing.T) {
+	require.NoError(t, validate(func() PlanInput {
+		in := validInput()
+		in.Split = SplitPolicy{MaxRuns: 3, Jobs: 2}
+		in.Splits = map[NodeKey]SplitPolicy{{1, 1}: {MaxRuns: 1}}
+		return in
+	}()))
+	for _, c := range []struct {
+		name string
+		set  func(*PlanInput)
+	}{
+		{"split maxRuns", func(in *PlanInput) { in.Split.MaxRuns = -1 }},
+		{"split jobs", func(in *PlanInput) { in.Split.Jobs = -1 }},
+		{"splits maxRuns", func(in *PlanInput) { in.Splits = map[NodeKey]SplitPolicy{{1, 1}: {MaxRuns: -1}} }},
+		{"splits jobs", func(in *PlanInput) { in.Splits = map[NodeKey]SplitPolicy{{1, 1}: {Jobs: -1}} }},
+	} {
+		in := validInput()
+		c.set(&in)
+		require.True(t, errors.Is(validate(in), ErrBadInput), c.name)
+	}
+}
+
 func TestValidateImplants(t *testing.T) {
 	in := validInput()
 	in.Skills.Implants = []int32{27167, 27171}

@@ -240,7 +240,13 @@ func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem, left int64) *block
 // (the runs of one invented copy; 0 for none), the split policy (MaxRuns, then
 // Jobs), the thirty-day cap, then maxProductionLimit. The policy is the
 // node's own in PlanInput.Splits when it has one, else the plan-wide Split.
-func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms, copyCap int64) (int64, *blockErr) {
+//
+// runsTotal is the runs of the segment the cap is for; nodeRuns is the runs of
+// the whole node (0 for the segment's own), which the Jobs policy divides.
+func (p *planner) runCap(gn GraphNode, runsTotal, nodeRuns int64, terms Terms, copyCap int64) (int64, *blockErr) {
+	if nodeRuns <= 0 {
+		nodeRuns = runsTotal
+	}
 	pr := gn.Producer
 	pol := p.in.Split
 	if s, ok := p.in.Splits[gn.Key()]; ok {
@@ -257,7 +263,7 @@ func (p *planner) runCap(gn GraphNode, runsTotal int64, terms Terms, copyCap int
 		cap = pol.MaxRuns
 	}
 	if pol.Jobs > 0 {
-		if jc := ceilDiv64(runsTotal, pol.Jobs); jc < cap {
+		if jc := ceilDiv64(nodeRuns, pol.Jobs); jc < cap {
 			cap = jc
 		}
 	}

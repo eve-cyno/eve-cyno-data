@@ -75,6 +75,43 @@ type runSeg struct {
 	copyRuns int64
 }
 
+// cutRuns is the runs of each job of a segment under a run cap. An invented
+// segment is cut into one chunk per copy first (copyRuns each, the last may be
+// short) and the cap applies inside each chunk, so no job spans two copies:
+// copies of 4 runs under a cap of 3 give 3, 1, 3, 1.
+func cutRuns(sg runSeg, cap int64) []int64 {
+	var out []int64
+	for left := sg.runs; left > 0; {
+		chunk := left
+		if sg.copyRuns > 0 {
+			chunk = min64(chunk, sg.copyRuns)
+		}
+		left -= chunk
+		for ; chunk > 0; chunk -= out[len(out)-1] {
+			out = append(out, min64(cap, chunk))
+		}
+	}
+	return out
+}
+
+// segJobs is len(cutRuns(sg, cap)) without cutting.
+func segJobs(sg runSeg, cap int64) int64 {
+	if sg.copyRuns <= 0 {
+		return ceilDiv64(sg.runs, cap)
+	}
+	n, ok := mulChecked(sg.runs/sg.copyRuns, ceilDiv64(sg.copyRuns, cap))
+	if !ok {
+		return maxJobsPerNode + 1 // far past the limit
+	}
+	return n + ceilDiv64(sg.runs%sg.copyRuns, cap)
+}
+
+// inventedCopyRuns is the runs of one invented copy of the blueprint the
+// invention node makes: the SDE quantity plus the decryptor's runs.
+func (p *planner) inventedCopyRuns(pr *Producer) int64 {
+	return pr.OutQty + p.decryptor().Runs
+}
+
 // segments cuts the runs of a manufacturing or reaction node by the blueprint
 // that makes them. A reaction formula and an owned original make all runs. Else
 // the owned copies make what their runs allow, in snapshot order (not
@@ -105,7 +142,7 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 		if k, ok := p.invByBP[bp]; ok {
 			me, te := p.inventedMETE()
 			base = runSeg{runs: left, me: me, te: te, invented: true,
-				copyRuns: p.g.Nodes[k].Producer.OutQty + p.decryptor().Runs}
+				copyRuns: p.inventedCopyRuns(p.g.Nodes[k].Producer)}
 		} else {
 			me, te := p.levels(bp, p.in.ME, p.in.TE)
 			base = runSeg{runs: left, me: me, te: te}
@@ -156,13 +193,13 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			}
 		}
 		var be *blockErr
-		if caps[si], be = p.runCap(gn, sg.runs, terms[si], sg.copyRuns); be != nil {
+		if caps[si], be = p.runCap(gn, sg.runs, runsTotal, terms[si], sg.copyRuns); be != nil {
 			return be
 		}
 		// Owned copies are one segment each, so the limit counts the jobs of
 		// all segments. Each segment is within the limit, so the sum stays far
 		// inside int64; the count stops at the first segment past the limit.
-		if jobs += ceilDiv64(sg.runs, caps[si]); jobs > maxJobsPerNode {
+		if jobs += segJobs(sg, caps[si]); jobs > maxJobsPerNode {
 			return block("job_limit", "the node would need at least %d jobs, over the limit of %d; the node has no job",
 				jobs, int64(maxJobsPerNode))
 		}
@@ -187,9 +224,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			inventedRuns = sg.runs
 		}
 		cap, mm, tt := caps[si], terms[si].Material, terms[si]
-		for left := sg.runs; left > 0; ord++ {
-			jr := min64(cap, left)
-			left -= jr
+		for _, jr := range cutRuns(sg, cap) {
 			// jr <= runsTotal, so its output fits whenever produced does.
 			out, _ := mulChecked(jr, pr.OutQty)
 			secs, ok := JobSecondsChecked(jr, pr.Time, tt.Time)
@@ -232,6 +267,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 				return block("int64_overflow", "the run total of the plan leaves int64; the node has no job")
 			}
 			*tot = s
+			ord++
 		}
 	}
 	if inventedRuns > 0 {
@@ -320,7 +356,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		p.warns.add("product_pick_default", gn.TypeID, "",
 			"several inventors (blueprints or relics) can invent this blueprint and none was picked; the inventor with the lowest id is used")
 	}
-	runsPerCopy := pr.OutQty + dc.Runs
+	runsPerCopy := p.inventedCopyRuns(pr)
 	copies := ceilDiv64(dem, runsPerCopy)
 	num, den := InventionProbability(pr.ProbE4, in.Invention.Science1, in.Invention.Science2,
 		in.Invention.Encryption, dc.ProbE4)
