@@ -34,6 +34,12 @@
         "placeId": -1099511627776,
         "systemId": -1099511627776,
         "taxE4": -1099511627776,
+        "activityTaxE4": {
+          "-100": -1099511627776
+        },
+        "services": [
+          -268435456
+        ],
         "exordium": true,
         "sovUpgradeConfirmed": true
       },
@@ -46,6 +52,12 @@
         "placeId": -1099511627776,
         "systemId": -1099511627776,
         "taxE4": -1099511627776,
+        "activityTaxE4": {
+          "-100": -1099511627776
+        },
+        "services": [
+          -268435456
+        ],
         "exordium": true,
         "sovUpgradeConfirmed": true
       },
@@ -93,6 +105,12 @@
           "placeId": -1099511627776,
           "systemId": -1099511627776,
           "taxE4": -1099511627776,
+          "activityTaxE4": {
+            "-100": -1099511627776
+          },
+          "services": [
+            -268435456
+          ],
           "exordium": true,
           "sovUpgradeConfirmed": true
         }

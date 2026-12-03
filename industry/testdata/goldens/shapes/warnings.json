@@ -37,6 +37,7 @@
   "rig_unmodelled": "warn",
   "rule_unverified": "warn",
   "security_unknown": "warn",
+  "service_missing": "blocking",
   "slots_short": "info",
   "sov_upgrade_unconfirmed": "warn",
   "structure_unknown": "info",

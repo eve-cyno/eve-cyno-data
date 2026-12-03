@@ -459,6 +459,9 @@ var warningSeverity = map[string]string{
 	"supercap_requires_sotiyo":      SeverityBlocking,
 	"capital_requires_35881":        SeverityBlocking,
 	"reaction_highsec":              SeverityBlocking,
+	// the facility lists its service modules (Facility.Services) and lacks
+	// the one the job needs: the game refuses the job, so the node has none.
+	"service_missing": SeverityBlocking,
 	// the rigs of one kind give a material or time factor at or below zero
 	// under rigOverlap (spec C9): the node, or the research request, has no
 	// job. On the cost rigs of a job it stops that job's fee only, like

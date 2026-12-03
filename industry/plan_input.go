@@ -296,6 +296,11 @@ func validate(in PlanInput) error {
 		if f.f.TaxE4 < 0 || f.f.TaxE4 > 10000 {
 			return badf("%s.taxE4 %d out of range 0..10000", f.n, f.f.TaxE4)
 		}
+		for act, v := range f.f.ActivityTaxE4 {
+			if v < 0 || v > 10000 {
+				return badf("%s.activityTaxE4[%d] %d out of range 0..10000", f.n, act, v)
+			}
+		}
 		if f.f.SystemID < 0 {
 			return badf("%s.systemId %d is not valid", f.n, f.f.SystemID)
 		}

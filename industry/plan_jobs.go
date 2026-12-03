@@ -451,6 +451,9 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	} else {
 		p.rules["invention_attempts"] = "invention attempts are ceil(copies/P) rounded once"
 	}
+	if be := p.serviceMissing(gn.TypeID, 8, in.Manufacturing); be != nil {
+		return be
+	}
 	terms := p.facilityTerms(gn.TypeID, 8, in.Manufacturing, 0, 0)
 	if be := p.rigGuard(gn.TypeID, 8, terms); be != nil {
 		return be
@@ -600,6 +603,9 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	key := cr.Product
 	if key == 0 {
 		key = gn.TypeID
+	}
+	if be := p.serviceMissing(gn.TypeID, 5, in.Manufacturing); be != nil {
+		return be
 	}
 	terms := p.facilityTerms(key, 5, in.Manufacturing, 0, 0)
 	if be := p.rigGuard(gn.TypeID, 5, terms); be != nil {

@@ -188,7 +188,7 @@ func l5Invariants(t testing.TB, r *PlanResult) {
 	// 5: a warning that stops a node leaves it with no job.
 	stops := map[string]bool{"job_limit": true, "int64_overflow": true, "demand_implausible": true,
 		"recipe_cycle": true, "facility_activity_unsupported": true, "supercap_requires_sotiyo": true,
-		"capital_requires_35881": true, "reaction_highsec": true, "confidence_unreachable": true}
+		"capital_requires_35881": true, "reaction_highsec": true, "confidence_unreachable": true, "service_missing": true}
 	for _, w := range r.Warnings {
 		if w.Severity != SeverityBlocking || !stops[w.Code] || w.TypeID == 0 {
 			continue

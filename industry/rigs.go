@@ -28,6 +28,18 @@ type Facility struct {
 	// It counts at most the pack's structure_tax_cap; an NPC station (no
 	// structure) pays the pack's npc_tax instead.
 	TaxE4 int64 `json:"taxE4,omitempty"`
+	// ActivityTaxE4 overrides TaxE4 for the activity it names (the activity id,
+	// 1 manufacturing, 3 and 4 research, 5 copying, 8 invention, 11 reactions),
+	// with the same bounds (0..10000) and the same cap. An activity it does
+	// not name pays TaxE4.
+	ActivityTaxE4 map[int8]int64 `json:"activityTaxE4,omitempty"`
+	// Services lists the service module type ids online in the structure.
+	// nil means not judged (no service rule runs); present, even empty, means
+	// judged: a job whose module is missing gets the blocking service_missing
+	// (manufacturing 35878, a capital ship 35877 or 35881, a supercapital
+	// 35877, research and copying 35891 or 45550, invention 35886, a reaction
+	// the reactor of its formula group).
+	Services []int32 `json:"services,omitempty"`
 	// Exordium marks a facility under the Exordium fee rules, which the
 	// engine does not model: the plan only warns fee_rule_unverified.
 	Exordium bool `json:"exordium,omitempty"`

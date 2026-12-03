@@ -85,6 +85,11 @@ func (p *planner) planResearch() {
 			continue
 		}
 		seen[k] = true
+		if be := p.serviceMissing(rq.Blueprint, rq.Activity, p.in.Manufacturing); be != nil {
+			p.warns.add("service_missing", rq.Blueprint, "", be.detail+"; the research job is not planned")
+			p.res.Totals.Incomplete = true
+			continue
+		}
 		rr, _ := p.d.ResearchRecipe(rq.Blueprint, rq.Activity)
 		secs, terms, ok := p.researchTime(rr, rq.FromLevel, rq.ToLevel)
 		if len(terms.NonPositive) > 0 {

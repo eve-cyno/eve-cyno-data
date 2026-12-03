@@ -266,6 +266,9 @@ func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
 		capE4, cok := p.feeConst(feeStructTaxCap, j)
 		ok = ok && cok
 		tax = fac.TaxE4
+		if v, has := fac.ActivityTaxE4[j.Activity]; has {
+			tax = v
+		}
 		if cok && tax > capE4 {
 			p.warns.add("tax_capped", 0, "", fmt.Sprintf("facility tax %d is over the cap %d; the cap counts", tax, capE4))
 			tax = capE4
