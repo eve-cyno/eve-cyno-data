@@ -180,6 +180,30 @@ func TestInventionFeeBase(t *testing.T) {
 	require.False(t, r.Totals.Incomplete)
 }
 
+// The invention EIV counts every input of the Tech II product's recipe, not
+// only the first. With 10 x 3001 added to 2003's recipe, one run is
+// 4 x 12,345 + 10 x 1,001 = 49,380 + 10,010 = 59,390. 8 runs: 475,120,
+// x 0.02 = 9,502.4, HalfUp 9,502. Index 10 %: 9,502 x 0.1425 = 1,354.035,
+// HalfUp 1,354. (On the first input alone it would stay 7,901.)
+func TestInventionFeeMultiInput(t *testing.T) {
+	in := miniInput(Target{1003, 3})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	in.Manufacturing = Facility{Security: "high", SystemID: costSystem}
+	snap := Snapshots{AdjustedPrices: map[int32]int64{3001: 1001, 3006: 12_345},
+		Indices: map[int64]map[int8]int64{costSystem: {1: 500, 5: 500, 8: 1000}}}
+	r, err := Plan(costPack(t, 0, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2003), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 3001.0, "N": 10.0})
+	}), in, snap)
+	require.NoError(t, err)
+	inv := jobsOf(r, 2003)
+	require.Len(t, inv, 1)
+	require.Equal(t, int8(8), inv[0].Activity)
+	require.Equal(t, int64(8), inv[0].Runs)
+	require.Equal(t, PlanJobFee{EIV: 9502, Index: 1000, StructureCost: 10000, RigCost: 10000,
+		Tax: 25, SCC: 400, Total: 1354}, *inv[0].Fee)
+}
+
 // UNVERIFIED (research_base, research_scc): a research job pays on 2 % of one
 // manufacturing run's EIV and the research SCC of 2 %. 173,173 x 0.02 =
 // 3,463.46, HalfUp 3,463; index 5 %: 3,463 x (0.05 + 0.0025 + 0.02) =
@@ -333,7 +357,10 @@ func TestPriceMissingIncomplete(t *testing.T) {
 // blocking price_missing.
 //
 // Every node cheapest decides by price, bought or built, gets the non-blocking
-// cheapest_price_only; the node it builds for lack of a price does not.
+// cheapest_price_only; the node it builds for lack of a price does not. A
+// target is never bought: 1002 at 1.00 ISK is far below one run's build
+// (50 x 100 + 3 x 700 + 2 x 17,299 = 41,698), yet it is built, with no
+// cheapest_price_only of its own.
 func TestCheapestDecision(t *testing.T) {
 	priceOnly := func(r *PlanResult) {
 		t.Helper()
@@ -352,7 +379,9 @@ func TestCheapestDecision(t *testing.T) {
 		require.NoError(t, err)
 		return r
 	}
-	r := plan(0, map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17299}})
+	r := plan(0, map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17299}, 1002: {Unit: 100}})
+	require.Len(t, jobsOf(r, 1002), 1, "the target is built")
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 1002), "the target is never bought")
 	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
 	require.Empty(t, jobsOf(r, 1001))
 	require.Empty(t, warnCodes(r, "price_missing"))
@@ -464,14 +493,18 @@ func TestFeeReactionFacility(t *testing.T) {
 
 // costRigPatch gives rig 5001 a manufacturing cost bonus of -2.0 % (attribute
 // 2595) and adds rig 5002 (like rigPlanPack's) with a cost bonus of -1.0 %
-// (attribute 2596), both x2.1 in null sec (attribute 2357).
+// (attribute 2596), both x2.1 in null sec (attribute 2357). 5001 also has a
+// reaction (activity 11) cost bonus of -5.0 % (attribute 2597), which a
+// manufacturing job must not count.
 func costRigPatch(tree map[string]any) {
 	tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": 5002.0, "Group": 400.0, "Category": 66.0, "Name": "Mini Rig B"})
 	tree["ModSources"] = append(tree["ModSources"].([]any),
 		map[string]any{"Type": 5001.0, "Activity": 1.0, "Kind": "cost", "Filter": 0.0, "BonusAttr": 2595.0},
+		map[string]any{"Type": 5001.0, "Activity": 11.0, "Kind": "cost", "Filter": 0.0, "BonusAttr": 2597.0},
 		map[string]any{"Type": 5002.0, "Activity": 1.0, "Kind": "cost", "Filter": 0.0, "BonusAttr": 2596.0})
 	tree["Attrs"] = append(tree["Attrs"].([]any),
 		map[string]any{"Type": 5001.0, "Attr": 2595.0, "E4": -20000.0},
+		map[string]any{"Type": 5001.0, "Attr": 2597.0, "E4": -50000.0},
 		map[string]any{"Type": 5002.0, "Attr": 2596.0, "E4": -10000.0},
 		map[string]any{"Type": 5002.0, "Attr": 2357.0, "E4": 21000.0})
 	tree["RigAttrs"] = append(tree["RigAttrs"].([]any),
@@ -479,7 +512,8 @@ func costRigPatch(tree map[string]any) {
 }
 
 // Cost rigs in null sec (x2.1): 5001 is -2.0 % x 2.1 = -4.2 %, RigCost 0.958;
-// 5002 is -1.0 % x 2.1 = -2.1 %. On TestFeeOmega's job (EIV 1e8, index 5 %,
+// 5002 is -1.0 % x 2.1 = -2.1 %. 5001's reaction bonus (-5.0 % x 2.1) does
+// not count for manufacturing. On TestFeeOmega's job (EIV 1e8, index 5 %,
 // structure 0.97, tax 0, SCC 4 %):
 //
 //	5001:              1e8 x (0.05 x 0.97 x 0.958 + 0.04) = 4,646,300 + 4,000,000 = 8,646,300
