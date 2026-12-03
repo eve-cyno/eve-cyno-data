@@ -157,10 +157,11 @@ type PlanPad struct {
 // last invention job. When stock meets the whole Tech II demand there is no
 // job, so no invention and no entry; when it meets part of it, the remaining
 // jobs keep their entries. A consumer whose need the stock covers has no entry
-// for the producer, whatever the producer's kind. The
-// earliest start of a job is the latest finish of the producer job Through
-// over its Needs, and no earlier than the ReadyAt of the WIP it takes. Entries are ordered numerically by type id, then activity
-// (not by string order).
+// for the producer, whatever the producer's kind. The earliest start of a job
+// is the latest finish of the producer job Through over its Needs, and no
+// earlier than the ReadyAt of the WIP units it takes (delivered units have
+// none). Entries are ordered numerically by type id, then activity (not by
+// string order).
 type Need struct {
 	Node    string `json:"node"`
 	Through int    `json:"through"`
@@ -309,26 +310,35 @@ type PlanResult struct {
 	Totals        PlanTotals       `json:"totals"`
 	Warnings      []PlanWarning    `json:"warnings"`
 	Suggestions   []PlanSuggestion `json:"suggestions,omitempty"`
-	// Makespan is the end of the last job and CriticalPath the job ids of the
-	// chain that sets it, first job first (plan_schedule.go for the tie
-	// rule). SlotLoad is the step function of running jobs per slot family
-	// ("manufacturing", "science", "reactions") and SlotPeak its maximum; a
-	// family with no running job is absent. All four are always on the wire.
+	// Makespan is the end of the last job, or the latest ReadyAt of the WIP
+	// units the plan takes when that is later (units that meet a target
+	// directly, with no job waiting for them, still count; delivered units
+	// have no ReadyAt). CriticalPath is the job ids of the chain that ends at
+	// the last job, first job first (plan_schedule.go for the tie rule); it is
+	// empty with no job, even when WIP sets the makespan. SlotLoad is the
+	// step function of running jobs per slot family ("manufacturing",
+	// "science", "reactions") and SlotPeak its maximum; a family with no
+	// running job is absent. All four are always on the wire.
 	Makespan     int64                  `json:"makespan"`
 	CriticalPath []string               `json:"criticalPath"`
 	SlotLoad     map[string][]SlotPoint `json:"slotLoad"`
 	SlotPeak     map[string]int64       `json:"slotPeak"`
-	// CoveredJobs are the jobs of the WIP snapshot that net a node of this
-	// plan (C10), sorted by type, activity and ordinal. Absent with none.
+	// CoveredJobs are the jobs of the WIP snapshot the plan takes at least
+	// one unit from (C10), sorted by type, activity and ordinal. An entry
+	// that gives none (nothing made yet, or surplus to the plan) is not
+	// listed, nor is invention, copy or research WIP; all of them still move
+	// the ordinals of the new jobs. Absent with none.
 	CoveredJobs []PlanCoveredJob `json:"coveredJobs,omitempty"`
 }
 
 // PlanCoveredJob is one job of the WIP snapshot that the plan counts on: the
 // job keeps its id across re-plans, and the new jobs of its type and activity
 // take the ordinals after the highest one in the snapshot. Units are the
-// units it made (or is making, when ReadyAt is set), ReadyAt the seconds from
-// the plan's start when they are there and Place where they are. BoughtLeaf
-// marks a job whose type the plan now buys: its units still lower the buy.
+// units the plan takes from it, at most its Done (keep, inner demand and build
+// take the delivered units of all entries first, then the rest, each in key
+// text order), ReadyAt the seconds from the plan's start when its undelivered
+// units are there and Place where they are. BoughtLeaf marks a job whose type
+// the plan now buys: its units still lower the buy.
 // A covered job has no fee, inputs or runs and is not counted in Totals.
 type PlanCoveredJob struct {
 	ID         string `json:"id"`

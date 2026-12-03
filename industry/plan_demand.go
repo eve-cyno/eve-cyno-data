@@ -162,12 +162,14 @@ type planner struct {
 	stock map[int32]int64
 	src   map[int32][]haulSrc
 	// wipOrd is the highest WIP ordinal of each (type, activity) (firstOrd),
-	// covered the WIP jobs that net a node by key, with their ordinals in
-	// coveredOrd (net), and ready the earliest start of each job, the latest
-	// ReadyAt of the WIP it takes (linkJobs; the schedule reads it).
+	// covered the WIP jobs the plan takes units from by key, with their
+	// ordinals in coveredOrd, and wipReady the latest ReadyAt of the WIP
+	// units taken (useWIP); ready is the earliest start of each job, the
+	// latest ReadyAt of the WIP it takes (linkJobs; the schedule reads both).
 	wipOrd     map[NodeKey]int64
 	covered    map[string]PlanCoveredJob
 	coveredOrd map[string]int64
+	wipReady   int64
 	ready      []int64
 	// snap is the snapshots, places the listed stock places in order, owned
 	// the blueprints owned there, and keep and build the target quantities of

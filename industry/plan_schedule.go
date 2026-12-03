@@ -18,7 +18,8 @@ import (
 //     and no earlier than the ReadyAt of the WIP units it takes (WIPEntry); a
 //     job with neither starts at 0 (the plan has no start time of its own).
 //     end = start + Seconds.
-//   - the makespan is the largest end.
+//   - the makespan is the largest end, and no earlier than the latest
+//     ReadyAt of the WIP units the plan takes (a target or a job).
 //   - the critical path ends at the job with the largest end and walks back
 //     through the need whose producer ends exactly at the job's start. A tie,
 //     at the last job and at each step back, goes to the lowest job key: type
@@ -279,7 +280,9 @@ func (p *planner) schedule() {
 		p.warns.add("int64_overflow", j.TypeID, j.ID, "the job's start and seconds leave int64; its end is not exact")
 		res.Totals.Incomplete = true
 	}
-	res.Makespan = s.makespan
+	// WIP units that a target takes directly, with no job waiting for them,
+	// still end the plan no earlier than when they are there.
+	res.Makespan = max64(s.makespan, p.wipReady)
 	res.CriticalPath = make([]string, 0, len(s.critical))
 	for _, i := range s.critical {
 		res.CriticalPath = append(res.CriticalPath, res.Jobs[i].ID)

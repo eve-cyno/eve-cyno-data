@@ -272,11 +272,13 @@ type ownedBP struct {
 }
 
 // haulSrc is one place stock of a type is taken from, with what is left there
-// for the consumers, and when it is there (WIPEntry.ReadyAt; 0 for stock).
+// for the consumers, and when it is there (WIPEntry.ReadyAt; 0 for stock and
+// delivered WIP). entry indexes the WIP entry it comes from (net).
 type haulSrc struct {
 	place int64
 	left  int64
 	ready int64
+	entry int
 }
 
 // stockPlaces is the listed stock places in order, each once.
@@ -399,7 +401,9 @@ func (p *planner) placeOf(act int8) int64 {
 // is counted as WIP, never twice). Stock meets keep, then the inner demand; a
 // build target is never taken from stock. WIP, the units the project's jobs
 // of the node's type and activity have made (wipNetKey), then meets keep, the
-// inner demand and build, in that order. The stock and WIP that meet the
+// inner demand and build, in that order, its delivered units first (they are
+// in stock and wait for nothing), then the units still coming (ReadyAt), each
+// in WIP key text order. The stock and WIP that meet the
 // inner demand are handed to the consumer jobs first (see Need) and hauled
 // from where they are; what meets keep stays where it is.
 func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
@@ -416,25 +420,30 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 		}
 	}
 	var wipDone, delivered int64
-	var wipSrcs []haulSrc
+	var keys []string
+	var inStock, coming []haulSrc
 	key, made := wipNetKey(gn)
 	for _, k := range sortedMapKeys(p.snap.WIP) {
-		t, act, ord, ok := wipKey(k)
+		t, act, _, ok := wipKey(k)
 		if !made || !ok || t != key.Type || ActivityID(act) != key.Activity {
 			continue
 		}
 		w := p.snap.WIP[k]
 		wipDone = satAdd(wipDone, w.Done)
 		delivered = satAdd(delivered, w.Delivered)
-		if w.Done > 0 {
-			// The units sit where the entry says; place 0 is unknown and
-			// is never hauled (hauler.take).
-			wipSrcs = append(wipSrcs, haulSrc{place: w.Place, left: w.Done, ready: w.ReadyAt})
+		// The units sit where the entry says; place 0 is unknown and is
+		// never hauled (hauler.take). Delivered units are in stock already:
+		// they carry no ReadyAt and are taken before any unit still coming.
+		e := len(keys)
+		keys = append(keys, k)
+		if w.Delivered > 0 {
+			inStock = append(inStock, haulSrc{place: w.Place, left: w.Delivered, entry: e})
 		}
-		p.covered[k] = PlanCoveredJob{ID: k, TypeID: t, Activity: act, Units: w.Done, ReadyAt: w.ReadyAt,
-			Place: w.Place, BoughtLeaf: gn.Kind == KindLeaf}
-		p.coveredOrd[k] = ord
+		if w.Done > w.Delivered {
+			coming = append(coming, haulSrc{place: w.Place, left: w.Done - w.Delivered, ready: w.ReadyAt, entry: e})
+		}
 	}
+	wipSrcs := append(inStock, coming...)
 	free := stock - min64(delivered, stock)
 	keepS := min64(free, keep)
 	innerS := min64(free-keepS, inner)
@@ -443,6 +452,7 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 	buildW := min64(wipDone-keepW-innerW, build)
 	pn.Stock = keepS + innerS
 	pn.WIP = keepW + innerW + buildW
+	p.useWIP(gn, keys, wipSrcs, pn.WIP)
 	if innerS+innerW > 0 {
 		if p.stock == nil {
 			p.stock = map[int32]int64{}
@@ -453,6 +463,36 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 		p.src[typ] = append(cut(srcs, stock-free+keepS, innerS), cut(wipSrcs, keepW, innerW)...)
 	}
 	return dem - pn.Stock - pn.WIP
+}
+
+// useWIP records the WIP the node takes: the first used units of its sources
+// (keep, inner demand and build take them in that order, off the front). An
+// entry that gives at least one unit is a covered job, with the units it
+// gives; one that gives none (nothing made yet, or surplus) is not listed,
+// though its ordinal still moves the new jobs' (initSnap). The latest ReadyAt
+// of the units taken is a floor on the makespan (wipReady), whether a job,
+// a keep target or a build target takes them.
+func (p *planner) useWIP(gn GraphNode, keys []string, srcs []haulSrc, used int64) {
+	units := make([]int64, len(keys))
+	for _, s := range srcs {
+		take := min64(used, s.left)
+		if take <= 0 {
+			break
+		}
+		used -= take
+		units[s.entry] += take
+		p.wipReady = max64(p.wipReady, s.ready)
+	}
+	for e, k := range keys {
+		if units[e] == 0 {
+			continue
+		}
+		t, act, ord, _ := wipKey(k)
+		w := p.snap.WIP[k]
+		p.covered[k] = PlanCoveredJob{ID: k, TypeID: t, Activity: act, Units: units[e], ReadyAt: w.ReadyAt,
+			Place: w.Place, BoughtLeaf: gn.Kind == KindLeaf}
+		p.coveredOrd[k] = ord
+	}
 }
 
 // wipNetKey is the (type, activity) of the jobs whose WIP nets the node
@@ -477,15 +517,16 @@ func cut(srcs []haulSrc, skip, n int64) []haulSrc {
 		skip -= d
 		s.left -= d
 		if take := min64(n, s.left); take > 0 {
-			out = append(out, haulSrc{place: s.place, left: take, ready: s.ready})
+			s.left = take
+			out = append(out, s)
 			n -= take
 		}
 	}
 	return out
 }
 
-// coveredJobs lists the WIP jobs that net a node, by type, activity and
-// ordinal (the ordinal as a number: 2 before 10).
+// coveredJobs lists the WIP jobs the plan takes units from (useWIP), by type,
+// activity and ordinal (the ordinal as a number: 2 before 10).
 func (p *planner) coveredJobs() []PlanCoveredJob {
 	if len(p.covered) == 0 {
 		return nil
@@ -526,7 +567,7 @@ type hauler struct {
 
 // take hands n units of typ to a job at the place to and returns when the
 // last of them is there: the latest ReadyAt of the WIP it drew from (0 for
-// stock and for WIP that is there now).
+// stock, for delivered WIP and for WIP that is there now).
 func (h *hauler) take(typ int32, n, to int64) (ready int64) {
 	srcs := h.p.src[typ]
 	for n > 0 && h.at[typ] < len(srcs) {

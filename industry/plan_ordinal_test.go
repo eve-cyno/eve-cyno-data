@@ -166,3 +166,130 @@ func TestWIPReadyAtAndOrdinalValidation(t *testing.T) {
 		require.NoError(t, err)
 	}
 }
+
+// A schematic job continues after the highest WIP ordinal of its key too: a
+// WIP entry 1201:0:1 with nothing made yet moves the new job to 1201:0:2.
+func TestWIPOrdinalsSchematic(t *testing.T) {
+	r, err := Plan(piPack(t, 4, 3), piInput(PIPlanned, 7),
+		Snapshots{WIP: map[string]WIPEntry{"1201:0:1": {}}})
+	require.NoError(t, err)
+	require.Equal(t, []string{"1201:0:2"}, jobIDs(jobsOf(r, 1201)))
+	require.Empty(t, r.CoveredJobs)
+}
+
+// A research job continues after the highest WIP ordinal of its key: the WIP
+// entry 2001:3:1 moves the new TE research job to 2001:3:2. Research WIP nets
+// no node, so it is not listed in coveredJobs.
+func TestWIPOrdinalsResearch(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1001, 1})
+	in.Research = []ResearchRequest{{Blueprint: 2001, Activity: 3, FromLevel: 0, ToLevel: 1}}
+	r, err := Plan(d, in, Snapshots{WIP: map[string]WIPEntry{"2001:3:1": {}}})
+	require.NoError(t, err)
+	researchJob(t, r, "2001:3:2")
+	for _, j := range r.Jobs {
+		require.NotEqual(t, "2001:3:1", j.ID)
+	}
+	require.Empty(t, r.CoveredJobs)
+}
+
+// WIP that meets a target directly, with no consumer job, still sets the
+// makespan: the plan is done when its units are there. A build target, a keep
+// target and a bought target of 3001 x10 met by 3001:1:1 (10 made, there at
+// 3600) give no job and a makespan of 3600.
+func TestWIPReadyAtSetsMakespanWithoutJobs(t *testing.T) {
+	snap := Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 10, ReadyAt: 3600}}}
+	for name, edit := range map[string]func(*PlanInput){
+		"build": func(*PlanInput) {},
+		"keep":  func(in *PlanInput) { in.Targets = []TargetInput{{TypeID: 3001, Quantity: 10, Goal: GoalKeep}} },
+		"bought": func(in *PlanInput) {
+			in.Decisions = map[NodeKey]NodeDecision{{3001, 1}: {Choice: ChoiceBuy}}
+		},
+	} {
+		in := miniInput(Target{3001, 10})
+		edit(&in)
+		r := planBuildable3001(t, in, snap)
+		require.Empty(t, r.Jobs, name)
+		require.Equal(t, int64(3600), r.Makespan, name)
+		require.Empty(t, r.CriticalPath, name)
+		require.Equal(t, []PlanCoveredJob{{ID: "3001:1:1", TypeID: 3001, Activity: 1, Units: 10, ReadyAt: 3600,
+			BoughtLeaf: name == "bought"}}, r.CoveredJobs, name)
+	}
+	// The latest readyAt of the entries taken counts, not the last entry's.
+	r := planBuildable3001(t, miniInput(Target{3001, 10}), Snapshots{WIP: map[string]WIPEntry{
+		"3001:1:1": {Done: 5, ReadyAt: 3600},
+		"3001:1:2": {Done: 5},
+	}})
+	require.Equal(t, int64(3600), r.Makespan)
+	// The units are there now: makespan 0.
+	r = planBuildable3001(t, miniInput(Target{3001, 10}), Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 10}}})
+	require.Zero(t, r.Makespan)
+	// The WIP is not used (stock meets the keep target first): no floor.
+	in := miniInput()
+	in.Targets = []TargetInput{{TypeID: 3001, Quantity: 10, Goal: GoalKeep}}
+	in.StockPlaces = []int64{placeA}
+	r = planBuildable3001(t, in, Snapshots{Stock: stockAt(placeA, 3001, 10), WIP: snap.WIP})
+	require.Zero(t, r.Makespan)
+	require.Empty(t, r.CoveredJobs)
+}
+
+// coveredJobs lists only the WIP jobs the plan takes units from, with the
+// units it takes (not what they made). 1001 x1 at ME 9 needs 158 of 3001:
+// 3001:1:2 gives 100 and 3001:1:3 the other 58; 3001:1:1 made nothing and
+// 3001:1:4 is surplus, so neither is listed.
+func TestCoveredJobsListUnitsUsed(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	r := planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{
+		"3001:1:1": {},
+		"3001:1:2": {Done: 100},
+		"3001:1:3": {Done: 100},
+		"3001:1:4": {Done: 50, ReadyAt: 7200},
+	}})
+	require.Empty(t, jobsOf(r, 3001))
+	require.Equal(t, []PlanCoveredJob{
+		{ID: "3001:1:2", TypeID: 3001, Activity: 1, Units: 100},
+		{ID: "3001:1:3", TypeID: 3001, Activity: 1, Units: 58},
+	}, r.CoveredJobs)
+	// The surplus entry's readyAt delays nothing.
+	require.Zero(t, jobsOf(r, 1001)[0].Start)
+	require.Equal(t, jobsOf(r, 1001)[0].End, r.Makespan)
+
+	// Entries that net nothing still move the ordinals: with a Done-0 entry
+	// 3001:1:5 the new job of the 58 still missing is 3001:1:6.
+	r = planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{
+		"3001:1:2": {Done: 100},
+		"3001:1:5": {},
+	}})
+	require.Equal(t, []string{"3001:1:6"}, jobIDs(jobsOf(r, 3001)))
+	require.Equal(t, []PlanCoveredJob{{ID: "3001:1:2", TypeID: 3001, Activity: 1, Units: 100}}, r.CoveredJobs)
+}
+
+// Delivered units are in stock already: they carry no readyAt floor and are
+// taken first. All 158 delivered: the consumer 1001:1:1 starts at 0. With 100
+// of 158 delivered and 58 of free stock, the consumer takes the 58 and 100
+// delivered units and starts at 0; with 57 of free stock it takes 101 of the
+// WIP, one not delivered, and starts at 3600.
+func TestWIPDeliveredUnitsHaveNoFloor(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	r := planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{
+		"3001:1:1": {Done: 158, Delivered: 158, ReadyAt: 3600}}})
+	require.Empty(t, jobsOf(r, 3001))
+	require.Zero(t, jobsOf(r, 1001)[0].Start)
+	require.Equal(t, jobsOf(r, 1001)[0].End, r.Makespan)
+
+	in.StockPlaces = []int64{placeA}
+	wip := map[string]WIPEntry{"3001:1:1": {Done: 158, Delivered: 100, ReadyAt: 3600}}
+	// Free stock is the stock less the delivered units: 158 - 100 = 58.
+	r = planBuildable3001(t, in, Snapshots{Stock: stockAt(placeA, 3001, 158), WIP: wip})
+	require.Equal(t, int64(58), nodeOf(t, r, 3001).Stock)
+	require.Equal(t, int64(100), nodeOf(t, r, 3001).WIP)
+	require.Zero(t, jobsOf(r, 1001)[0].Start)
+	require.Equal(t, []PlanCoveredJob{{ID: "3001:1:1", TypeID: 3001, Activity: 1, Units: 100, ReadyAt: 3600}},
+		r.CoveredJobs)
+
+	r = planBuildable3001(t, in, Snapshots{Stock: stockAt(placeA, 3001, 157), WIP: wip})
+	require.Equal(t, int64(101), nodeOf(t, r, 3001).WIP)
+	require.Equal(t, int64(3600), jobsOf(r, 1001)[0].Start)
+}

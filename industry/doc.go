@@ -155,7 +155,14 @@
 // PlanResult JSON names: engineVersion, sdeBuild, packSha256, rules, targets,
 // nodes, jobs, buyList, surplus, haulList, totals, warnings, suggestions,
 // makespan, criticalPath, slotLoad, slotPeak, coveredJobs (each {id, typeId,
-// activity, units, readyAt, place, boughtLeaf}). A PlanJob has id, typeId,
+// activity, units, readyAt, place, boughtLeaf}). makespan is the end of the
+// last job, or the latest readyAt of the WIP units the plan takes when that
+// is later, also where a target takes them directly with no job; delivered
+// units have no readyAt. coveredJobs lists only the manufacturing, reaction
+// and schematic WIP entries the plan takes at least one unit from, with units
+// the units it takes; an entry that gives none (nothing made yet, or
+// surplus) and invention, copy and research WIP are not listed, though their
+// ordinals still move the new jobs' ordinals. A PlanJob has id, typeId,
 // activity, blueprintTypeId, runs, me, te, seconds, start, end, pad, fee,
 // inputs, outputs, needs, modifier, attemptsRule and confidenceE4. A warning
 // is {code, typeId, jobId, detail, severity}.
