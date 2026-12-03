@@ -445,6 +445,7 @@ func (p *planner) costRigs(fac Facility, activity int8) (int64, int64) {
 		}
 	} else {
 		for _, r := range rigs {
+			// At most 3 rig slots and loader-bounded attribute values, so the sum cannot overflow.
 			sum += best[r]
 		}
 	}

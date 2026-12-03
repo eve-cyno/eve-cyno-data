@@ -116,7 +116,7 @@
 // node key.
 //
 // Input rules (a broken one is bad_request): at least one target; quantity
-// 1..1e12; me 0..10 and te 0..20; skill levels 0..5; at most 10 implants;
+// 1..1e12, and the merged quantity of targets sharing a type is also 1..1e12; me 0..10 and te 0..20; skill levels 0..5; at most 10 implants;
 // skills.levels holds at most 64 entries, each a skill type id to a level
 // 0..5, and gives the time skills of a recipe (without it the plan warns
 // time_skills_unset and plans no time skill bonus; snapshots.skills does not

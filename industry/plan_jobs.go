@@ -251,7 +251,8 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		}
 		cap, mm, tt := caps[si], terms[si].Material, terms[si]
 		for _, jr := range cutRuns(sg, cap) {
-			// jr <= runsTotal, so its output fits whenever produced does.
+			// jr <= runsTotal, and runsTotal*OutQty was checked earlier in produce,
+			// so this product cannot overflow and ok is not needed.
 			out, _ := mulChecked(jr, pr.OutQty)
 			secs, ok := JobSecondsChecked(jr, pr.Time, tt.Time)
 			if !ok {
