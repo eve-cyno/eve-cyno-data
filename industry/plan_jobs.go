@@ -305,7 +305,11 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 	if !ok {
 		return nil // Expand makes no copy node without a copy recipe; invent warns
 	}
-	terms := p.d.FacilityTerms(gn.TypeID, 5, in.Manufacturing, 0, 0, in.Skills)
+	key := cr.Product
+	if key == 0 {
+		key = gn.TypeID
+	}
+	terms := p.d.FacilityTerms(key, 5, in.Manufacturing, 0, 0, in.Skills)
 	for _, w := range terms.Warnings {
 		p.warns.add(w, gn.TypeID, "", "from the facility terms")
 	}

@@ -44,11 +44,13 @@ type Blueprint struct {
 }
 
 // CopyRecipe is the copy activity (5) of a Tech I blueprint: the base seconds
-// of one copy run and the most runs one copy may hold.
+// of one copy run, the most runs one copy may hold and the type the blueprint
+// manufactures (0 when it has none), which keys the facility's rig filters.
 type CopyRecipe struct {
 	BlueprintID int32
 	Time        int64
 	MaxRuns     int64
+	Product     int32
 }
 
 // CopyRecipe is the copy recipe of a blueprint, when the pack has one.
@@ -60,12 +62,14 @@ func (d *Data) CopyRecipe(blueprintID int32) (CopyRecipe, bool) {
 // ResearchRecipe is a research activity (3 TE, 4 ME) of a blueprint: the base
 // seconds of the first level (level 1 of the research table) and the type the
 // blueprint manufactures (0 when it has no manufacturing product), which keys
-// the facility's rig filters.
+// the facility's rig filters. Mats are the materials one research job
+// consumes, whatever the levels.
 type ResearchRecipe struct {
 	BlueprintID int32
 	Activity    int8
 	Time        int64
 	Product     int32
+	Mats        []Qty
 }
 
 type researchKey struct {
@@ -379,11 +383,13 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 	for _, bp := range p.Blueprints {
 		for _, act := range bp.Acts {
 			if act.ID == 5 && act.Time > 0 {
-				d.copies[bp.ID] = CopyRecipe{BlueprintID: bp.ID, Time: act.Time, MaxRuns: bp.MaxRuns}
+				d.copies[bp.ID] = CopyRecipe{BlueprintID: bp.ID, Time: act.Time, MaxRuns: bp.MaxRuns,
+					Product: mfgProduct(bp)}
 			}
 			if (act.ID == 3 || act.ID == 4) && act.Time > 0 {
 				d.research[researchKey{bp.ID, act.ID}] = ResearchRecipe{
-					BlueprintID: bp.ID, Activity: act.ID, Time: act.Time, Product: mfgProduct(bp)}
+					BlueprintID: bp.ID, Activity: act.ID, Time: act.Time, Product: mfgProduct(bp),
+					Mats: act.Mats}
 			}
 			if act.ID != 1 && act.ID != 11 && act.ID != 8 {
 				continue

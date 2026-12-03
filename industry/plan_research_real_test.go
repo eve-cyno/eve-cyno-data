@@ -64,3 +64,48 @@ func TestRealResearchBlueprint971(t *testing.T) {
 	}
 	require.True(t, found, "suggestions: %+v", r.Suggestions)
 }
+
+// A Sotiyo with the XL laboratory rig 37182 in null sec: the rig has filter 0
+// rows for research and copying, so the job's rig term is found by the product
+// type, not by the blueprint id. Hand: -24.0 x 2.1 = -50.4 % = -240000 on the
+// rig term (rig value, before the security scaling that SecurityE4 carries).
+func TestRealResearchAndCopyRigTerm(t *testing.T) {
+	d := realPack(t)
+	lab := industry.Facility{StructureTypeID: 35827, RigTypeIDs: []int32{37182}, Security: "null"}
+	plan := func(in industry.PlanInput) *industry.PlanResult {
+		in.Manufacturing, in.Reactions = lab, lab
+		r, err := industry.Plan(d, in)
+		require.NoError(t, err)
+		return r
+	}
+	me, ok := d.ResearchRecipe(971, 4)
+	require.True(t, ok)
+	r := plan(industry.PlanInput{
+		Targets: []industry.Target{{TypeID: me.Product, Quantity: 1}}, PI: industry.PIBought,
+		Research: []industry.ResearchRequest{
+			{Blueprint: 971, Activity: 3, FromLevel: 0, ToLevel: 1},
+			{Blueprint: 971, Activity: 4, FromLevel: 0, ToLevel: 1}},
+	})
+	var seen int
+	for _, j := range r.Jobs {
+		if j.Activity == 3 || j.Activity == 4 {
+			seen++
+			require.Equal(t, int64(-240000), j.Modifier.RigE4, j.ID)
+			require.Equal(t, []int32{37182}, j.Modifier.RigTypeIDs, j.ID)
+		}
+	}
+	require.Equal(t, 2, seen)
+	r = plan(industry.PlanInput{
+		Targets: []industry.Target{{TypeID: 11176, Quantity: 11}}, PI: industry.PIBought,
+		Skills:    industry.Skills{AdvancedIndustry: 5},
+		Invention: industry.InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5},
+	})
+	seen = 0
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			seen++
+			require.Equal(t, int64(-240000), j.Modifier.RigE4, j.ID)
+		}
+	}
+	require.NotZero(t, seen)
+}

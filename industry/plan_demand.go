@@ -111,7 +111,7 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 // addInputs merges the inputs of a job, adds them to the demand of their
 // nodes and records the dependency row of the job just appended to res.Jobs.
 func (p *planner) addInputs(job *PlanJob, ins []PlanQty, inv int32) error {
-	job.Inputs = mergeQty(ins)
+	job.Inputs = append([]PlanQty{}, mergeQty(ins)...)
 	rec := depRec{job: len(p.res.Jobs), inv: inv}
 	for _, q := range job.Inputs {
 		if err := demandAdd(p.demand, p.byType, q); err != nil {

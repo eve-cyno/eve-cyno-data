@@ -60,8 +60,9 @@ func (p *planner) researchProblem(rq ResearchRequest) string {
 // planResearch plans the opt-in research jobs: one job and one node per
 // (blueprint, activity), sorted by blueprint then activity. A request the
 // plan cannot carry out gets a blocking research_invalid or research_overflow
-// warning and no job; the rest of the plan is not affected. Research jobs have
-// no inputs and nothing waits for them.
+// warning and no job; the rest of the plan is not affected. A research job consumes the
+// materials of its recipe once (spec 6.3: research is never free); they are
+// bought. Nothing waits for a research job.
 func (p *planner) planResearch() {
 	type planned struct {
 		rq   ResearchRequest
@@ -101,9 +102,14 @@ func (p *planner) planResearch() {
 	for _, pl := range out {
 		rq, mm := pl.rq, pl.term
 		id := fmt.Sprintf("%d:%d:1", rq.Blueprint, rq.Activity)
+		rr, _ := p.d.ResearchRecipe(rq.Blueprint, rq.Activity)
+		ins := make([]PlanQty, 0, len(rr.Mats))
+		for _, m := range rr.Mats {
+			ins = append(ins, PlanQty{m.Type, m.N})
+		}
 		job := PlanJob{
 			ID: id, TypeID: rq.Blueprint, Activity: rq.Activity, BlueprintTypeID: rq.Blueprint, Runs: 1,
-			Inputs: []PlanQty{}, Outputs: []PlanQty{},
+			Inputs: mergeQty(ins), Outputs: []PlanQty{},
 			Modifier: PlanModifier{StructureE4: mm.Time.StructureE4, RigE4: mm.Time.RigE4,
 				SecurityE4: mm.Time.SecurityE4, RigTypeIDs: append([]int32{}, mm.RigTypeIDs...)},
 			Seconds: pl.secs, DependsOn: []string{},
@@ -111,14 +117,36 @@ func (p *planner) planResearch() {
 		for _, w := range mm.Warnings {
 			p.warns.add(w, rq.Blueprint, "", "from the facility terms")
 		}
+		p.buyResearchInputs(job.Inputs)
 		p.res.Jobs = append(p.res.Jobs, job)
 		p.res.Nodes = append(p.res.Nodes, PlanNode{
 			TypeID: rq.Blueprint, Kind: KindResearch, Runs: 1, UnitsPerRun: 1, JobIDs: []string{id},
-			Research: &PlanResearchInfo{FromLevel: rq.FromLevel, ToLevel: rq.ToLevel},
+			Research: &PlanResearchInfo{Activity: rq.Activity, FromLevel: rq.FromLevel, ToLevel: rq.ToLevel},
 		})
 	}
 	if len(out) > 0 {
 		p.researchRules(true)
+	}
+}
+
+// buyResearchInputs adds the materials of a research job to the buy list. The
+// graph has no node for them (Expand follows manufacturing, reaction,
+// invention and copy inputs), and the nodes are decided before research is
+// planned, so a type the plan also makes is bought for the research all the
+// same. Nothing waits on a producer: the plan did not size one for them.
+func (p *planner) buyResearchInputs(ins []PlanQty) {
+	for _, q := range ins {
+		found := false
+		for i := range p.res.BuyList {
+			if p.res.BuyList[i].TypeID == q.TypeID {
+				p.res.BuyList[i].Quantity += q.Quantity
+				found = true
+				break
+			}
+		}
+		if !found {
+			p.res.BuyList = append(p.res.BuyList, BuyItem{TypeID: q.TypeID, Quantity: q.Quantity})
+		}
 	}
 }
 

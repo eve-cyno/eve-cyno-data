@@ -56,9 +56,10 @@ type PlanNode struct {
 	Research    *PlanResearchInfo  `json:"research,omitempty"`
 }
 
-// PlanResearchInfo is the research block of a research node: the levels the
-// job takes the blueprint from and to.
+// PlanResearchInfo is the research block of a research node: the activity (3
+// TE, 4 ME) and the levels the job takes the blueprint from and to.
 type PlanResearchInfo struct {
+	Activity  int8  `json:"activity"`
 	FromLevel int64 `json:"fromLevel"`
 	ToLevel   int64 `json:"toLevel"`
 }

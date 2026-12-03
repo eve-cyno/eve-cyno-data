@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -303,4 +304,204 @@ func TestResearchSecondsGuards(t *testing.T) {
 	}
 	tm := d.FacilityTerms(987654, 1, in.Manufacturing, 0, 0, in.Skills)
 	require.Contains(t, tm.Warnings, warnProduct)
+}
+
+// labPack adds to the research pack: a research time bonus on the Mini
+// Engineering Complex (6001, time attribute 2599 = 0.85) and research
+// activities on blueprint 2002.
+func labPack(t *testing.T) *Data {
+	return researchPack(t, func(s string) string {
+		a := `{"Type":6001,"Activity":1,"Kind":"material","StructAttr":2600,"Filter":0},`
+		require.Equal(t, 1, strings.Count(s, a))
+		s = strings.Replace(s, a, a+
+			`{"Type":6001,"Activity":3,"Kind":"time","StructAttr":2599,"Filter":0},`+
+			`{"Type":6001,"Activity":4,"Kind":"time","StructAttr":2599,"Filter":0},`, 1)
+		b := `{"Type":6001,"Attr":2600,"E4":9900},`
+		require.Equal(t, 1, strings.Count(s, b))
+		s = strings.Replace(s, b, b+`{"Type":6001,"Attr":2599,"E4":8500},`, 1)
+		c := `{"ID":5,"Time":600,"Mats":[],"Prods":[],"ProbE4":0},`
+		require.Equal(t, 1, strings.Count(s, c))
+		return strings.Replace(s, c, c+
+			`{"ID":3,"Time":4200,"Mats":[],"Prods":[],"ProbE4":0},`+
+			`{"ID":4,"Time":4200,"Mats":[],"Prods":[],"ProbE4":0},`, 1)
+	})
+}
+
+var complexLab = Facility{StructureTypeID: 6001, Security: "high"}
+
+// ME 1 -> 3 is 4200 x (595 - 105) / 105 = 19600 s. The plan makes 1 Mini
+// Product: at ME 1 the need is 173 x 0.99 = 171.27, 172 rounded up; at ME 3
+// 173 x 0.97 = 167.81, 168; 4 saved.
+func TestResearchSuggestionFromPlanME(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1001, 1})
+	in.ME = 1
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Len(t, r.Suggestions, 1)
+	s := r.Suggestions[0]
+	require.Equal(t, int64(1), s.FromLevel)
+	require.Equal(t, int64(3), s.ToLevel)
+	require.Equal(t, int64(19600), s.Seconds)
+	require.Equal(t, []PlanQty{{3001, 4}}, s.MaterialSaved)
+}
+
+// The mini complex has time 0.85 for research: 4200 x 0.85 = 3570 s, and the
+// suggestion's time uses the same facility (23800 x 0.85 = 20230).
+func TestResearchFacilityTerms(t *testing.T) {
+	d := labPack(t)
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = complexLab
+	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	te := researchJob(t, r, "2001:3:1")
+	require.Equal(t, int64(3570), te.Seconds)
+	require.Equal(t, int64(8500), te.Modifier.StructureE4)
+	in.Research = nil
+	r, err = Plan(d, in)
+	require.NoError(t, err)
+	require.Len(t, r.Suggestions, 1)
+	require.Equal(t, int64(20230), r.Suggestions[0].Seconds)
+	// The material the suggestion saves uses the plan's facility: structure
+	// 0.99 on top of ME: now 173 x 0.99 = 171.27 -> 172; ME 3: 173 x 0.97 x 0.99
+	// = 166.1 -> 167 (the rounding is once, on the product of the factors); 5 saved.
+	require.Equal(t, []PlanQty{{3001, 5}}, r.Suggestions[0].MaterialSaved)
+}
+
+// A TE request does not stand for the ME research: the ME suggestion stays.
+func TestResearchTERequestKeepsMESuggestion(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1001, 1})
+	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Len(t, r.Suggestions, 1)
+	require.Equal(t, int8(4), r.Suggestions[0].Activity)
+	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
+	r, err = Plan(d, in)
+	require.NoError(t, err)
+	require.Empty(t, r.Suggestions)
+}
+
+// With the blueprint's run limit (40), 50 runs of Mini Product are two jobs, of
+// 40 and 10 runs. Now they need 173 x 40 = 6920 and 1730. At ME 3: 6920 x 0.97
+// = 6712.4 -> 6713 and 1730 x 0.97 = 1678.1 -> 1679. Saved 207 + 51 = 258.
+func TestResearchSuggestionSumsAllJobsOfANode(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1001, 50})
+	in.Split.MaxProductionLimit = true
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Len(t, jobsOf(r, 1001), 2)
+	require.Len(t, r.Suggestions, 1)
+	require.Equal(t, []PlanQty{{3001, 258}}, r.Suggestions[0].MaterialSaved)
+}
+
+// Blueprint 2002 takes 50 Material A and 3 Unsourced. At ME 3 the 3 stay 3
+// (2.91 -> 3) and the 50 become 49 (48.5 -> 49): only Material A is listed.
+func TestResearchSuggestionOmitsUnsavedTypes(t *testing.T) {
+	d := labPack(t)
+	r, err := Plan(d, miniInput(Target{1002, 1}))
+	require.NoError(t, err)
+	var s *PlanSuggestion
+	for i := range r.Suggestions {
+		if r.Suggestions[i].BlueprintTypeID == 2002 {
+			s = &r.Suggestions[i]
+		}
+	}
+	require.NotNil(t, s)
+	require.Equal(t, []PlanQty{{3001, 1}}, s.MaterialSaved)
+}
+
+// Facility terms of a research job (an unknown rig here) reach the plan as a
+// warning on the blueprint.
+func TestResearchJobFacilityWarnings(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{99999}, Security: "high"}
+	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	var onBlueprint int
+	for _, w := range warnCodes(r, "rig_unknown") {
+		if w.TypeID == 2001 {
+			onBlueprint++
+		}
+	}
+	require.Equal(t, 1, onBlueprint)
+}
+
+// Research is never free: the materials of the research recipe are consumed
+// once per job, whatever the levels, and are bought. Blueprint 2001's ME
+// research here takes 6 Material A and 2 Material B; the plan also buys 173
+// Material A for the product.
+func TestResearchMaterialsOncePerJob(t *testing.T) {
+	d := researchPack(t, func(s string) string {
+		old := `{"ID":4,"Time":4200,"Mats":[],"Prods":[],"ProbE4":0}`
+		require.Equal(t, 1, strings.Count(s, old))
+		return strings.Replace(s, old,
+			`{"ID":4,"Time":4200,"Mats":[{"Type":3001,"N":6},{"Type":3002,"N":2}],"Prods":[],"ProbE4":0}`, 1)
+	})
+	rr, ok := d.ResearchRecipe(2001, 4)
+	require.True(t, ok)
+	require.Equal(t, []Qty{{3001, 6}, {3002, 2}}, rr.Mats)
+	in := miniInput(Target{1001, 1})
+	for _, to := range []int64{1, 3} {
+		in.Research = []ResearchRequest{{2001, 4, 0, to}}
+		r, err := Plan(d, in)
+		require.NoError(t, err)
+		me := researchJob(t, r, "2001:4:1")
+		require.Equal(t, []PlanQty{{3001, 6}, {3002, 2}}, me.Inputs)
+		require.Equal(t, int64(179), buyOf(r.BuyList, 3001))
+		require.Equal(t, int64(2), buyOf(r.BuyList, 3002))
+	}
+	// The TE research of the same blueprint has no materials.
+	in.Research = []ResearchRequest{{2001, 3, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Empty(t, researchJob(t, r, "2001:3:1").Inputs)
+	require.Equal(t, int64(173), buyOf(r.BuyList, 3001))
+}
+
+// The research node says which activity it is, and a job with no inputs or
+// outputs is "[]" in JSON, not null.
+func TestResearchNodeActivityAndEmptyListsMarshal(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1001, 1})
+	in.Research = []ResearchRequest{{2001, 3, 0, 1}, {2001, 4, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	var acts []int8
+	for _, n := range r.Nodes {
+		if n.Kind == KindResearch {
+			acts = append(acts, n.Research.Activity)
+		}
+	}
+	require.Equal(t, []int8{3, 4}, acts)
+	raw, err := json.Marshal(r)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), `"inputs":null`)
+	require.NotContains(t, string(raw), `"outputs":null`)
+	require.Contains(t, string(raw), `"activity":3,"fromLevel":0`)
+}
+
+// A copy job has no inputs: [] in JSON.
+func TestCopyJobEmptyInputsMarshal(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1003, 1})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	var copies int
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			copies++
+			require.NotNil(t, j.Inputs)
+		}
+	}
+	require.NotZero(t, copies)
+	raw, err := json.Marshal(r)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), `"inputs":null`)
 }
