@@ -218,12 +218,13 @@ func TestBlockedSplitNodeDropsItsJobs(t *testing.T) {
 }
 
 // The invention node splits its attempts into jobs of at most the copy limit
-// (40 for 2001): 1e8 Tech II runs need about 3.8e8 attempts, millions of jobs,
-// so the invention node is blocked with job_limit and the copy node gets no
-// demand.
+// (40 for 2001): 1.52e6 Tech II runs need about 4.01e6 attempts, just past
+// 40 x 100,000, so the invention node is blocked with job_limit and the copy
+// node gets no demand. The size is just past the limit so that a regression of
+// the guard fails cleanly instead of building millions of jobs.
 func TestInventionJobLimit(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
-	in := miniInput(Target{1003, 100_000_000})
+	in := miniInput(Target{1003, 1_520_000})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 	r, err := Plan(d, in)
 	require.NoError(t, err)

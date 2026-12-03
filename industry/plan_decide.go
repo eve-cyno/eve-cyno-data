@@ -106,7 +106,7 @@ func (p *planner) decideNodes() {
 			p.rollbackDemand()
 			pn = PlanNode{TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
 				JobIDs: []string{}, MarketOnly: gn.MarketOnly, Key: gn.Rebuild}
-			p.warns.addBlocking(be.code, gn.TypeID, "", be.detail)
+			p.warns.add(be.code, gn.TypeID, "", be.detail)
 			p.res.Totals.Incomplete = true
 		}
 		p.nodeJobs[i] = pn.JobIDs

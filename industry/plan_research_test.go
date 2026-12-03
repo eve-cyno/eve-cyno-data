@@ -233,6 +233,7 @@ func TestResearchInvalidRequests(t *testing.T) {
 		bw := blockingCodes(r, "research_invalid")
 		require.Len(t, bw, 1, c.name)
 		require.Contains(t, bw[0].Detail, c.want, c.name)
+		require.True(t, r.Totals.Incomplete, c.name)
 		for _, j := range r.Jobs {
 			require.NotContains(t, []int8{3, 4}, j.Activity, c.name)
 		}
@@ -255,6 +256,7 @@ func TestResearchInvalidRequests(t *testing.T) {
 	bw := blockingCodes(r, "research_invalid")
 	require.Len(t, bw, 1)
 	require.Contains(t, bw[0].Detail, "twice")
+	require.True(t, r.Totals.Incomplete)
 	require.Equal(t, int64(4200), researchJob(t, r, "2001:4:1").Seconds)
 }
 
@@ -271,6 +273,7 @@ func TestResearchTimeOverflow(t *testing.T) {
 	require.NoError(t, err)
 	bw := blockingCodes(r, "research_overflow")
 	require.Len(t, bw, 1)
+	require.True(t, r.Totals.Incomplete)
 	for _, j := range r.Jobs {
 		require.NotEqual(t, int8(3), j.Activity)
 	}

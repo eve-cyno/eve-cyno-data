@@ -58,7 +58,10 @@ type undoRec struct {
 
 // addDemand adds n to the demand of node k and journals the old value, so a
 // blocked node can take back what it pushed. A sum that leaves int64 is not
-// added.
+// added. Demand pushed onto an already-decided recipe-cycle node (the edge
+// that closes the loop) is ignored: that node was decided blocked with
+// recipe_cycle, has no jobs and never reads this demand again, and the plan is
+// incomplete.
 func (p *planner) addDemand(k int, n int64, what string) *blockErr {
 	s, ok := addChecked(p.demand[k], n)
 	if !ok {
@@ -94,7 +97,7 @@ func (p *planner) rollbackDemand() {
 func (p *planner) buyAdd(q PlanQty) {
 	sum, ok := addChecked(p.buy[q.TypeID], q.Quantity)
 	if !ok {
-		p.warns.addBlocking("int64_overflow", q.TypeID, "",
+		p.warns.add("int64_overflow", q.TypeID, "",
 			"the quantity to buy leaves int64; the rest is not added to the buy list")
 		p.res.Totals.Incomplete = true
 		return

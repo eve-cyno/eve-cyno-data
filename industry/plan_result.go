@@ -157,11 +157,11 @@ type PlanWarning struct {
 	TypeID int32  `json:"typeId,omitempty"`
 	JobID  string `json:"jobId,omitempty"`
 	Detail string `json:"detail"`
-	// Severity is one of SeverityInfo, SeverityWarn and SeverityBlocking;
-	// empty is a plain warning. A blocking warning stops the thing it names:
-	// a node then has no jobs and pushes no demand, and the totals are
-	// incomplete.
-	Severity string `json:"severity,omitempty"`
+	// Severity is one of SeverityInfo, SeverityWarn and SeverityBlocking, set
+	// by the code (warningSeverity) and always on the wire. A blocking warning
+	// stops the thing it names: a node then has no jobs and pushes no demand,
+	// and the totals are incomplete.
+	Severity string `json:"severity"`
 }
 
 // The severities of a PlanWarning.
@@ -213,15 +213,58 @@ type warnKey struct {
 
 type warnSet map[warnKey]PlanWarning
 
+// add records a warning. Its severity is the registered severity of its code
+// (warningSeverity), never a choice of the call site; an unregistered code is a
+// programming error and panics (a test scans the source for every code).
 func (w warnSet) add(code string, typeID int32, jobID, detail string) {
+	sev, ok := warningSeverity[code]
+	if !ok {
+		panic("industry: warning code " + code + " has no severity in warningSeverity")
+	}
 	k := warnKey{code, typeID, jobID, detail}
-	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail}
+	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail, Severity: sev}
 }
 
-// addBlocking adds a warning that stops the request it names.
-func (w warnSet) addBlocking(code string, typeID int32, jobID, detail string) {
-	k := warnKey{code, typeID, jobID, detail}
-	w[k] = PlanWarning{Code: code, TypeID: typeID, JobID: jobID, Detail: detail, Severity: SeverityBlocking}
+// warningSeverity is the severity of every warning code: a property of the
+// code, part of the wire contract. A blocking code stops the thing it names (a
+// node has no jobs, a research request no job) and leaves the totals
+// incomplete. Codes the engine does not emit yet are registered ahead.
+var warningSeverity = map[string]string{
+	// blocking
+	"job_limit":              SeverityBlocking,
+	"int64_overflow":         SeverityBlocking,
+	"demand_implausible":     SeverityBlocking,
+	"recipe_cycle":           SeverityBlocking,
+	"research_invalid":       SeverityBlocking,
+	"research_overflow":      SeverityBlocking,
+	"confidence_unreachable": SeverityBlocking,
+	// info
+	"structure_unknown": SeverityInfo,
+	"slots_short":       SeverityInfo, // not emitted yet
+	// warn
+	"input_not_used":             SeverityWarn,
+	"rule_unverified":            SeverityWarn,
+	"no_rig":                     SeverityWarn,
+	"product_pick_default":       SeverityWarn,
+	"invention_probability_zero": SeverityWarn,
+	"copy_recipe_missing":        SeverityWarn,
+	"blueprint_assumed":          SeverityWarn,
+	"price_missing":              SeverityWarn,
+	"stock_not_modeled":          SeverityWarn,
+	"thirty_day_unbounded":       SeverityWarn,
+	"market_only":                SeverityWarn,
+	"rig_disallowed_highsec":     SeverityWarn,
+	"rig_overlap":                SeverityWarn,
+	"rig_unknown":                SeverityWarn,
+	"rig_size_mismatch":          SeverityWarn,
+	"rig_unmodelled":             SeverityWarn,
+	"implant_unknown":            SeverityWarn,
+	"implant_slot_conflict":      SeverityWarn,
+	"product_type_unknown":       SeverityWarn,
+	"security_unknown":           SeverityWarn,
+	"sov_upgrade_unconfirmed":    SeverityWarn, // not emitted yet
+	"price_top_of_book":          SeverityWarn, // not emitted yet
+	"fee_rule_unverified":        SeverityWarn, // not emitted yet
 }
 
 func (w warnSet) sorted() []PlanWarning {

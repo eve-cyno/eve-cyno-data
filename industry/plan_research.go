@@ -74,20 +74,23 @@ func (p *planner) planResearch() {
 	for _, rq := range p.in.Research {
 		k := researchKey{rq.Blueprint, rq.Activity}
 		if why := p.researchProblem(rq); why != "" {
-			p.warns.addBlocking("research_invalid", rq.Blueprint, "", why)
+			p.warns.add("research_invalid", rq.Blueprint, "", why)
+			p.res.Totals.Incomplete = true
 			continue
 		}
 		if seen[k] {
-			p.warns.addBlocking("research_invalid", rq.Blueprint, "",
+			p.warns.add("research_invalid", rq.Blueprint, "",
 				fmt.Sprintf("research activity %d of blueprint %d is requested twice; the first request stands", rq.Activity, rq.Blueprint))
+			p.res.Totals.Incomplete = true
 			continue
 		}
 		seen[k] = true
 		rr, _ := p.d.ResearchRecipe(rq.Blueprint, rq.Activity)
 		secs, terms, ok := p.researchTime(rr, rq.FromLevel, rq.ToLevel)
 		if !ok {
-			p.warns.addBlocking("research_overflow", rq.Blueprint, "",
+			p.warns.add("research_overflow", rq.Blueprint, "",
 				fmt.Sprintf("research activity %d levels %d to %d: the table gives no valid time", rq.Activity, rq.FromLevel, rq.ToLevel))
+			p.res.Totals.Incomplete = true
 			continue
 		}
 		out = append(out, planned{rq, secs, terms})
@@ -109,7 +112,7 @@ func (p *planner) planResearch() {
 		}
 		merged, ok := mergeQty(ins)
 		if !ok {
-			p.warns.addBlocking("int64_overflow", rq.Blueprint, "",
+			p.warns.add("int64_overflow", rq.Blueprint, "",
 				"the materials of the research job leave int64; the job is not planned")
 			p.res.Totals.Incomplete = true
 			continue
@@ -184,6 +187,10 @@ func (p *planner) suggestResearch() {
 		}
 	}
 	done := map[int32]bool{}
+	jobAt := map[string][]int{} // job id -> indexes into p.res.Jobs, built once
+	for ji, j := range p.res.Jobs {
+		jobAt[j.ID] = append(jobAt[j.ID], ji)
+	}
 	for i, gn := range p.g.Nodes {
 		pn := p.res.Nodes[i]
 		if gn.Kind != KindManufacturing || len(pn.JobIDs) == 0 || gn.Producer.Activity != 1 {
@@ -197,7 +204,7 @@ func (p *planner) suggestResearch() {
 		if !ok {
 			continue
 		}
-		saved := p.materialSaved(i, top)
+		saved := p.materialSaved(i, top, jobAt)
 		if len(saved) == 0 {
 			continue
 		}
@@ -221,16 +228,15 @@ func (p *planner) suggestResearch() {
 
 // materialSaved is the material the jobs of graph node i would save at ME
 // level, by type, over what they use now. Types with no saving are left out.
-func (p *planner) materialSaved(i int, level int64) []PlanQty {
+// jobAt maps a job id to its indexes in p.res.Jobs, so no node scans all jobs.
+func (p *planner) materialSaved(i int, level int64, jobAt map[string][]int) []PlanQty {
 	gn := p.g.Nodes[i]
 	mm := p.d.FacilityTerms(gn.TypeID, 1, p.in.Manufacturing, level, p.in.TE, p.in.Skills).Material
 	cur := map[int32]int64{}
 	var better []PlanQty
 	for _, id := range p.res.Nodes[i].JobIDs {
-		for _, j := range p.res.Jobs {
-			if j.ID != id {
-				continue
-			}
+		for _, ji := range jobAt[id] {
+			j := p.res.Jobs[ji]
 			for _, q := range j.Inputs {
 				s, ok := addChecked(cur[q.TypeID], q.Quantity)
 				if !ok {
