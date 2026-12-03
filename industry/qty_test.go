@@ -43,6 +43,17 @@ func TestInventionGoldens(t *testing.T) {
 	eq(t, a, 3)
 }
 
+func TestInventionProbabilityCapsAtOne(t *testing.T) {
+	// 100% base x 1.5 (level-5 skills) x 1.9 (decryptor) would be 2.85.
+	n, d := InventionProbability(10000, 5, 5, 5, 19000)
+	eq(t, n, 1)
+	eq(t, d, 1)
+	// A probability below 1 is untouched.
+	n, d = InventionProbability(2600, 5, 5, 5, 10000)
+	eq(t, n, 91)
+	eq(t, d, 240)
+}
+
 func TestAttemptsGoldens(t *testing.T) {
 	a, ok := Attempts(2, 273, 400) // ceil(800/273) = ceil(2.93)
 	require.True(t, ok)

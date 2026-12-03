@@ -138,7 +138,7 @@ func ThirtyDayCap(baseTime int64, t TimeModifier) (int64, bool) {
 }
 
 // InventionProbability returns P = base*(1+(s1+s2)/30+enc/40)*decryptor as
-// a reduced fraction. baseE4 and decryptorE4 are E4 (10000 means none).
+// a reduced fraction capped at 1/1. baseE4 and decryptorE4 are E4 (10000 means none).
 func InventionProbability(baseE4, science1, science2, encryption, decryptorE4 int64) (num, den int64) {
 	// 1 + (s1+s2)/30 + enc/40 = (120 + 4(s1+s2) + 3 enc) / 120
 	n := mul(bi(baseE4), bi(decryptorE4), bi(120+4*(science1+science2)+3*encryption))
@@ -147,6 +147,10 @@ func InventionProbability(baseE4, science1, science2, encryption, decryptorE4 in
 	if g.Sign() == 0 {
 		return 0, 1
 	}
+	if n.Cmp(d) > 0 { // a probability never exceeds 1
+		n.Set(d)
+	}
+	g.GCD(nil, nil, n, d)
 	n.Div(n, g)
 	d.Div(d, g)
 	return n.Int64(), d.Int64()
