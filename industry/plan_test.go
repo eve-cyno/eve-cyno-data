@@ -666,10 +666,11 @@ func copyConsumers(t *testing.T, r *PlanResult) {
 func TestCopyOneBlueprintTwoInventionsMini(t *testing.T) {
 	// Blueprint 2001 invents two T2 blueprints, 2003 and 2004 (1003 and 1004
 	// are their products). 1003 x 7: 7 copies, P 91/240, attempts
-	// ceil(7 x 240 / 91) = 19, copy limit 5 gives 5, 5, 5, 4. 1004 x 3: 8
-	// attempts, 4 and 4. The copy node of 2001 is demanded 27 runs and cuts
-	// exactly the invention jobs' sizes: 5, 5, 5, 4, 4, 4, so each invention
-	// job has its own copy of its own size.
+	// ceil(7 x 240 / 91) = 19, copy limit 5 gives 5, 5, 5, 4. 1004 x 1: 3
+	// attempts, one job of 3. The copy node of 2001 is demanded 22 runs and
+	// cuts exactly the invention jobs' sizes: 5, 5, 5, 4, 3, so each invention
+	// job has its own copy of its own size. A split of the summed 22 attempts
+	// would give 5, 5, 4, 4, 4 instead.
 	d := patchedPack(t, func(tree map[string]any) {
 		tree["Types"] = append(tree["Types"].([]any),
 			map[string]any{"ID": 1004, "Group": 100, "Category": 10, "Name": "Mini T2 Product B"},
@@ -682,7 +683,7 @@ func TestCopyOneBlueprintTwoInventionsMini(t *testing.T) {
 			map[string]any{"ID": 1, "Time": 1200, "Mats": []any{map[string]any{"Type": 3006, "N": 4}},
 				"Prods": []any{map[string]any{"Type": 1004, "N": 1}}, "ProbE4": 0}}})
 	})
-	in := miniInput(Target{1003, 7}, Target{1004, 3})
+	in := miniInput(Target{1003, 7}, Target{1004, 1})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 	r, err := Plan(d, in)
 	require.NoError(t, err)
@@ -697,13 +698,13 @@ func TestCopyOneBlueprintTwoInventionsMini(t *testing.T) {
 		}
 	}
 	require.Equal(t, [][2]any{{"2001:5:1", int64(5)}, {"2001:5:2", int64(5)}, {"2001:5:3", int64(5)},
-		{"2001:5:4", int64(4)}, {"2001:5:5", int64(4)}, {"2001:5:6", int64(4)}}, cruns)
+		{"2001:5:4", int64(4)}, {"2001:5:5", int64(3)}}, cruns)
 	require.Equal(t, [][2]any{{"2003:8:1", int64(5)}, {"2003:8:2", int64(5)}, {"2003:8:3", int64(5)},
-		{"2003:8:4", int64(4)}, {"2004:8:1", int64(4)}, {"2004:8:2", int64(4)}}, iruns)
+		{"2003:8:4", int64(4)}, {"2004:8:1", int64(3)}}, iruns)
 	for _, n := range r.Nodes {
 		if n.Kind == KindCopy {
-			require.Equal(t, int64(27), n.Demand)
-			require.Equal(t, int64(27), n.Runs)
+			require.Equal(t, int64(22), n.Demand)
+			require.Equal(t, int64(22), n.Runs)
 		}
 	}
 	for _, j := range r.Jobs {
