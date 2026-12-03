@@ -42,7 +42,7 @@ func readLines(t *testing.T) map[string][]byte {
 		out[h.ID] = line
 		order = append(order, h.ID)
 	}
-	require.Len(t, order, 13)
+	require.Len(t, order, 15)
 	return out
 }
 

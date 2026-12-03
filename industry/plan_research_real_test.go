@@ -67,8 +67,9 @@ func TestRealResearchBlueprint971(t *testing.T) {
 
 // A Sotiyo with the XL laboratory rig 37182 in null sec: the rig has filter 0
 // rows for research and copying, so the job's rig term is found by the product
-// type, not by the blueprint id. Hand: -24.0 x 2.1 = -50.4 % = -240000 on the
-// rig term (rig value, before the security scaling that SecurityE4 carries).
+// type, not by the blueprint id. Hand: the rig term is -24 % = -240000 E4; the
+// null-sec scaling x2.1 is carried apart in SecurityE4 = 21000 (so the rig
+// takes -24.0 x 2.1 = -50.4 % off the time).
 func TestRealResearchAndCopyRigTerm(t *testing.T) {
 	d := realPack(t)
 	lab := industry.Facility{StructureTypeID: 35827, RigTypeIDs: []int32{37182}, Security: "null"}
@@ -91,6 +92,7 @@ func TestRealResearchAndCopyRigTerm(t *testing.T) {
 		if j.Activity == 3 || j.Activity == 4 {
 			seen++
 			require.Equal(t, int64(-240000), j.Modifier.RigE4, j.ID)
+			require.Equal(t, int64(21000), j.Modifier.SecurityE4, j.ID)
 			require.Equal(t, []int32{37182}, j.Modifier.RigTypeIDs, j.ID)
 		}
 	}
@@ -105,6 +107,7 @@ func TestRealResearchAndCopyRigTerm(t *testing.T) {
 		if j.Activity == 5 {
 			seen++
 			require.Equal(t, int64(-240000), j.Modifier.RigE4, j.ID)
+			require.Equal(t, int64(21000), j.Modifier.SecurityE4, j.ID)
 		}
 	}
 	require.NotZero(t, seen)

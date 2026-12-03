@@ -46,11 +46,14 @@ type Blueprint struct {
 // CopyRecipe is the copy activity (5) of a Tech I blueprint: the base seconds
 // of one copy run, the most runs one copy may hold and the type the blueprint
 // manufactures (0 when it has none), which keys the facility's rig filters.
+// Mats are the materials one copy job consumes (SDE activity 5 has them for
+// some blueprints, such as 13000).
 type CopyRecipe struct {
 	BlueprintID int32
 	Time        int64
 	MaxRuns     int64
 	Product     int32
+	Mats        []Qty
 }
 
 // CopyRecipe is the copy recipe of a blueprint, when the pack has one.
@@ -384,7 +387,7 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		for _, act := range bp.Acts {
 			if act.ID == 5 && act.Time > 0 {
 				d.copies[bp.ID] = CopyRecipe{BlueprintID: bp.ID, Time: act.Time, MaxRuns: bp.MaxRuns,
-					Product: mfgProduct(bp)}
+					Product: mfgProduct(bp), Mats: act.Mats}
 			}
 			if (act.ID == 3 || act.ID == 4) && act.Time > 0 {
 				d.research[researchKey{bp.ID, act.ID}] = ResearchRecipe{

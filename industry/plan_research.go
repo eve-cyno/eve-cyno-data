@@ -117,7 +117,7 @@ func (p *planner) planResearch() {
 		for _, w := range mm.Warnings {
 			p.warns.add(w, rq.Blueprint, "", "from the facility terms")
 		}
-		p.buyResearchInputs(job.Inputs)
+		p.buyJobMaterials(job.Inputs)
 		p.res.Jobs = append(p.res.Jobs, job)
 		p.res.Nodes = append(p.res.Nodes, PlanNode{
 			TypeID: rq.Blueprint, Kind: KindResearch, Runs: 1, UnitsPerRun: 1, JobIDs: []string{id},
@@ -126,26 +126,48 @@ func (p *planner) planResearch() {
 	}
 	if len(out) > 0 {
 		p.researchRules(true)
+		p.materialsRule()
 	}
 }
 
-// buyResearchInputs adds the materials of a research job to the buy list. The
-// graph has no node for them (Expand follows manufacturing, reaction,
-// invention and copy inputs), and the nodes are decided before research is
-// planned, so a type the plan also makes is bought for the research all the
-// same. Nothing waits on a producer: the plan did not size one for them.
-func (p *planner) buyResearchInputs(ins []PlanQty) {
+// materialsRule records that research and copy materials are charged once per
+// job. No source says whether a research job of several levels costs more.
+func (p *planner) materialsRule() {
+	p.rules["research_materials"] = "research and copy materials are charged x1 per job, whatever the levels or the runs; " +
+		"UNVERIFIED: no source says whether research materials scale per level (open question)"
+}
+
+// buyJobMaterials adds the materials of a research or copy job to the buy
+// list. The graph has no node for them (Expand follows manufacturing,
+// reaction and invention inputs), and the nodes are decided before these jobs
+// are planned, so a type the plan also makes is bought for the job all the
+// same. Nothing waits on a producer: the plan did not size one for them. A
+// market-only type is flagged and warned like a leaf. A quantity that leaves
+// int64 gives a blocking int64_overflow warning and is not added.
+func (p *planner) buyJobMaterials(ins []PlanQty) {
 	for _, q := range ins {
 		found := false
 		for i := range p.res.BuyList {
-			if p.res.BuyList[i].TypeID == q.TypeID {
-				p.res.BuyList[i].Quantity += q.Quantity
-				found = true
+			if p.res.BuyList[i].TypeID != q.TypeID {
+				continue
+			}
+			found = true
+			sum, ok := addChecked(p.res.BuyList[i].Quantity, q.Quantity)
+			if !ok {
+				p.warns.addBlocking("int64_overflow", q.TypeID, "",
+					"the research or copy materials leave int64; they are not added to the buy list")
 				break
 			}
+			p.res.BuyList[i].Quantity = sum
+			break
 		}
-		if !found {
-			p.res.BuyList = append(p.res.BuyList, BuyItem{TypeID: q.TypeID, Quantity: q.Quantity})
+		if found {
+			continue
+		}
+		mo := p.d.IsMarketOnly(q.TypeID)
+		p.res.BuyList = append(p.res.BuyList, BuyItem{TypeID: q.TypeID, Quantity: q.Quantity, MarketOnly: mo})
+		if mo {
+			p.warns.add("market_only", q.TypeID, "", "no SDE source; buy on the market")
 		}
 	}
 }

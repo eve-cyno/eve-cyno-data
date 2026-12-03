@@ -325,9 +325,22 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
 			Seconds: JobSeconds(runs, cr.Time, terms.Time), DependsOn: []string{},
 		}
+		// The copy materials are bought, not made: the graph has no node for
+		// them, so they go to the job's inputs after addInputs (which would
+		// add demand to nodes already decided) and to the buy list.
 		if err := p.addInputs(&job, nil, 0); err != nil {
 			return err
 		}
+		ins := make([]PlanQty, 0, len(cr.Mats))
+		for _, m := range cr.Mats {
+			ins = append(ins, PlanQty{m.Type, m.N})
+		}
+		job.Inputs = mergeQty(ins)
+		if job.Inputs == nil {
+			job.Inputs = []PlanQty{}
+		}
+		p.buyJobMaterials(job.Inputs)
+		p.materialsRule()
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)
 	}

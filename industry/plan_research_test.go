@@ -486,8 +486,8 @@ func TestResearchNodeActivityAndEmptyListsMarshal(t *testing.T) {
 	require.Contains(t, string(raw), `"activity":3,"fromLevel":0`)
 }
 
-// A copy job has no inputs: [] in JSON.
-func TestCopyJobEmptyInputsMarshal(t *testing.T) {
+// A copy job with no recipe materials has [] inputs in JSON, not null.
+func TestCopyJobWithoutMatsInputsMarshal(t *testing.T) {
 	d := researchPack(t, nil)
 	in := miniInput(Target{1003, 1})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
@@ -498,10 +498,136 @@ func TestCopyJobEmptyInputsMarshal(t *testing.T) {
 		if j.Activity == 5 {
 			copies++
 			require.NotNil(t, j.Inputs)
+			require.Empty(t, j.Inputs)
 		}
 	}
 	require.NotZero(t, copies)
 	raw, err := json.Marshal(r)
 	require.NoError(t, err)
 	require.NotContains(t, string(raw), `"inputs":null`)
+	// Copy jobs exist, so the rule is recorded even when no recipe has mats.
+	require.Equal(t, 1, countRule(r, "research_materials"))
+}
+
+// copyMatsPack gives both Tech I blueprints a copy recipe with materials:
+// 4 Material B (3002) and 2 Material D (3004, market-only in the mini pack).
+func copyMatsPack(t *testing.T) *Data {
+	t.Helper()
+	return researchPack(t, func(s string) string {
+		for _, old := range []string{`{"ID":5,"Time":480,"Mats":[]`, `{"ID":5,"Time":600,"Mats":[]`} {
+			require.Equal(t, 1, strings.Count(s, old))
+			s = strings.Replace(s, old, strings.TrimSuffix(old, `[]`)+`[{"Type":3002,"N":4},{"Type":3004,"N":2}]`, 1)
+		}
+		return s
+	})
+}
+
+// Copying is never free (spec 6.3): each copy job consumes the materials of
+// the copy recipe once, whatever its runs, and they are bought. The type
+// 3004 has no source, so its buy line is market-only with a warning, and the
+// plan records the research_materials rule as unverified.
+func TestCopyMaterialsBoughtOncePerJob(t *testing.T) {
+	d := copyMatsPack(t)
+	cr, ok := d.CopyRecipe(2001)
+	require.True(t, ok)
+	require.Equal(t, []Qty{{3002, 4}, {3004, 2}}, cr.Mats)
+	in := miniInput(Target{1003, 1})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	var copies int
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			copies++
+			require.Equal(t, []PlanQty{{3002, 4}, {3004, 2}}, j.Inputs, j.ID)
+		}
+	}
+	require.NotZero(t, copies)
+	require.Equal(t, int64(2*copies), buyOf(r.BuyList, 3004))
+	for _, b := range r.BuyList {
+		require.Equal(t, b.TypeID == 3004, b.MarketOnly, "type %d", b.TypeID)
+	}
+	var mo int
+	for _, w := range warnCodes(r, "market_only") {
+		if w.TypeID == 3004 {
+			mo++
+		}
+	}
+	require.Equal(t, 1, mo)
+	require.Equal(t, 1, countRule(r, "research_materials"))
+	raw, err := json.Marshal(r)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), `"inputs":null`)
+}
+
+// countRule counts the unverified-rule warnings of a rule name.
+func countRule(r *PlanResult, name string) int {
+	var n int
+	for _, w := range warnCodes(r, "rule_unverified") {
+		if strings.HasPrefix(w.Detail, name+":") {
+			n++
+		}
+	}
+	return n
+}
+
+// The research_materials rule is recorded for a research job too, says the
+// per-level question is open, and is absent from a plan with neither a
+// research job nor a copy job.
+func TestResearchMaterialsRuleRecorded(t *testing.T) {
+	d := researchPack(t, nil)
+	in := miniInput(Target{1001, 1})
+	in.Research = []ResearchRequest{{2001, 4, 0, 2}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Equal(t, 1, countRule(r, "research_materials"))
+	for _, w := range warnCodes(r, "rule_unverified") {
+		if strings.HasPrefix(w.Detail, "research_materials:") {
+			require.Contains(t, w.Detail, "UNVERIFIED")
+			require.Contains(t, w.Detail, "x1 per job")
+			require.Contains(t, w.Detail, "open question")
+		}
+	}
+	in.Research = nil
+	r, err = Plan(d, in)
+	require.NoError(t, err)
+	require.Zero(t, countRule(r, "research_materials"))
+}
+
+// A research material that is market-only gets the flag and the warning on
+// its new buy line.
+func TestResearchMaterialMarketOnly(t *testing.T) {
+	d := researchPack(t, func(s string) string {
+		old := `{"ID":4,"Time":4200,"Mats":[]`
+		require.Equal(t, 1, strings.Count(s, old))
+		return strings.Replace(s, old, `{"ID":4,"Time":4200,"Mats":[{"Type":3004,"N":7}]`, 1)
+	})
+	in := miniInput(Target{1001, 1})
+	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Equal(t, int64(7), buyOf(r.BuyList, 3004))
+	for _, b := range r.BuyList {
+		require.Equal(t, b.TypeID == 3004, b.MarketOnly, "type %d", b.TypeID)
+	}
+	require.Len(t, warnCodes(r, "market_only"), 1)
+	require.Equal(t, int32(3004), warnCodes(r, "market_only")[0].TypeID)
+}
+
+// A research material quantity that would push the buy line past int64 gives
+// a blocking int64_overflow warning; the line keeps its earlier quantity.
+func TestResearchMaterialBuyOverflow(t *testing.T) {
+	d := researchPack(t, func(s string) string {
+		old := `{"ID":4,"Time":4200,"Mats":[]`
+		require.Equal(t, 1, strings.Count(s, old))
+		return strings.Replace(s, old, `{"ID":4,"Time":4200,"Mats":[{"Type":3001,"N":9223372036854775807}]`, 1)
+	})
+	in := miniInput(Target{1001, 1})
+	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Equal(t, int64(173), buyOf(r.BuyList, 3001))
+	ws := blockingCodes(r, "int64_overflow")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(3001), ws[0].TypeID)
 }

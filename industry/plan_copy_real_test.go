@@ -98,3 +98,33 @@ func TestInventorRelicIsConsumedTengu(t *testing.T) {
 		require.Empty(t, j.DependsOn)
 	}
 }
+
+// Blueprint 13000 (Prototype Cloaking Device I) has copy materials in the SDE:
+// 20 Data Sheets (3812), 1 R.Db - Ishukone (11466) and 1 R.Db - CreoDron
+// (11463) per copy job. Copying is never free (spec 6.3): the copy job lists
+// them and the plan buys them once for the one copy of the plan.
+func TestCopyMaterialsOfBlueprint13000(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	cr, ok := d.CopyRecipe(13000)
+	require.True(t, ok)
+	require.Equal(t, []industry.Qty{{Type: 3812, N: 20}, {Type: 11463, N: 1}, {Type: 11466, N: 1}}, cr.Mats)
+	r := realInvention(t, industry.Target{TypeID: 11577, Quantity: 5})
+	var found bool
+	for _, j := range r.Jobs {
+		if j.Activity == 5 && j.BlueprintTypeID == 13000 {
+			found = true
+			require.Equal(t, []industry.PlanQty{{TypeID: 3812, Quantity: 20}, {TypeID: 11463, Quantity: 1}, {TypeID: 11466, Quantity: 1}}, j.Inputs)
+		}
+	}
+	require.True(t, found)
+	for _, b := range r.BuyList {
+		switch b.TypeID {
+		case 3812:
+			require.Equal(t, int64(20), b.Quantity)
+		case 11463, 11466:
+			require.Equal(t, int64(1), b.Quantity)
+		}
+	}
+}

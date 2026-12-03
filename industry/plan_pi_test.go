@@ -185,7 +185,7 @@ func TestNodeKeyText(t *testing.T) {
 	b, err := NodeKey{971, 5}.MarshalText()
 	require.NoError(t, err)
 	require.Equal(t, "971:5", string(b))
-	for _, bad := range []string{"", "12", "a:1", "1:b", "1:2:3", "1:999", "4294967296:0", "+1201:0", "01201:0", "-5:-1", "1201:+0", "1201:00", " 1201:0"} {
+	for _, bad := range []string{"", "12", "a:1", "1:b", "1:2:3", "1:999", "4294967296:0", "+1201:0", "01201:0", "-5:-1", "-5:1", "1201:+0", "1201:00", " 1201:0"} {
 		require.Error(t, (&k).UnmarshalText([]byte(bad)), bad)
 	}
 }
