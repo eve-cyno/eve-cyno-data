@@ -27,6 +27,10 @@ func (p *planner) decideNodes() error {
 			if err := p.invent(gn, &pn, dem); err != nil {
 				return err
 			}
+		case KindCopy:
+			if err := p.copyRuns(gn, &pn, dem); err != nil {
+				return err
+			}
 		}
 		p.nodeJobs[i] = pn.JobIDs
 		p.res.Nodes = append(p.res.Nodes, pn)

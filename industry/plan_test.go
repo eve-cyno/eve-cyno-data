@@ -3,6 +3,7 @@ package industry
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -392,5 +393,187 @@ func TestInventionTimeAdvancedIndustryMini(t *testing.T) {
 		r, err := miniInvention(t, 3, func(in *PlanInput) { in.Skills.AdvancedIndustry = c.lvl })
 		require.NoError(t, err)
 		require.Equal(t, c.secs, jobsOf(r, 2003)[0].Seconds, "AdvInd %d", c.lvl)
+	}
+}
+
+func TestCopySplitBalanced(t *testing.T) {
+	// n = ceil(runs / max) copies, sizes as equal as possible, larger first.
+	// 27/10: n 3, 27 = 3 x 9. 21/10: n 3, 21 = 3 x 7. 11/10: n 2, 11 = 6 + 5.
+	// 10/10 fits one copy; 1/10 is one copy of 1; a zero or negative cap is
+	// one copy of everything; zero runs gives no copy.
+	cases := []struct {
+		runs, max int64
+		want      []int64
+	}{
+		{27, 10, []int64{9, 9, 9}},
+		{21, 10, []int64{7, 7, 7}},
+		{11, 10, []int64{6, 5}},
+		{10, 10, []int64{10}},
+		{1, 10, []int64{1}},
+		{25, 10, []int64{9, 8, 8}},
+		{27, 0, []int64{27}},
+		{0, 10, nil},
+	}
+	for _, c := range cases {
+		require.Equal(t, c.want, splitBalanced(c.runs, c.max), "%d/%d", c.runs, c.max)
+	}
+}
+
+// miniCopyPlan plans 1003 x qty on the mini pack with the copy limit of
+// blueprint 2001 set to maxRuns.
+func miniCopyPlan(t *testing.T, qty, maxRuns int64, mod func(*PlanInput)) *PlanResult {
+	t.Helper()
+	d := patchedPack(t, func(tree map[string]any) {
+		blueprintOf(tree, 2001)["MaxRuns"] = float64(maxRuns)
+	})
+	in := miniInput(Target{1003, qty})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	if mod != nil {
+		mod(&in)
+	}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	return r
+}
+
+func TestCopyNodeMini(t *testing.T) {
+	// 1003 x 3 needs 3 copies of the T2 blueprint; P = 91/240 gives
+	// ceil(3 x 240 / 91) = 8 attempts. The copy node of 2001 is demanded 8
+	// runs; max 5 per copy gives n = 2 copies of 4 runs. Copy time is 480 s
+	// per run: 4 x 480 = 1920 s per copy job, no skills or structure.
+	// Each invention job runs one copy: 4 attempts, 3600 x 4 = 14400 s,
+	// 8 x 4 = 32 Material E.
+	r := miniCopyPlan(t, 3, 5, nil)
+	var cn PlanNode
+	for _, n := range r.Nodes {
+		if n.Kind == KindCopy {
+			cn = n
+		}
+	}
+	require.Equal(t, int32(2001), cn.TypeID)
+	require.Equal(t, int64(8), cn.Demand)
+	require.Equal(t, int64(8), cn.Runs)
+	require.Equal(t, []string{"2001:5:1", "2001:5:2"}, cn.JobIDs)
+	cj := jobsOf(r, 2001)
+	require.Len(t, cj, 2)
+	for i, j := range cj {
+		require.Equal(t, int8(5), j.Activity)
+		require.Equal(t, int64(4), j.Runs)
+		require.Equal(t, int64(1920), j.Seconds)
+		require.Equal(t, int32(2001), j.BlueprintTypeID)
+		require.Equal(t, fmt.Sprintf("2001:5:%d", i+1), j.ID)
+		require.Empty(t, j.Inputs)
+	}
+	ij := jobsOf(r, 2003)
+	require.Len(t, ij, 2)
+	for i, j := range ij {
+		require.Equal(t, fmt.Sprintf("2003:8:%d", i+1), j.ID)
+		require.Equal(t, int64(4), j.Runs)
+		require.Equal(t, int64(14400), j.Seconds)
+		require.Equal(t, int64(32), qtyOf(j.Inputs, 3005))
+		require.Equal(t, int64(-1), qtyOf(j.Inputs, 2001), "the T1 original is no job input")
+		require.Equal(t, []string{cj[i].ID}, j.DependsOn, "invention job %d waits for its own copy", i+1)
+	}
+	require.Equal(t, int64(8), inventionNode(t, r).Runs)
+	require.Equal(t, int64(8), r.Totals.InventionAttempts)
+	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
+}
+
+func TestCopyJobCarriesAdvancedIndustry(t *testing.T) {
+	// One copy of 8 runs (max 40): 480 x 8 = 3840 s. The mini pack lists
+	// activity 5 for its one skill (attr 1961, -6 % a level): Advanced
+	// Industry 5 gives x0.85, so 3840 x 0.85 = 3264 s. The Science skill is
+	// covered on the real pack (TestCopyNodeIshtar).
+	r := miniCopyPlan(t, 3, 40, func(in *PlanInput) { in.Skills = Skills{AdvancedIndustry: 5} })
+	cj := jobsOf(r, 2001)
+	require.Len(t, cj, 1)
+	require.Equal(t, int64(3264), cj[0].Seconds)
+	r = miniCopyPlan(t, 3, 40, nil)
+	require.Equal(t, int64(3840), jobsOf(r, 2001)[0].Seconds)
+}
+
+func TestNoT1BlueprintOnBuyListMini(t *testing.T) {
+	// The T1 original is never bought: not 2001, not 2002.
+	r := miniCopyPlan(t, 3, 5, nil)
+	for _, id := range []int32{2001, 2002} {
+		require.Equal(t, int64(-1), buyOf(r.BuyList, id), "blueprint %d on the buy list", id)
+	}
+	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
+}
+
+func TestBlueprintAssumedWarns(t *testing.T) {
+	// No blueprint snapshot: the original is assumed at ME 0 TE 0, with one
+	// warning naming it, and it costs nothing in the totals.
+	r := miniCopyPlan(t, 3, 5, nil)
+	var cn PlanNode
+	for _, n := range r.Nodes {
+		if n.Kind == KindCopy {
+			cn = n
+		}
+	}
+	require.Equal(t, &PlanBlueprint{TypeID: 2001, Source: "assumed"}, cn.Blueprint)
+	ws := warnCodes(r, "blueprint_assumed")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(2001), ws[0].TypeID)
+	for _, n := range r.Nodes {
+		if n.Kind != KindCopy {
+			require.Nil(t, n.Blueprint)
+		}
+	}
+	require.Empty(t, warnCodes(r, "invention_stub"))
+}
+
+func TestNoInventionNoBlueprintWarning(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	r, err := Plan(d, miniInput(Target{1001, 5}))
+	require.NoError(t, err)
+	require.Empty(t, warnCodes(r, "blueprint_assumed"))
+}
+
+func TestCopyZeroAttemptsPlansNoCopy(t *testing.T) {
+	// A decryptor with probability 0 leaves P = 0: zero attempts. The one
+	// invention job has 0 runs and waits for nothing; the copy node has no
+	// demand, so no copy job and no blueprint requirement.
+	d := patchedPack(t, func(tree map[string]any) {
+		tree["Decryptors"].([]any)[0].(map[string]any)["ProbE4"] = float64(0)
+	})
+	in := miniInput(Target{1003, 3})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5, DecryptorTypeID: 7001}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Len(t, warnCodes(r, "invention_probability_zero"), 1)
+	ij := jobsOf(r, 2003)
+	require.Len(t, ij, 1)
+	require.Equal(t, int64(0), ij[0].Runs)
+	require.Empty(t, ij[0].DependsOn)
+	require.Empty(t, jobsOf(r, 2001))
+	require.Empty(t, warnCodes(r, "blueprint_assumed"))
+	for _, n := range r.Nodes {
+		require.Nil(t, n.Blueprint)
+	}
+}
+
+func TestCopySplitWithDecryptorAndOutputs(t *testing.T) {
+	// Decryptor 7001 (P x1.2, runs +1, ME +2, TE +10): a copy has 2 runs,
+	// demand 3 gives 2 copies; P = 91/200, attempts ceil(2 x 200 / 91) = 5.
+	// Copy limit 3: 5 attempts split 3 + 2, so jobs of 3 and 2 attempts. Each
+	// job takes one decryptor per attempt (3 and 2) and 8 Material E per
+	// attempt (24 and 16), and outputs runs x 2 runs of the T2 blueprint
+	// (6 and 4). The copy node is demanded the 5 runs and produces them.
+	r := miniCopyPlan(t, 3, 3, func(in *PlanInput) { in.Invention.DecryptorTypeID = 7001 })
+	ij := jobsOf(r, 2003)
+	require.Len(t, ij, 2)
+	require.Equal(t, []int64{3, 2}, []int64{ij[0].Runs, ij[1].Runs})
+	require.Equal(t, []int64{3, 2}, []int64{qtyOf(ij[0].Inputs, 7001), qtyOf(ij[1].Inputs, 7001)})
+	require.Equal(t, []int64{24, 16}, []int64{qtyOf(ij[0].Inputs, 3005), qtyOf(ij[1].Inputs, 3005)})
+	require.Equal(t, []PlanQty{{2003, 6}}, ij[0].Outputs)
+	require.Equal(t, []PlanQty{{2003, 4}}, ij[1].Outputs)
+	for _, n := range r.Nodes {
+		if n.Kind == KindCopy {
+			require.Equal(t, int64(5), n.Produced)
+			require.Equal(t, int64(5), n.Runs)
+			require.Equal(t, int64(1), n.UnitsPerRun)
+			require.Equal(t, int64(0), n.Surplus)
+		}
 	}
 }

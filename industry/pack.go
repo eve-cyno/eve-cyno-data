@@ -43,6 +43,20 @@ type Blueprint struct {
 	Acts    []Activity
 }
 
+// CopyRecipe is the copy activity (5) of a Tech I blueprint: the base seconds
+// of one copy run and the most runs one copy may hold.
+type CopyRecipe struct {
+	BlueprintID int32
+	Time        int64
+	MaxRuns     int64
+}
+
+// CopyRecipe is the copy recipe of a blueprint, when the pack has one.
+func (d *Data) CopyRecipe(blueprintID int32) (CopyRecipe, bool) {
+	c, ok := d.copies[blueprintID]
+	return c, ok
+}
+
 // Schematic is a planetary-industry schematic.
 type Schematic struct {
 	ID           int32
@@ -255,6 +269,7 @@ type Data struct {
 	types            map[int32]TypeRow
 	producers        map[int32][]Producer
 	inventors        map[int32][]Producer
+	copies           map[int32]CopyRecipe
 	seeded           map[int32]bool
 	attrs            map[attrKey]int64
 	modSourcesByType map[int32][]int
@@ -308,6 +323,7 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		types:            make(map[int32]TypeRow, len(p.Types)),
 		producers:        map[int32][]Producer{},
 		inventors:        map[int32][]Producer{},
+		copies:           map[int32]CopyRecipe{},
 		seeded:           make(map[int32]bool, len(p.Seeded)),
 		attrs:            make(map[attrKey]int64, len(p.Attrs)),
 		modSourcesByType: map[int32][]int{},
@@ -327,6 +343,9 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 	}
 	for _, bp := range p.Blueprints {
 		for _, act := range bp.Acts {
+			if act.ID == 5 && act.Time > 0 {
+				d.copies[bp.ID] = CopyRecipe{BlueprintID: bp.ID, Time: act.Time, MaxRuns: bp.MaxRuns}
+			}
 			if act.ID != 1 && act.ID != 11 && act.ID != 8 {
 				continue
 			}

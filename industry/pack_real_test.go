@@ -429,7 +429,7 @@ func TestRealPlanGoldens(t *testing.T) {
 			invJobs++
 			for _, q := range jb.Inputs {
 				if q.TypeID != 971 {
-					require.Equal(t, int64(216), q.Quantity, "datacore %d", q.TypeID)
+					require.Equal(t, int64(72), q.Quantity, "datacore %d", q.TypeID)
 				}
 			}
 		}
@@ -437,7 +437,9 @@ func TestRealPlanGoldens(t *testing.T) {
 			require.Equal(t, int64(2), jb.ME)
 		}
 	}
-	require.Equal(t, 1, invJobs)
+	// 27 attempts, copy limit 10: 3 copies of 9, one invention job each, 72 of
+	// each datacore a job (8 x 9) and 216 in all.
+	require.Equal(t, 3, invJobs)
 
 	// CROSSCHECK lines: logged, never failing.
 	me10 := func(in industry.PlanInput) industry.PlanInput { in.ME = 10; return in }

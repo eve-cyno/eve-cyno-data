@@ -2,6 +2,7 @@ package industry
 
 import (
 	"fmt"
+	"math"
 	"sort"
 )
 
@@ -179,32 +180,112 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 	pn.Produced = produced
 	pn.Surplus = pn.Produced - dem
 	pn.Invention = &PlanInventionInfo{ProbNum: num, ProbDen: den, Copies: copies, Attempts: attempts}
-	job := PlanJob{
-		ID: fmt.Sprintf("%d:8:1", gn.TypeID), TypeID: gn.TypeID, Activity: 8,
-		BlueprintTypeID: pr.BlueprintID, Runs: attempts,
-		Outputs: []PlanQty{{gn.TypeID, pn.Produced}},
-		Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
-			SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-		Seconds: JobSeconds(attempts, pr.Time, terms.Time), DependsOn: []string{},
-		AttemptsRule: rule, ConfidenceE4: in.Invention.ConfidenceE4,
+	// One invention job per Tech I copy: the copy node splits the attempts
+	// into copies of at most the blueprint's copy limit, and each copy feeds
+	// one job of as many attempts as it has runs.
+	cr, hasCopy := p.d.CopyRecipe(pr.BlueprintID)
+	sizes := splitBalanced(attempts, cr.MaxRuns)
+	if len(sizes) == 0 {
+		sizes = []int64{0}
 	}
-	ins := []PlanQty{{pr.BlueprintID, attempts}}
-	for _, q := range pr.Inputs {
-		n, ok := mulChecked(attempts, q.N)
-		if !ok {
-			return badf("type %d invention input %d quantity leaves int64", gn.TypeID, q.Type)
+	copyIdx, copyNode := p.copyByBP[pr.BlueprintID]
+	if copyNode && hasCopy && attempts > 0 {
+		if p.demand[copyIdx] > math.MaxInt64-attempts {
+			return badf("demand for blueprint %d leaves int64", pr.BlueprintID)
 		}
-		ins = append(ins, PlanQty{q.Type, n})
+		p.demand[copyIdx] += attempts
 	}
-	if in.Invention.DecryptorTypeID != 0 {
-		ins = append(ins, PlanQty{in.Invention.DecryptorTypeID, attempts})
+	for i, runs := range sizes {
+		job := PlanJob{
+			ID: fmt.Sprintf("%d:8:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 8,
+			BlueprintTypeID: pr.BlueprintID, Runs: runs,
+			Outputs: []PlanQty{{gn.TypeID, runs * runsPerCopy}},
+			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
+				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
+			Seconds: JobSeconds(runs, pr.Time, terms.Time), DependsOn: []string{},
+			AttemptsRule: rule, ConfidenceE4: in.Invention.ConfidenceE4,
+		}
+		var ins []PlanQty
+		for _, q := range pr.Inputs {
+			n, ok := mulChecked(runs, q.N)
+			if !ok {
+				return badf("type %d invention input %d quantity leaves int64", gn.TypeID, q.Type)
+			}
+			ins = append(ins, PlanQty{q.Type, n})
+		}
+		if in.Invention.DecryptorTypeID != 0 {
+			ins = append(ins, PlanQty{in.Invention.DecryptorTypeID, runs})
+		}
+		if err := p.addInputs(&job, ins, 0); err != nil {
+			return err
+		}
+		if copyNode && hasCopy && runs > 0 {
+			p.deps[len(p.deps)-1].after = fmt.Sprintf("%d:5:%d", pr.BlueprintID, i+1)
+		}
+		p.res.Jobs = append(p.res.Jobs, job)
+		pn.JobIDs = append(pn.JobIDs, job.ID)
 	}
-	if err := p.addInputs(&job, ins, 0); err != nil {
-		return err
-	}
-	p.res.Jobs = append(p.res.Jobs, job)
-	pn.JobIDs = append(pn.JobIDs, job.ID)
 	p.res.Totals.InventionAttempts += attempts
+	return nil
+}
+
+// splitBalanced cuts runs into n = ceil(runs / max) parts as equal as
+// possible, larger first. A max below 1 means no limit: one part. Zero runs
+// give no part.
+func splitBalanced(runs, max int64) []int64 {
+	if runs < 1 {
+		return nil
+	}
+	n := int64(1)
+	if max > 0 {
+		n = ceilDiv64(runs, max)
+	}
+	out := make([]int64, n)
+	for i := range out {
+		out[i] = runs / n
+		if int64(i) < runs%n {
+			out[i]++
+		}
+	}
+	return out
+}
+
+// copyRuns plans a copy node: the copy runs the invention jobs demand, cut
+// into copies of at most the blueprint's copy limit, one copy job each. The
+// Tech I original is a blueprint requirement, never a buy line.
+func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
+	if dem <= 0 {
+		return nil
+	}
+	in := p.in
+	pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "assumed"}
+	p.warns.add("blueprint_assumed", gn.TypeID, "",
+		"no blueprint snapshot lists this Tech I original; it is assumed owned at ME 0 TE 0 and costs nothing in the totals")
+	cr, ok := p.d.CopyRecipe(gn.TypeID)
+	if !ok {
+		p.warns.add("copy_recipe_missing", gn.TypeID, "", "the pack has no copy activity for this blueprint; no copy job planned")
+		return nil
+	}
+	terms := p.d.FacilityTerms(gn.TypeID, 5, in.Manufacturing, 0, 0, in.Skills)
+	for _, w := range terms.Warnings {
+		p.warns.add(w, gn.TypeID, "", "from the facility terms")
+	}
+	pn.Runs, pn.UnitsPerRun, pn.Produced = dem, 1, dem
+	for i, runs := range splitBalanced(dem, cr.MaxRuns) {
+		job := PlanJob{
+			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 5,
+			BlueprintTypeID: gn.TypeID, Runs: runs,
+			Outputs: []PlanQty{{gn.TypeID, 1}},
+			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
+				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
+			Seconds: JobSeconds(runs, cr.Time, terms.Time), DependsOn: []string{},
+		}
+		if err := p.addInputs(&job, nil, 0); err != nil {
+			return err
+		}
+		p.res.Jobs = append(p.res.Jobs, job)
+		pn.JobIDs = append(pn.JobIDs, job.ID)
+	}
 	return nil
 }
 
@@ -212,6 +293,9 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 func (p *planner) linkJobs() {
 	for _, r := range p.deps {
 		set := map[string]bool{}
+		if r.after != "" {
+			set[r.after] = true
+		}
 		for _, t := range r.inputs {
 			if k, ok := p.byType[t]; ok {
 				for _, id := range p.nodeJobs[k] {

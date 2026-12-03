@@ -48,6 +48,7 @@ type depRec struct {
 	job    int
 	inputs []int32 // type ids of producing input nodes
 	inv    int32   // invention node blueprint id, 0 when none
+	after  string  // id of the one job this job waits for, "" when none
 }
 
 // planner holds the state the passes of Plan share.
@@ -59,7 +60,8 @@ type planner struct {
 	warns warnSet
 	rules map[string]string
 
-	byType   map[int32]int // non-invention node by type id
+	byType   map[int32]int // node by type id; invention and copy nodes are not in it
+	copyByBP map[int32]int // copy node by Tech I blueprint id
 	invByBP  map[int32]int
 	demand   []int64
 	nodeJobs [][]string
@@ -78,14 +80,18 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		},
 		warns:    warnSet{},
 		byType:   map[int32]int{},
+		copyByBP: map[int32]int{},
 		invByBP:  map[int32]int{},
 		nodeJobs: make([][]string, len(g.Nodes)),
 		rules:    map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(MaterialTie)},
 	}
 	for i, n := range g.Nodes {
-		if n.Kind == KindInvention {
+		switch n.Kind {
+		case KindInvention:
 			p.invByBP[n.TypeID] = i
-		} else {
+		case KindCopy:
+			p.copyByBP[n.TypeID] = i
+		default:
 			p.byType[n.TypeID] = i
 		}
 	}

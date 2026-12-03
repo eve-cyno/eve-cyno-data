@@ -3,6 +3,7 @@
 package industry_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -53,15 +54,24 @@ func TestInventionNoDecryptorIshtar(t *testing.T) {
 	// Ishtar x10, skills 5/5/5, no decryptor: P = 0.26 x (1 + 10/30 + 5/40)
 	// = 0.26 x 35/24 = 91/240; 10 runs need 10 copies of 1 run; attempts
 	// ceil(10 x 240 / 91) = ceil(26.37) = 27; 8 of each datacore per attempt:
-	// 27 x 8 = 216 each; ME 2, TE 4. Time 27 x 128100 = 3458700 s x 0.85
-	// (Advanced Industry 5) = 2939895 s.
+	// 27 x 8 = 216 each; ME 2, TE 4. The 27 attempts run as 3 copies of 9
+	// (copy limit 10): 3 jobs of 9 x 8 = 72 datacores each, 9 x 128100 =
+	// 1152900 s x 0.85 (Advanced Industry 5) = 979965 s each, 2939895 s in
+	// all.
 	r, n := ishtarInvention(t, nil)
 	require.Equal(t, industry.PlanInventionInfo{ProbNum: 91, ProbDen: 240, Copies: 10, Attempts: 27}, *n.Invention)
 	require.Equal(t, int64(1), n.UnitsPerRun)
-	j := inventionJob(t, r)
-	require.Equal(t, int64(216), inQty(j, 20410))
-	require.Equal(t, int64(216), inQty(j, 20424))
-	require.Equal(t, int64(2939895), j.Seconds)
+	ij := inventionJobs(r)
+	require.Len(t, ij, 3)
+	var secs int64
+	for _, j := range ij {
+		require.Equal(t, int64(9), j.Runs)
+		require.Equal(t, int64(72), inQty(j, 20410))
+		require.Equal(t, int64(72), inQty(j, 20424))
+		require.Equal(t, int64(979965), j.Seconds)
+		secs += j.Seconds
+	}
+	require.Equal(t, int64(2939895), secs)
 	require.Equal(t, int64(216), buyQty(r, 20410))
 	require.Equal(t, int64(216), buyQty(r, 20424))
 	var runs int64
@@ -105,13 +115,18 @@ func TestInventionAttainmentIshtar(t *testing.T) {
 
 func TestInventionAdvancedIndustryPerLevelIshtar(t *testing.T) {
 	// Layer 4, invention (S4): effect 5906 on skill 3388 applies attribute
-	// 1961, -3 percent a level. 27 attempts x 128100 s = 3458700 s; 3 percent
-	// of it is 103761 s a level: level 0 3458700, 1 3354939, 2 3251178,
+	// 1961, -3 percent a level. 27 attempts x 128100 s = 3458700 s over 3 jobs
+	// of 9 (1152900 s each); 3 percent of it is 103761 s a level, an exact
+	// 34587 s a job: level 0 3458700, 1 3354939, 2 3251178,
 	// 3 3147417, 4 3043656, 5 2939895.
 	want := []int64{3458700, 3354939, 3251178, 3147417, 3043656, 2939895}
 	for lvl, secs := range want {
 		r, _ := ishtarInvention(t, func(in *industry.PlanInput) { in.Skills.AdvancedIndustry = int64(lvl) })
-		require.Equal(t, secs, inventionJob(t, r).Seconds, "AdvInd %d", lvl)
+		var sum int64
+		for _, j := range inventionJobs(r) {
+			sum += j.Seconds
+		}
+		require.Equal(t, secs, sum, "AdvInd %d", lvl)
 	}
 }
 
@@ -120,4 +135,97 @@ func TestInventionConfidenceIshtar(t *testing.T) {
 	r, n := ishtarInvention(t, func(in *industry.PlanInput) { in.Invention.ConfidenceE4 = 9000 })
 	require.Greater(t, n.Invention.Attempts, int64(27))
 	require.Equal(t, "confidence", inventionJob(t, r).AttemptsRule)
+}
+
+func copyJobs(r *industry.PlanResult) []industry.PlanJob {
+	var out []industry.PlanJob
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+func inventionJobs(r *industry.PlanResult) []industry.PlanJob {
+	var out []industry.PlanJob
+	for _, j := range r.Jobs {
+		if j.Activity == 8 {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+func TestCopyNodeIshtar(t *testing.T) {
+	// Ishtar x10, skills 5/5/5: 27 attempts, so 27 copy runs of blueprint 971
+	// (max 10 runs per copy): n = ceil(27/10) = 3 copies of 9 runs. Copy base
+	// 9600 s per run: 9600 x 9 = 86400 s a copy; Science 5 x0.75 and
+	// Advanced Industry 5 x0.85 (skill 3388 lists activity 5): 86400 x 0.6375
+	// = 55080 s each, 165240 s in all. Invention: 128100 x 9 x 0.85 = 979965 s
+	// a job, 3 jobs; 72 of each datacore a job (8 x 9).
+	r, n := ishtarInvention(t, func(in *industry.PlanInput) {
+		in.Skills = industry.Skills{AdvancedIndustry: 5, Science: 5}
+	})
+	require.Equal(t, int64(27), n.Invention.Attempts)
+	var cn industry.PlanNode
+	for _, nd := range r.Nodes {
+		if nd.Kind == industry.KindCopy {
+			cn = nd
+		}
+	}
+	require.Equal(t, int32(971), cn.TypeID)
+	require.Equal(t, int64(27), cn.Demand)
+	require.Equal(t, int64(27), cn.Runs)
+	require.Equal(t, []string{"971:5:1", "971:5:2", "971:5:3"}, cn.JobIDs)
+	require.Equal(t, &industry.PlanBlueprint{TypeID: 971, Source: "assumed"}, cn.Blueprint)
+	cj := copyJobs(r)
+	require.Len(t, cj, 3)
+	for _, j := range cj {
+		require.Equal(t, int64(9), j.Runs)
+		require.Equal(t, int64(55080), j.Seconds)
+		require.Equal(t, int32(971), j.BlueprintTypeID)
+	}
+	ij := inventionJobs(r)
+	require.Len(t, ij, 3)
+	for i, j := range ij {
+		require.Equal(t, fmt.Sprintf("12006:8:%d", i+1), j.ID)
+		require.Equal(t, int64(9), j.Runs)
+		require.Equal(t, int64(979965), j.Seconds)
+		require.Equal(t, int64(72), inQty(j, 20410))
+		require.Equal(t, int64(72), inQty(j, 20424))
+		require.Equal(t, int64(-1), inQty(j, 971))
+		require.Equal(t, []string{cj[i].ID}, j.DependsOn)
+	}
+	require.Equal(t, int64(216), buyQty(r, 20410))
+	require.Equal(t, int64(27), r.Totals.InventionAttempts)
+}
+
+func TestCopyNodeIshtarScienceOnly(t *testing.T) {
+	// Science 5 alone: 9600 x 9 x 0.75 = 64800 s per copy job; no Advanced
+	// Industry leaves the invention job at 128100 x 9 = 1152900 s.
+	r, _ := ishtarInvention(t, func(in *industry.PlanInput) {
+		in.Skills = industry.Skills{Science: 5}
+	})
+	cj := copyJobs(r)
+	require.Len(t, cj, 3)
+	for _, j := range cj {
+		require.Equal(t, int64(64800), j.Seconds)
+	}
+	for _, j := range inventionJobs(r) {
+		require.Equal(t, int64(1152900), j.Seconds)
+	}
+}
+
+func TestNoT1BlueprintOnBuyList(t *testing.T) {
+	r, _ := ishtarInvention(t, nil)
+	require.Equal(t, int64(-1), buyQty(r, 971), "the T1 original is no buy line")
+	var assumed int
+	for _, w := range r.Warnings {
+		if w.Code == "blueprint_assumed" {
+			require.Equal(t, int32(971), w.TypeID)
+			assumed++
+		}
+	}
+	require.Equal(t, 1, assumed)
 }

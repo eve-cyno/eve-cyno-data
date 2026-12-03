@@ -26,6 +26,17 @@ type PlanInventionInfo struct {
 	Attempts int64 `json:"attempts"`
 }
 
+// PlanBlueprint is the blueprint requirement of a copy node: the Tech I
+// original that is copied. It is never bought. Source is "owned" when a
+// blueprint snapshot lists it and "assumed" when none does; an assumed
+// original costs nothing in the totals.
+type PlanBlueprint struct {
+	TypeID int32  `json:"typeId"`
+	Source string `json:"source"`
+	ME     int64  `json:"me"`
+	TE     int64  `json:"te"`
+}
+
 // PlanNode is one type of the recipe graph with its demand.
 type PlanNode struct {
 	TypeID      int32              `json:"typeId"`
@@ -41,6 +52,7 @@ type PlanNode struct {
 	ME          *int64             `json:"me,omitempty"`
 	TE          *int64             `json:"te,omitempty"`
 	Invention   *PlanInventionInfo `json:"invention,omitempty"`
+	Blueprint   *PlanBlueprint     `json:"blueprint,omitempty"`
 }
 
 // PlanModifier is the modifier set a job ran with.
