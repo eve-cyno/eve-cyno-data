@@ -1,0 +1,41 @@
+{
+  "targets": [
+    {
+      "typeId": 19720,
+      "quantity": 1
+    }
+  ],
+  "pi": "bought",
+  "me": 0,
+  "te": 0,
+  "split": {
+    "maxProductionLimit": false,
+    "thirtyDays": false
+  },
+  "manufacturing": {
+    "structureTypeId": 35826,
+    "rigTypeIds": null,
+    "security": "null"
+  },
+  "reactions": {
+    "structureTypeId": 35836,
+    "rigTypeIds": null,
+    "security": "null"
+  },
+  "skills": {
+    "industry": 5,
+    "advancedIndustry": 5,
+    "reactions": 5,
+    "science": 5,
+    "research": 5,
+    "metallurgy": 5
+  },
+  "invention": {
+    "enabled": false,
+    "science1": 0,
+    "science2": 0,
+    "encryption": 0,
+    "decryptorTypeId": 0
+  },
+  "pad": false
+}
