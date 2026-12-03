@@ -84,14 +84,27 @@ func validate(in PlanInput) error {
 		n string
 		v int64
 	}{{"industry", in.Skills.Industry}, {"advancedIndustry", in.Skills.AdvancedIndustry},
-		{"reactions", in.Skills.Reactions}, {"science1", in.Invention.Science1},
+		{"reactions", in.Skills.Reactions}, {"science", in.Skills.Science},
+		{"research", in.Skills.Research}, {"metallurgy", in.Skills.Metallurgy},
+		{"science1", in.Invention.Science1},
 		{"science2", in.Invention.Science2}, {"encryption", in.Invention.Encryption}} {
 		if err := lvl(c.n, c.v); err != nil {
 			return err
 		}
 	}
+	if len(in.Skills.Implants) > maxImplants {
+		return badf("%d implants, at most %d", len(in.Skills.Implants), maxImplants)
+	}
+	for _, id := range in.Skills.Implants {
+		if id <= 0 {
+			return badf("implant type id %d is not valid", id)
+		}
+	}
 	return nil
 }
+
+// maxImplants bounds Skills.Implants; a character has ten implant slots.
+const maxImplants = 10
 
 // validateData checks the parts of the input that need the pack.
 func validateData(d *Data, in PlanInput) error {

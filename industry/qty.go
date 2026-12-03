@@ -2,15 +2,10 @@ package industry
 
 import "math/big"
 
-// TieRule names how an exact half is rounded. One rule, used everywhere.
-type TieRule string
-
-// HalfUp rounds an exact half away from zero (up for positive values).
-const HalfUp TieRule = "HalfUp"
-
-// MaterialTie is the rule for round(x, 2) in the material formula
-// (spec 6.1, UNVERIFIED until the in-game case).
-const MaterialTie = HalfUp
+// MaterialTie is the old name of RuleTie.
+//
+// Deprecated: removed in T18; use RuleTie.
+const MaterialTie = RuleTie
 
 // MaterialModifier holds the inputs of the material rule. Bonuses are E4
 // (ten-thousandths). RigE4 is the rig attribute times 10000, for example
@@ -73,8 +68,10 @@ type TimeModifier struct {
 	StructureE4, RigE4, SecurityE4 int64
 }
 
-// TimeRounding is the single rounding of job time (UNVERIFIED, spec 6.6).
-const TimeRounding = "ceil"
+// TimeRounding is the old name of RuleTimeRounding.
+//
+// Deprecated: removed in T18; use RuleTimeRounding.
+const TimeRounding = RuleTimeRounding
 
 // timeFrac returns the exact seconds of runs runs as num/den.
 func timeFrac(runs, baseTime int64, t TimeModifier) (num, den *big.Int) {
@@ -98,8 +95,10 @@ func JobSeconds(runs, baseTime int64, t TimeModifier) int64 {
 // ThirtyDaySeconds is the longest job the game accepts.
 const ThirtyDaySeconds = 2_592_000
 
-// ThirtyDayRule names the run-cap reading (UNVERIFIED, spec 6.1).
-const ThirtyDayRule = "oneRunMoreThanFits"
+// ThirtyDayRule is the old name of RuleThirtyDay.
+//
+// Deprecated: removed in T18; use RuleThirtyDay.
+const ThirtyDayRule = RuleThirtyDay
 
 // ThirtyDayCap is floor(2,592,000 / exact seconds per run) + 1. ok is false
 // when the time per run is zero or negative (no finite cap) or the cap does

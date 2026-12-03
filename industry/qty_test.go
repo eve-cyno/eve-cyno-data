@@ -71,9 +71,10 @@ func TestAttemptsForConfidence(t *testing.T) {
 		{"0.9, 1 copy, P 91/240", 1, 91, 240, 9000, 5},
 		// 1 - (1/2)^3 = 0.875 < 0.9 <= 0.9375 = 1 - (1/2)^4
 		{"0.9, 1 copy, P 1/2", 1, 1, 2, 9000, 4},
-		// P(X >= 2 in 3 tosses) = 4/8 = 0.5, exactly the target, so 3 counts
+		// P(X >= 2 in 2 tosses) = 0.25 < 0.5; in 3 it is 4/8 = 0.5, exactly
+		// the target, so 3 counts
 		{"0.5, 2 copies, P 1/2 (boundary)", 2, 1, 2, 5000, 3},
-		// P(X >= 2 in 2) = 0.25 < 0.5; in 3 it is 0.5
+		// every attempt succeeds: one attempt per copy
 		{"certain success", 3, 5, 5, 9999, 3},
 	} {
 		n, ok := AttemptsForConfidence(c.copies, c.num, c.den, c.confE4)

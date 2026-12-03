@@ -178,7 +178,7 @@ func info(d *industry.Data) any {
 		Rules         industry.PlanRules `json:"rules"`
 		LoadWarnings  []string           `json:"loadWarnings"`
 	}{industry.EngineVersion, d.SDEBuild(), d.SHA256(), d.Format(),
-		industry.PlanRules{Tie: string(industry.MaterialTie), TimeRounding: industry.TimeRounding, ThirtyDay: industry.ThirtyDayRule},
+		industry.PlanRules{Tie: industry.RuleTie, TimeRounding: industry.RuleTimeRounding, ThirtyDay: industry.RuleThirtyDay},
 		w}
 }
 
