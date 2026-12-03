@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"math"
 	"slices"
 	"sort"
 )
@@ -82,26 +83,37 @@ const (
 // modifiers multiply: one per rig for multiply (and ""), one summed factor
 // 1e10 + sum for sum, the factor of strongestRig for strongest, none for no
 // rig. ok is false when any factor is at or below zero: such a factor would
-// give no or negative material, time or cost, and the caller blocks.
+// give no or negative material, time or cost, and the caller blocks. ok is
+// also false (with no factors) when a sum or a factor leaves int64: the pack's
+// values and the number of rigs are not bounded, so the arithmetic is checked.
 func rigFactors(products []int64, mode RigOverlap) ([]int64, bool) {
 	if len(products) == 0 {
 		return nil, true
 	}
-	var fs []int64
+	var terms []int64
 	switch mode {
 	case RigOverlapSum:
-		// At most 3 rig slots and loader-bounded attribute values, so the sum cannot overflow.
 		var sum int64
 		for _, v := range products {
-			sum += v
+			s, ok := addChecked(sum, v)
+			if !ok {
+				return nil, false
+			}
+			sum = s
 		}
-		fs = []int64{e10 + sum}
+		terms = []int64{sum}
 	case RigOverlapStrongest:
-		fs = []int64{e10 + products[strongestRig(products)]}
+		terms = []int64{products[strongestRig(products)]}
 	default:
-		for _, v := range products {
-			fs = append(fs, e10+v)
+		terms = products
+	}
+	fs := make([]int64, 0, len(terms))
+	for _, v := range terms {
+		f, ok := addChecked(e10, v)
+		if !ok {
+			return nil, false
 		}
+		fs = append(fs, f)
 	}
 	for _, f := range fs {
 		if f <= 0 {
@@ -115,6 +127,9 @@ func rigFactors(products []int64, mode RigOverlap) ([]int64, bool) {
 // keeps the first (the lowest rig type id).
 func strongestRig(products []int64) int {
 	abs := func(v int64) int64 {
+		if v == math.MinInt64 {
+			return math.MaxInt64 // -MinInt64 does not fit; it is still the largest
+		}
 		if v < 0 {
 			return -v
 		}
@@ -581,10 +596,15 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			overlaps = append(overlaps, note)
 		}
 		products := make([]int64, len(rigs))
+		pok := true
 		for i, p := range rigs {
-			products[i] = p.bonus * p.sec
+			v, mok := mulChecked(p.bonus, p.sec)
+			products[i], pok = v, pok && mok
 		}
 		factors, ok := rigFactors(products, o.Overlap)
+		if !pok {
+			factors, ok = nil, false // a bonus x sec past int64: blocked like a factor at or below zero
+		}
 		if o.Overlap == RigOverlapStrongest {
 			rigs = []pick{rigs[strongestRig(products)]}
 		}

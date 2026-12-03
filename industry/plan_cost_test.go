@@ -579,6 +579,27 @@ func TestFeeCostRigNonPositive(t *testing.T) {
 		require.Contains(t, ws[0].Detail, "5001", "%q", mode)
 		require.Equal(t, jobs[0].ID, ws[0].JobID, "%q", mode)
 	}
+	// Only the cost rigs that fed the fee are named: rig 5003 has no cost
+	// bonus, and 5002 has none either (its cost source is removed).
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = Facility{StructureTypeID: 6001, Security: "null", SystemID: costSystem, RigTypeIDs: []int32{5001, 5002, 5003}}
+	r, err := Plan(costPack(t, 100, patch, func(tree map[string]any) {
+		tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": 5003.0, "Group": 400.0, "Category": 66.0, "Name": "Mini Rig C"})
+		tree["Attrs"] = append(tree["Attrs"].([]any), map[string]any{"Type": 5003.0, "Attr": 2357.0, "E4": 21000.0})
+		tree["RigAttrs"] = append(tree["RigAttrs"].([]any),
+			map[string]any{"Type": 5003.0, "Size": 2.0, "HighE4": 0.0, "LowE4": 0.0, "NullE4": 21000.0})
+		var keep []any
+		for _, m := range tree["ModSources"].([]any) {
+			if mm := m.(map[string]any); mm["Type"] != 5002.0 || mm["Kind"] != "cost" {
+				keep = append(keep, m)
+			}
+		}
+		tree["ModSources"] = keep
+	}), in, feeSnap())
+	require.NoError(t, err)
+	ws := warnCodes(r, "rig_factor_nonpositive")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "(5001)")
 }
 
 // A facility with no solar system has no cost index, even when the snapshot

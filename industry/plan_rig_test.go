@@ -348,3 +348,38 @@ func TestRigFactorNonPositiveBlocksResearch(t *testing.T) {
 	require.Len(t, ws, 1)
 	require.Contains(t, ws[0].Detail, "research job is not planned")
 }
+
+// The ME research suggestion takes the same guard. The material rigs keep
+// -2.0 % (the manufacturing node plans in every mode); the ME research time
+// rigs read a second bonus of -30 % (-0.63 in null sec). Summed, the research
+// time factor is 1 - 1.26 < 0: no me_research suggestion (its seconds would
+// be at or below zero). Strongest keeps 0.37 and suggests with positive time.
+func TestRigFactorNonPositiveSkipsResearchSuggestion(t *testing.T) {
+	pack := patchedPack(t, func(tree map[string]any) {
+		rigPlanPatch(tree)
+		bp := blueprintOf(tree, 2001)
+		bp["Acts"] = append(bp["Acts"].([]any), map[string]any{"ID": 4.0, "Time": 4200.0, "Mats": []any{}, "Prods": []any{}, "ProbE4": 0.0})
+		for _, rig := range []float64{5001, 5002} {
+			tree["ModSources"] = append(tree["ModSources"].([]any), map[string]any{
+				"Type": rig, "Activity": 4.0, "Kind": "time", "StructAttr": 2591.0, "Filter": 7.0, "BonusAttr": 2595.0})
+			tree["Attrs"] = append(tree["Attrs"].([]any), map[string]any{"Type": rig, "Attr": 2595.0, "E4": -300000.0})
+		}
+	})
+	plan := func(overlap RigOverlap) *PlanResult {
+		in := miniInput(Target{1001, 1})
+		in.RigOverlap = overlap
+		in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001, 5002}, Security: "null"}
+		r, err := Plan(pack, in, Snapshots{})
+		require.NoError(t, err)
+		return r
+	}
+	r := plan(RigOverlapStrongest)
+	require.Len(t, r.Suggestions, 1)
+	require.Equal(t, "me_research", r.Suggestions[0].Kind)
+	require.Positive(t, r.Suggestions[0].Seconds)
+	r = plan(RigOverlapSum)
+	require.Len(t, jobsOf(r, 1001), 1, "the manufacturing node still plans")
+	for _, s := range r.Suggestions {
+		require.NotEqual(t, "me_research", s.Kind, "seconds %d", s.Seconds)
+	}
+}

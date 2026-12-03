@@ -220,9 +220,9 @@ func (p *planner) suggestResearch() {
 		if len(saved) == 0 {
 			continue
 		}
-		secs, _, ok := p.researchTime(rr, from, top)
-		if !ok {
-			continue
+		secs, terms, ok := p.researchTime(rr, from, top)
+		if !ok || len(terms.NonPositive) > 0 || secs <= 0 {
+			continue // no valid research time (rig factor at or below zero): nothing to suggest
 		}
 		done[bp] = true
 		p.res.Suggestions = append(p.res.Suggestions, PlanSuggestion{

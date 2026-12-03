@@ -197,6 +197,8 @@ func TestWarningSeverityByCode(t *testing.T) {
 		"facility_activity_unsupported": SeverityBlocking, "supercap_requires_sotiyo": SeverityBlocking,
 		"capital_requires_35881": SeverityBlocking, "reaction_highsec": SeverityBlocking,
 		"rig_filter_excludes": SeverityWarn,
+		// T2: a rig factor at or below zero blocks the node (or the fee).
+		"rig_factor_nonpositive": SeverityBlocking,
 	}
 	for c, s := range want {
 		require.Equal(t, s, warningSeverity[c], c)

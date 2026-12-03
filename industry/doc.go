@@ -170,9 +170,12 @@
 // name: job_limit, int64_overflow, demand_implausible, recipe_cycle,
 // research_invalid, research_overflow, confidence_unreachable,
 // facility_activity_unsupported, supercap_requires_sotiyo,
-// capital_requires_35881 and reaction_highsec. Four keep the jobs in place
-// and only mark the cost incomplete: price_missing, fee_incomplete,
-// index_missing and invention_probability_zero.
+// capital_requires_35881, reaction_highsec and rig_factor_nonpositive (a
+// material or time rig factor at or below zero: the node, or the research
+// job, is not planned). Four keep the jobs in place and only mark the cost
+// incomplete: price_missing, fee_incomplete, index_missing and
+// invention_probability_zero. rig_factor_nonpositive on the cost rigs does
+// the same: the job keeps its place and has no fee.
 //
 // info: structure_unknown, slots_short, time_skills_unset. Every other code
 // is warn, among them market_only, input_not_used, cheapest_price_only,

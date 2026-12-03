@@ -249,11 +249,11 @@ func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
 		ok = false
 	}
 	structure := p.d.structureE4(fac.StructureTypeID, j.Activity, "cost")
-	rigFs, rig, rok := p.costRigs(fac, j.Activity)
+	rigFs, rig, fed, rok := p.costRigs(fac, j.Activity)
 	if !rok {
 		p.warns.add("rig_factor_nonpositive", j.TypeID, j.ID, fmt.Sprintf(
 			"the cost rigs of the facility (%s) give a cost factor at or below zero under rigOverlap=%s; the job has no fee",
-			costRigText(fac), p.overlapSetting()))
+			costRigText(fed), p.overlapSetting()))
 		p.res.Totals.Incomplete = true
 		ok = false
 	}
@@ -408,14 +408,15 @@ func (p *planner) matsEIV(j PlanJob, mats []Qty, runs int64) (int64, bool) {
 // costRigs is the cost multiplier of the facility's installed cost rigs for
 // an activity: the rig factors at scale 1e10 (rigFactors, with the plan's
 // rigOverlap: multiply by default), and their product as E4 (10000 + (prod -
-// 1) x 1e4, truncated toward zero) for the job's fee block. ok is false when
-// a factor is at or below zero (the job then has no fee). A rig counts when
+// 1) x 1e4, truncated toward zero) for the job's fee block, and the rigs that
+// fed the factors (one under strongest). ok is false when a factor is at or
+// below zero (the job then has no fee). A rig counts when
 // it is installed, has the security attributes, fits the structure's rig
 // size and has a multiplier for the facility's security (none in high sec
 // without one). The rig warnings are the material and time pass's.
-func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 int64, ok bool) {
+func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 int64, fed []int32, ok bool) {
 	if len(fac.RigTypeIDs) == 0 {
-		return nil, 10000, true
+		return nil, 10000, nil, true
 	}
 	size := p.d.structureRigSize(fac.StructureTypeID)
 	installed := map[int32]bool{}
@@ -428,7 +429,7 @@ func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 
 	}
 	attr := map[string]int32{"high": attrSecHigh, "low": attrSecLow, "null": attrSecNull}[fac.Security]
 	if attr == 0 {
-		return nil, 10000, true
+		return nil, 10000, nil, true
 	}
 	best := map[int32]int64{} // rig -> its strongest (most negative) bonus x sec
 	for _, ms := range p.d.pack.ModSources {
@@ -449,7 +450,7 @@ func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 
 		}
 	}
 	if len(best) == 0 {
-		return nil, 10000, true
+		return nil, 10000, nil, true
 	}
 	rigs := sortedMapKeys(best)
 	products := make([]int64, len(rigs))
@@ -457,19 +458,24 @@ func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 
 		products[i] = best[r]
 	}
 	factors, ok = rigFactors(products, p.in.RigOverlap)
+	fed = rigs
+	if p.in.RigOverlap == RigOverlapStrongest {
+		fed = []int32{rigs[strongestRig(products)]}
+	}
 	num, den := big.NewInt(1), big.NewInt(1)
 	applyRigs(num, den, factors)
 	// (num - den) x 1e4 / den, truncated toward zero: one factor gives
 	// bonus x sec / 1e6, the E4 of the fee block.
 	e4 := new(big.Int).Sub(num, den)
 	e4.Quo(e4.Mul(e4, bi(10000)), den)
-	return factors, 10000 + e4.Int64(), ok
+	return factors, 10000 + e4.Int64(), fed, ok
 }
 
-// costRigText names the cost rigs of a facility for rig_factor_nonpositive.
-func costRigText(fac Facility) string {
-	ids := make([]string, len(fac.RigTypeIDs))
-	for i, id := range fac.RigTypeIDs {
+// costRigText names the cost rigs that fed the fee (costRigs) for
+// rig_factor_nonpositive.
+func costRigText(fed []int32) string {
+	ids := make([]string, len(fed))
+	for i, id := range fed {
 		ids[i] = strconv.Itoa(int(id))
 	}
 	return strings.Join(ids, ",")

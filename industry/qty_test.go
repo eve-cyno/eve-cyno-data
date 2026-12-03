@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -132,7 +133,7 @@ func TestRuleLabels(t *testing.T) {
 // Two rigs at -2.0 % and -2.4 % in null sec (x2.1) multiply (C9): the rig
 // factor is (1 - 0.042) x (1 - 0.0504) = 0.958 x 0.9496 = 0.9097168.
 //
-//	material: 10 runs x 100 x 0.9 x 0.99 x 0.9097168 = 810.5676688,
+//	material: 10 runs x 100 x 0.9 x 0.99 x 0.9097168 = 810.5576688,
 //	          round 810.57, ceil 811 (sum, 1 - 0.0924 = 0.9076: 808.6716 -> 809)
 //	time:     10,000 s x 0.9097168 = 9097.168 -> 9098
 func TestRigFactorsMultiplyHand(t *testing.T) {
@@ -170,6 +171,14 @@ func TestRigFactorsModes(t *testing.T) {
 	f, ok = rigFactors([]int64{-420_000_000, 420_000_000}, RigOverlapStrongest)
 	require.True(t, ok)
 	require.Equal(t, []int64{9_580_000_000}, f, "a tie keeps the first rig")
+	// The signed minimum would pick -300M here; |bonus x sec| picks +420M.
+	f, ok = rigFactors([]int64{-300_000_000, 420_000_000}, RigOverlapStrongest)
+	require.True(t, ok)
+	require.Equal(t, []int64{10_420_000_000}, f, "|bonus x sec| picks the positive product")
+	// The signed minimum would pick -420M; the tie keeps the first, +420M.
+	f, ok = rigFactors([]int64{420_000_000, -420_000_000}, RigOverlapStrongest)
+	require.True(t, ok)
+	require.Equal(t, []int64{10_420_000_000}, f, "a tie keeps the first rig, whatever its sign")
 	for _, mode := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
 		f, ok := rigFactors(nil, mode)
 		require.True(t, ok)
@@ -184,6 +193,26 @@ func TestRigFactorsModes(t *testing.T) {
 	require.Equal(t, []int64{500_000_000, 500_000_000}, f)
 	_, ok = rigFactors([]int64{-10_000_000_000}, RigOverlapMultiply)
 	require.False(t, ok, "a factor of exactly zero is not ok")
+}
+
+// Pack values and the number of rigs are not bounded, so a sum or a factor
+// past int64 is not ok (the caller blocks) instead of wrapping around.
+func TestRigFactorsOverflow(t *testing.T) {
+	m := int64(math.MaxInt64)
+	for _, c := range []struct {
+		p    []int64
+		mode RigOverlap
+	}{
+		{[]int64{m, m}, RigOverlapSum},            // the sum wraps to -2, factor 1e10 - 2
+		{[]int64{m / 2, m / 2, 3}, RigOverlapSum}, // wraps past MaxInt64
+		{[]int64{m}, RigOverlapSum},               // 1e10 + MaxInt64
+		{[]int64{m}, RigOverlapMultiply},
+		{[]int64{m}, RigOverlapStrongest},
+		{[]int64{math.MinInt64, 1}, RigOverlapStrongest},
+	} {
+		_, ok := rigFactors(c.p, c.mode)
+		require.False(t, ok, "%v %q", c.p, c.mode)
+	}
 }
 
 // One rig gives the same factor in all three modes.
