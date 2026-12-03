@@ -165,7 +165,9 @@ type PlanInput struct {
 	// AssistPins is opaque to the engine before M8.
 	AssistPins json.RawMessage `json:"assistPins,omitempty"`
 	PriceBasis string          `json:"priceBasis,omitempty"`
-	RigOverlap RigOverlap      `json:"rigOverlap,omitempty"`
+	// RigOverlap is read by the planner (facilityTerms); it is not a carried
+	// field.
+	RigOverlap RigOverlap `json:"rigOverlap,omitempty"`
 }
 
 // carriedFields names the carried input fields the plan sets, in a fixed
@@ -185,7 +187,6 @@ func carriedFields(in PlanInput) []string {
 	add(len(in.AssignmentUnit) > 0, "assignmentUnit")
 	add(len(in.AssistPins) > 0, "assistPins")
 	add(in.PriceBasis != "", "priceBasis")
-	add(in.RigOverlap != "", "rigOverlap")
 	keep := false
 	for _, t := range in.Targets {
 		keep = keep || t.Goal == GoalKeep

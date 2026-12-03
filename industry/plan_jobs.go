@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 )
 
-// produce plans a manufacturing or reaction node: facility terms, run split
-// and one PlanJob per cut.
 // ruleRigOverlap and ruleRigApplicability are the plan-level rule_unverified
 // texts of the rig rules.
 const (
@@ -37,7 +37,7 @@ func (p *planner) termWarnings(terms Terms, typeID int32) {
 		detail := "from the facility terms"
 		if w == warnRigOverlap {
 			detail = fmt.Sprintf("several rigs of one kind apply; rigOverlap=%s decides how they combine (UNVERIFIED): %v",
-				p.overlapSetting(), terms.Overlaps)
+				p.overlapSetting(), overlapText(terms.Overlaps))
 		}
 		p.warns.add(w, typeID, "", detail)
 	}
@@ -51,6 +51,21 @@ func (p *planner) overlapSetting() RigOverlap {
 	return p.in.RigOverlap
 }
 
+// overlapText lists the overlapping rigs per kind: "material: 5001,5002; time: 5001,5003".
+func overlapText(ovs []RigOverlapNote) string {
+	parts := make([]string, 0, len(ovs))
+	for _, o := range ovs {
+		ids := make([]string, len(o.RigTypeIDs))
+		for i, id := range o.RigTypeIDs {
+			ids[i] = strconv.Itoa(int(id))
+		}
+		parts = append(parts, o.Kind+": "+strings.Join(ids, ","))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// produce plans a manufacturing or reaction node: facility terms, run split
+// and one PlanJob per cut.
 func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	in := p.in
 	pr := gn.Producer
@@ -244,6 +259,9 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		}
 	} else {
 		p.warns.add("invention_probability_zero", gn.TypeID, "", "success probability is zero; attempts left at 0")
+		// The T2 node that needs this blueprint still plans and buys, so the
+		// totals do not describe a buildable plan.
+		p.res.Totals.Incomplete = true
 	}
 	if rule == "confidence" {
 		p.rules["invention_attempts"] = "invention attempts are the least n with P(at least copies successes) >= the confidence"

@@ -16,13 +16,13 @@ import (
 
 // forwardedCodes are the only places a code reaches warns.add, block or the
 // facility-term warning set as something other than a string literal or a
-// warn* identifier: "file: expression". Each forwards codes that are scanned
+// warn* identifier: "file: enclosing function: expression". Each forwards codes that are scanned
 // where they are made (be.code from block, w from the Terms.Warnings, whose
 // keys must be warn* identifiers, checked below).
 var forwardedCodes = map[string]bool{
-	"plan_decide.go: be.code": true,
-	"plan_jobs.go: w":         true,
-	"rigs.go: w":              true,
+	"plan_decide.go: decideNodes: be.code": true,
+	"plan_jobs.go: termWarnings: w":        true,
+	"rigs.go: FacilityTermsOpt: w":         true,
 }
 
 // emittedCodes scans the non-test files of the package for every warning code
@@ -53,61 +53,111 @@ func emittedCodes(t *testing.T) map[string]string {
 		}
 		af, err := parser.ParseFile(token.NewFileSet(), f, nil, 0)
 		require.NoError(t, err)
-		ast.Inspect(af, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.AssignStmt:
-				for i, l := range x.Lhs {
-					ix, ok := l.(*ast.IndexExpr)
-					if !ok || i >= len(x.Rhs) {
-						continue
+		for _, decl := range af.Decls {
+			fn := ""
+			if fd, ok := decl.(*ast.FuncDecl); ok {
+				fn = fd.Name.Name
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.AssignStmt:
+					for i, l := range x.Lhs {
+						ix, ok := l.(*ast.IndexExpr)
+						if !ok || i >= len(x.Rhs) {
+							continue
+						}
+						if m, ok := ix.X.(*ast.Ident); !ok || m.Name != "warn" {
+							continue
+						}
+						key := types.ExprString(ix.Index)
+						id, isIdent := ix.Index.(*ast.Ident)
+						if !(isIdent && strings.HasPrefix(id.Name, "warn")) && !forwardedCodes[f+": "+fn+": "+key] {
+							t.Errorf("%s: warn[%s] is not a warn* identifier; name the code as a warn* constant", f, key)
+						}
 					}
-					if m, ok := ix.X.(*ast.Ident); !ok || m.Name != "warn" {
-						continue
+				case *ast.CallExpr:
+					name := ""
+					switch fn := x.Fun.(type) {
+					case *ast.SelectorExpr:
+						name = fn.Sel.Name
+					case *ast.Ident:
+						name = fn.Name
 					}
-					key := types.ExprString(ix.Index)
-					id, isIdent := ix.Index.(*ast.Ident)
-					if !(isIdent && strings.HasPrefix(id.Name, "warn")) && !forwardedCodes[f+": "+key] {
-						t.Errorf("%s: warn[%s] is not a warn* identifier; name the code as a warn* constant", f, key)
+					if (name == "add" || name == "block") && len(x.Args) > 0 {
+						first := x.Args[0]
+						if name == "add" && len(x.Args) != 4 {
+							return true
+						}
+						if s, ok := lit(first); ok {
+							out[s] = f
+						} else if !forwardedCodes[f+": "+fn+": "+types.ExprString(first)] {
+							t.Errorf("%s: %s(%s, ...) has a code that is not a string literal; use a literal", f, name, types.ExprString(first))
+						}
 					}
-				}
-			case *ast.CallExpr:
-				name := ""
-				switch fn := x.Fun.(type) {
-				case *ast.SelectorExpr:
-					name = fn.Sel.Name
-				case *ast.Ident:
-					name = fn.Name
-				}
-				if (name == "add" || name == "block") && len(x.Args) > 0 {
-					first := x.Args[0]
-					if name == "add" && len(x.Args) != 4 {
-						return true
-					}
-					if s, ok := lit(first); ok {
-						out[s] = f
-					} else if !forwardedCodes[f+": "+types.ExprString(first)] {
-						t.Errorf("%s: %s(%s, ...) has a code that is not a string literal; use a literal", f, name, types.ExprString(first))
-					}
-				}
-			case *ast.KeyValueExpr:
-				if id, ok := x.Key.(*ast.Ident); ok && id.Name == "code" {
-					if s, ok := lit(x.Value); ok {
-						out[s] = f
-					}
-				}
-			case *ast.ValueSpec:
-				for i, id := range x.Names {
-					if strings.HasPrefix(id.Name, "warn") && i < len(x.Values) {
-						if s, ok := lit(x.Values[i]); ok {
+				case *ast.KeyValueExpr:
+					if id, ok := x.Key.(*ast.Ident); ok && id.Name == "code" {
+						if s, ok := lit(x.Value); ok {
 							out[s] = f
 						}
 					}
+				case *ast.ValueSpec:
+					for i, id := range x.Names {
+						if strings.HasPrefix(id.Name, "warn") && i < len(x.Values) {
+							if s, ok := lit(x.Values[i]); ok {
+								out[s] = f
+							}
+						}
+					}
 				}
-			}
-			return true
-		})
+				return true
+			})
+		}
 	}
 	return out
+}
+
+// The planner asks for facility terms in one place only: planner.facilityTerms,
+// which passes the plan's rig overlap setting and records the rig rules. A
+// call to Data.FacilityTerms or FacilityTermsOpt anywhere else in the
+// non-test plan_*.go files would skip both.
+func TestFacilityTermsOnlyThroughHelper(t *testing.T) {
+	files, err := filepath.Glob("plan_*.go")
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	helperCalls := 0
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		af, err := parser.ParseFile(token.NewFileSet(), f, nil, 0)
+		require.NoError(t, err)
+		for _, decl := range af.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			ast.Inspect(fd, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				switch sel.Sel.Name {
+				case "FacilityTerms", "FacilityTermsOpt":
+					if fd.Name.Name != "facilityTerms" {
+						t.Errorf("%s: %s calls %s; go through planner.facilityTerms", f, fd.Name.Name, sel.Sel.Name)
+					}
+				case "facilityTerms":
+					helperCalls++
+				}
+				return true
+			})
+		}
+	}
+	require.GreaterOrEqual(t, helperCalls, 4, "the scan no longer sees the helper's call sites")
 }
 
 // Every code the engine emits has a severity, and every severity is one of the

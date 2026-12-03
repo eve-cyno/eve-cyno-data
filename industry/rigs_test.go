@@ -396,6 +396,9 @@ func TestFacilityTermsOverlapSumDefault(t *testing.T) {
 	// Two T1 -2.0 % material rigs, null sec (x2.1): 1 - 2 x 0.042 = 9160.
 	tm := d.FacilityTerms(1, 1, overlapFacility(), 10, 0, Skills{})
 	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 9900, RigE4: -40000, SecurityE4: 21000}, tm.Material)
+	// The E4 sum: 10000 - 2 x 420 = 10000 - 840 = 9160, from the exact
+	// 10^10 + RigE4 x SecurityE4 = 10^10 - 8.4 x 10^8 = 9.16 x 10^9.
+	require.Equal(t, int64(9160), (10_000_000_000+tm.Material.RigE4*tm.Material.SecurityE4)/1_000_000)
 	// runs 10, base 100, ME 10, Raitaru 0.99, sum 0.916:
 	// 1000 x 0.9 x 0.99 x 0.916 = 816.156, round 816.16, ceil 817.
 	require.Equal(t, int64(817), RequiredMaterial(10, 100, tm.Material))

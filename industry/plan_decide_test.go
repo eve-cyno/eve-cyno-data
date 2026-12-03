@@ -293,10 +293,11 @@ func TestPlanInputCarriedFieldList(t *testing.T) {
 		AssignmentUnit: map[string]AssignmentUnit{"a": {}},
 		AssistPins:     json.RawMessage(`{}`),
 		PriceBasis:     "x",
-		RigOverlap:     RigOverlapSum,
 	}
 	require.Equal(t, []string{"facilities", "blueprints", "splits", "stockPlaces", "reserve",
-		"assignmentUnit", "assistPins", "priceBasis", "rigOverlap"}, carriedFields(in))
+		"assignmentUnit", "assistPins", "priceBasis"}, carriedFields(in))
+	// rigOverlap is read by the planner, so setting it alone carries nothing.
+	require.Empty(t, carriedFields(PlanInput{RigOverlap: RigOverlapStrongest}))
 }
 
 // An error names the field and the rule; it never carries a string the caller

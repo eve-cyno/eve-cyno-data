@@ -581,6 +581,8 @@ func TestCopyZeroAttemptsPlansNoCopy(t *testing.T) {
 	r, err := Plan(d, in)
 	require.NoError(t, err)
 	require.Len(t, warnCodes(r, "invention_probability_zero"), 1)
+	// The T2 node still plans and buys, so the totals are not complete.
+	require.True(t, r.Totals.Incomplete)
 	ij := jobsOf(r, 2003)
 	require.Len(t, ij, 1)
 	require.Equal(t, int64(0), ij[0].Runs)
