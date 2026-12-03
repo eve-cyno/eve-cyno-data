@@ -162,7 +162,7 @@ func TestPlanMiniInventionAndSchematicAndReaction(t *testing.T) {
 	require.Equal(t, int64(8*8), qtyOf(ij[0].Inputs, 3005))
 	require.Equal(t, int64(2), jobsOf(r, 1003)[0].ME)
 	require.Equal(t, int64(4), jobsOf(r, 1003)[0].TE)
-	require.Contains(t, jobsOf(r, 1003)[0].DependsOn, ij[0].ID)
+	require.Contains(t, jobsOf(r, 1003)[0].Needs, Need{Node: "2003:8", Through: 0})
 	// schematic: ceil(12/5)=3 cycles x 40
 	sj := jobsOf(r, 1201)
 	require.Len(t, sj, 1)
@@ -510,7 +510,7 @@ func TestCopyNodeMini(t *testing.T) {
 		require.Equal(t, int64(14400), j.Seconds)
 		require.Equal(t, int64(32), qtyOf(j.Inputs, 3005))
 		require.Equal(t, int64(-1), qtyOf(j.Inputs, 2001), "the T1 original is no job input")
-		require.Equal(t, []string{cj[i].ID}, j.DependsOn, "invention job %d waits for its own copy", i+1)
+		require.Equal(t, []Need{{Node: "2001:5", Through: i}}, j.Needs, "invention job %d waits for its own copy", i+1)
 	}
 	require.Equal(t, int64(8), inventionNode(t, r).Runs)
 	require.Equal(t, int64(8), r.Totals.InventionAttempts)
@@ -584,7 +584,7 @@ func TestCopyZeroAttemptsPlansNoCopy(t *testing.T) {
 	ij := jobsOf(r, 2003)
 	require.Len(t, ij, 1)
 	require.Equal(t, int64(0), ij[0].Runs)
-	require.Empty(t, ij[0].DependsOn)
+	require.Empty(t, ij[0].Needs)
 	require.Empty(t, jobsOf(r, 2001))
 	require.Empty(t, warnCodes(r, "blueprint_assumed"))
 	for _, n := range r.Nodes {
@@ -659,7 +659,8 @@ func copyConsumers(t *testing.T, r *PlanResult) {
 			continue
 		}
 		var mine []PlanJob
-		for _, dep := range j.DependsOn {
+		for _, nd := range j.Needs {
+			dep := fmt.Sprintf("%s:%d", nd.Node, nd.Through+1)
 			if c, ok := copies[dep]; ok {
 				mine = append(mine, c)
 				used[dep] = append(used[dep], j.ID)
@@ -743,7 +744,7 @@ func TestInventorWithoutCopyRecipeConsumesItMini(t *testing.T) {
 	ij := jobsOf(r, 2003)
 	require.Len(t, ij, 1)
 	require.Equal(t, int64(8), qtyOf(ij[0].Inputs, 2001))
-	require.Empty(t, ij[0].DependsOn)
+	require.Empty(t, ij[0].Needs)
 	for _, n := range r.Nodes {
 		require.NotEqual(t, KindCopy, n.Kind)
 	}

@@ -122,7 +122,7 @@ func (p *planner) planResearch() {
 			Inputs: merged, Outputs: []PlanQty{},
 			Modifier: PlanModifier{StructureE4: mm.Time.StructureE4, RigE4: mm.Time.RigE4,
 				SecurityE4: mm.Time.SecurityE4, RigTypeIDs: append([]int32{}, mm.RigTypeIDs...)},
-			Seconds: pl.secs, DependsOn: []string{},
+			Seconds: pl.secs, Needs: []Need{},
 		}
 		p.termWarnings(mm, rq.Blueprint)
 		// The graph has no node for research materials (the nodes are

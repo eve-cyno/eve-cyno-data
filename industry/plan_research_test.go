@@ -83,7 +83,7 @@ func TestResearchOptIn(t *testing.T) {
 	require.Equal(t, int64(19600), me.Seconds)
 	require.Empty(t, te.Inputs)
 	require.Empty(t, te.Outputs)
-	require.Empty(t, te.DependsOn)
+	require.Empty(t, te.Needs)
 	require.Equal(t, 3, len(r.Jobs), "one manufacturing job and the two research jobs")
 	var kinds []NodeKind
 	for _, n := range r.Nodes {
@@ -605,7 +605,7 @@ func TestCopyMaterialAlsoTargetOneBuyLine(t *testing.T) {
 		if j.Activity == 5 {
 			copies++
 			require.Equal(t, []PlanQty{{3002, 4}, {3004, 2}}, j.Inputs, j.ID)
-			require.Empty(t, j.DependsOn, j.ID)
+			require.Empty(t, j.Needs, j.ID)
 		}
 	}
 	require.Positive(t, copies)

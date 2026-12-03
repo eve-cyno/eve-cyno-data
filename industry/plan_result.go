@@ -116,6 +116,25 @@ type PlanPad struct {
 	Slack         int64   `json:"slack"`
 }
 
+// Need is one prefix dependency of a job: it waits for the first Through+1
+// jobs of the producer node Node, not for all of them. Node is the node key
+// text "<typeId>:<activity>" (the job id without its ordinal). Through is the
+// index, in the node's job list (PlanNode.JobIDs, job order), of the last
+// producer job the job needs.
+//
+// The output of a producer node is allocated to its consumers in job order,
+// after stock: job k of a consumer takes the next slice of the cumulative
+// output, so Through is the smallest producer job index whose cumulative
+// output covers the consumer's cumulative need up to and including this job
+// (less the stock). A job whose need stock covers has no entry for that node.
+// A producer whose whole output falls short (an invention job that can fail)
+// gives its last job. The earliest start of a job is the latest finish of
+// the producer job Through over its Needs.
+type Need struct {
+	Node    string `json:"node"`
+	Through int    `json:"through"`
+}
+
 // PlanJob is one industry job. The Outputs of an invention job are its
 // maximum yield, runs x runs per copy, as if every attempt succeeded;
 // PlanNode.Produced is the expectation.
@@ -131,7 +150,10 @@ type PlanJob struct {
 	Outputs         []PlanQty    `json:"outputs"`
 	Modifier        PlanModifier `json:"modifier"`
 	Seconds         int64        `json:"seconds"`
-	DependsOn       []string     `json:"dependsOn"`
+	// Needs are the prefix dependencies of the job: one entry per producer
+	// node it takes input from (and one for its own copy, for an invention
+	// job). Always present, empty when the job waits for nothing.
+	Needs []Need `json:"needs"`
 	// AttemptsRule and ConfidenceE4 are set on invention jobs: "expected" or
 	// "confidence", and the confidence (times 10000) for the latter.
 	AttemptsRule string   `json:"attemptsRule,omitempty"`

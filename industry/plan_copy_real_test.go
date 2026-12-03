@@ -3,6 +3,7 @@
 package industry_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -78,8 +79,8 @@ func TestCopyCrowAndRaptorShareOneInventor(t *testing.T) {
 	for _, j := range inventionJobs(r) {
 		var mine []industry.PlanJob
 		for _, c := range copies {
-			for _, dep := range j.DependsOn {
-				if dep == c.ID {
+			for _, nd := range j.Needs {
+				if fmt.Sprintf("%s:%d", nd.Node, nd.Through+1) == c.ID {
 					mine = append(mine, c)
 					used[c.ID]++
 				}
@@ -125,7 +126,7 @@ func TestInventorRelicIsConsumedTengu(t *testing.T) {
 	require.Equal(t, 1, ws)
 	require.Empty(t, copyJobs(r))
 	for _, j := range inventionJobs(r) {
-		require.Empty(t, j.DependsOn)
+		require.Empty(t, j.Needs)
 	}
 }
 

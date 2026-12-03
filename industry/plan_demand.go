@@ -119,13 +119,19 @@ func (p *planner) buyList() {
 	sort.Slice(p.res.BuyList, func(i, j int) bool { return p.res.BuyList[i].TypeID < p.res.BuyList[j].TypeID })
 }
 
-// depRec records the inputs of one job so the dependency pass can name the
-// jobs that make them.
+// depRec records one job so the dependency pass can give it its Needs: the
+// job's inputs name the producer nodes, inv and after the two chain links.
 type depRec struct {
-	job    int
-	inputs []int32 // type ids of producing input nodes
-	inv    int32   // invention node blueprint id, 0 when none
-	after  string  // id of the one job this job waits for, "" when none
+	job   int
+	inv   int32     // invention node blueprint id, 0 when none
+	after *afterRef // the copy job this job waits for, nil when none
+}
+
+// afterRef names one job of a copy node: index idx of the copy node of the
+// Tech I blueprint bp, in job order.
+type afterRef struct {
+	bp  int32
+	idx int
 }
 
 // planner holds the state the passes of Plan share.
@@ -150,6 +156,9 @@ type planner struct {
 	buy      map[int32]int64
 	nodeJobs [][]string
 	deps     []depRec
+	// stock is the stock that meets the demand of a type before any producer
+	// job does (see Need). Nothing fills it until netting (T20).
+	stock map[int32]int64
 	// undo journals the demand changes of the node being decided, so a
 	// blocked node pushes no demand (decideNodes rolls them back).
 	undo []undoRec
@@ -208,7 +217,6 @@ func (p *planner) addInputs(job *PlanJob, ins []PlanQty, inv int32) *blockErr {
 		if be := p.demandAdd(q); be != nil {
 			return be
 		}
-		rec.inputs = append(rec.inputs, q.TypeID)
 	}
 	p.deps = append(p.deps, rec)
 	return nil

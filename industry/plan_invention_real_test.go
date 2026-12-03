@@ -202,7 +202,7 @@ func TestCopyNodeIshtar(t *testing.T) {
 		require.Equal(t, int64(72), inQty(j, 20410))
 		require.Equal(t, int64(72), inQty(j, 20424))
 		require.Equal(t, int64(-1), inQty(j, 971))
-		require.Equal(t, []string{cj[i].ID}, j.DependsOn)
+		require.Equal(t, []industry.Need{{Node: "971:5", Through: i}}, j.Needs)
 	}
 	require.Equal(t, int64(216), buyQty(r, 20410))
 	require.Equal(t, int64(27), r.Totals.InventionAttempts)

@@ -2,6 +2,7 @@ package industry
 
 import (
 	"fmt"
+	"math"
 	"sort"
 )
 
@@ -104,7 +105,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			Outputs: []PlanQty{{gn.TypeID, out}},
 			Modifier: PlanModifier{ME: mm.ME, StructureE4: mm.StructureE4, RigE4: mm.RigE4,
 				SecurityE4: mm.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-			Seconds: secs, DependsOn: []string{},
+			Seconds: secs, Needs: []Need{},
 		}
 		var ins []PlanQty
 		for _, q := range pr.Inputs {
@@ -174,7 +175,7 @@ func (p *planner) schematic(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		BlueprintTypeID: pr.BlueprintID, Runs: cycles,
 		Outputs:  []PlanQty{{gn.TypeID, produced}},
 		Modifier: PlanModifier{StructureE4: 10000, SecurityE4: 10000, RigTypeIDs: []int32{}},
-		Seconds:  seconds, DependsOn: []string{},
+		Seconds:  seconds, Needs: []Need{},
 	}
 	if be := p.addInputs(&job, ins, 0); be != nil {
 		return be
@@ -307,7 +308,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			Outputs: []PlanQty{{gn.TypeID, out}},
 			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
 				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-			Seconds: secs, DependsOn: []string{},
+			Seconds: secs, Needs: []Need{},
 			AttemptsRule: rule, ConfidenceE4: in.Invention.ConfidenceE4,
 		}
 		var ins []PlanQty
@@ -331,7 +332,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			return be
 		}
 		if copyNode && hasCopy && runs > 0 {
-			p.deps[len(p.deps)-1].after = fmt.Sprintf("%d:5:%d", pr.BlueprintID, offset+i+1)
+			p.deps[len(p.deps)-1].after = &afterRef{bp: pr.BlueprintID, idx: offset + i}
 		}
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)
@@ -410,7 +411,7 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			Outputs: []PlanQty{{gn.TypeID, 1}},
 			Modifier: PlanModifier{StructureE4: terms.Time.StructureE4, RigE4: terms.Time.RigE4,
 				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
-			Seconds: secs, DependsOn: []string{},
+			Seconds: secs, Needs: []Need{},
 		}
 		// The copy materials are charged once per job, whatever its runs. The
 		// graph gives each of them a node after this one, so they add demand
@@ -429,41 +430,119 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	return nil
 }
 
-// linkJobs fills DependsOn of every job from the jobs of its input nodes.
+// feed is the cumulative output of one producer node, handed out to its
+// consumers in job order. take(n) gives the next consumer job n units after
+// stock and returns the index of the last producer job it needs, or -1 when
+// stock covers it (or n is 0, or the node has no job). The pointer only moves
+// forward, so a node costs one pass over its jobs however many consume it.
+type feed struct {
+	out   []int64 // cumulative output after each producer job
+	stock int64
+	cum   int64 // cumulative need so far
+	at    int
+}
+
+// newFeed makes the feed of a producer node from the output of each of its
+// jobs. A cumulative sum past int64 stops at the maximum.
+func newFeed(outs []int64, stock int64) *feed {
+	f := &feed{out: make([]int64, len(outs)), stock: stock}
+	var s int64
+	for i, o := range outs {
+		var ok bool
+		if s, ok = addChecked(s, o); !ok {
+			s = math.MaxInt64
+		}
+		f.out[i] = s
+	}
+	return f
+}
+
+func (f *feed) take(n int64) int {
+	if len(f.out) == 0 || n <= 0 {
+		return -1
+	}
+	var ok bool
+	if f.cum, ok = addChecked(f.cum, n); !ok {
+		f.cum = math.MaxInt64
+	}
+	need := f.cum - f.stock
+	if need <= 0 {
+		return -1
+	}
+	for f.at < len(f.out)-1 && f.out[f.at] < need {
+		f.at++
+	}
+	return f.at
+}
+
+// linkJobs gives every job its Needs. The jobs are visited in job order, and
+// each input node hands its output to them in that order (see Need).
 func (p *planner) linkJobs() {
-	var jobIDs map[string]bool
-	for _, r := range p.deps {
-		set := map[string]bool{}
-		if r.after != "" {
-			if jobIDs == nil {
-				jobIDs = make(map[string]bool, len(p.res.Jobs))
-				for _, j := range p.res.Jobs {
-					jobIDs[j.ID] = true
-				}
-			}
-			// A blocked copy node has no jobs: the invention job then waits
-			// for nothing that is planned.
-			if jobIDs[r.after] {
-				set[r.after] = true
+	var jobAt map[string]int
+	feeds := map[int]*feed{}
+	feedOf := func(k int) *feed {
+		if f, ok := feeds[k]; ok {
+			return f
+		}
+		if jobAt == nil {
+			jobAt = make(map[string]int, len(p.res.Jobs))
+			for i, j := range p.res.Jobs {
+				jobAt[j.ID] = i
 			}
 		}
-		for _, t := range r.inputs {
-			if k, ok := p.byType[t]; ok {
-				for _, id := range p.nodeJobs[k] {
-					set[id] = true
+		node := p.g.Nodes[k]
+		outs := make([]int64, 0, len(p.nodeJobs[k]))
+		for _, id := range p.nodeJobs[k] {
+			var o int64
+			for _, q := range p.res.Jobs[jobAt[id]].Outputs {
+				if q.TypeID == node.TypeID {
+					o += q.Quantity
+				}
+			}
+			outs = append(outs, o)
+		}
+		f := newFeed(outs, p.stock[node.TypeID])
+		feeds[k] = f
+		return f
+	}
+	for _, r := range p.deps {
+		job := &p.res.Jobs[r.job]
+		got := map[NodeKey]int{}
+		if r.after != nil {
+			// A blocked copy node has no jobs: the invention job then waits
+			// for nothing that is planned.
+			if k, ok := p.copyByBP[r.after.bp]; ok && r.after.idx < len(p.nodeJobs[k]) {
+				got[p.g.Nodes[k].Key()] = r.after.idx
+			}
+		}
+		for _, q := range job.Inputs {
+			if k, ok := p.byType[q.TypeID]; ok {
+				if t := feedOf(k).take(q.Quantity); t >= 0 {
+					got[p.g.Nodes[k].Key()] = t
 				}
 			}
 		}
 		if r.inv != 0 {
-			for _, id := range p.nodeJobs[p.invByBP[r.inv]] {
-				set[id] = true
+			// An invented blueprint is consumed run by run: the job needs as
+			// many runs of copy output as it has runs.
+			k := p.invByBP[r.inv]
+			if t := feedOf(k).take(job.Runs); t >= 0 {
+				got[p.g.Nodes[k].Key()] = t
 			}
 		}
-		deps := make([]string, 0, len(set))
-		for id := range set {
-			deps = append(deps, id)
+		keys := make([]NodeKey, 0, len(got))
+		for k := range got {
+			keys = append(keys, k)
 		}
-		sort.Strings(deps)
-		p.res.Jobs[r.job].DependsOn = deps
+		sort.Slice(keys, func(i, j int) bool {
+			if keys[i].Type != keys[j].Type {
+				return keys[i].Type < keys[j].Type
+			}
+			return keys[i].Activity < keys[j].Activity
+		})
+		for _, k := range keys {
+			b, _ := k.MarshalText()
+			job.Needs = append(job.Needs, Need{Node: string(b), Through: got[k]})
+		}
 	}
 }
