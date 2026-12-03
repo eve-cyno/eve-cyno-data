@@ -541,11 +541,12 @@ func (p *planner) linkJobs() {
 			}
 		}
 		if r.inv != 0 {
-			// An invented blueprint is consumed run by run: the job needs as
-			// many runs of copy output as it has runs.
+			// An invention succeeds only by chance and the node is sized to
+			// all its attempts, so a consumer waits for the last invention
+			// job. The maximum yield is not allocated (it would be optimistic).
 			k := p.invByBP[r.inv]
-			if t := feedOf(k).take(job.Runs); t >= 0 {
-				got[p.g.Nodes[k].Key()] = t
+			if n := len(p.nodeJobs[k]); n > 0 && job.Runs > 0 {
+				got[p.g.Nodes[k].Key()] = n - 1
 			}
 		}
 		keys := make([]NodeKey, 0, len(got))

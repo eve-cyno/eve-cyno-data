@@ -50,6 +50,29 @@ func inventionJob(t *testing.T, r *industry.PlanResult) industry.PlanJob {
 	return industry.PlanJob{}
 }
 
+// The Ishtar jobs wait for the last of the 3 invention jobs (index 2), not
+// for the job whose maximum yield covers their runs (the invention yield is
+// not allocated: invention succeeds only by chance).
+func TestInventionConsumersWaitForLastJobIshtar(t *testing.T) {
+	r, _ := ishtarInvention(t, nil)
+	require.Len(t, inventionJobs(r), 3)
+	n := 0
+	for _, j := range r.Jobs {
+		if j.TypeID != 12005 {
+			continue
+		}
+		n++
+		var got []industry.Need
+		for _, nd := range j.Needs {
+			if nd.Node == "12006:8" {
+				got = append(got, nd)
+			}
+		}
+		require.Equal(t, []industry.Need{{Node: "12006:8", Through: 2}}, got, j.ID)
+	}
+	require.Positive(t, n)
+}
+
 func TestInventionNoDecryptorIshtar(t *testing.T) {
 	// Ishtar x10, skills 5/5/5, no decryptor: P = 0.26 x (1 + 10/30 + 5/40)
 	// = 0.26 x 35/24 = 91/240; 10 runs need 10 copies of 1 run; attempts

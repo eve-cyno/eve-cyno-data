@@ -18,7 +18,8 @@ import (
 
 // avatarsPlan plans n Avatars (one job per Avatar: its blueprint allows one
 // run per job), planetary products bought, and returns the plan and the time
-// Plan took.
+// Plan took. Plan runs in a goroutine and the test fails at avatarBudget
+// instead of hanging until the go test timeout.
 func avatarsPlan(t *testing.T, n int64) (*industry.PlanResult, time.Duration) {
 	t.Helper()
 	d, err := industry.LoadPack(embedded.Pack)
@@ -30,10 +31,25 @@ func avatarsPlan(t *testing.T, n int64) (*industry.PlanResult, time.Duration) {
 		PI:      industry.PIBought, Manufacturing: npc, Reactions: npc,
 		Split: industry.SplitPolicy{MaxProductionLimit: true},
 	}
+	type outcome struct {
+		r   *industry.PlanResult
+		err error
+	}
+	done := make(chan outcome, 1)
 	start := time.Now()
-	r, err := industry.Plan(d, in)
+	go func() {
+		r, err := industry.Plan(d, in)
+		done <- outcome{r, err}
+	}()
+	var r *industry.PlanResult
+	select {
+	case o := <-done:
+		require.NoError(t, o.err)
+		r = o.r
+	case <-time.After(avatarBudget):
+		require.FailNow(t, "Plan did not finish within the time budget", "%d Avatars, budget %s", n, avatarBudget)
+	}
 	el := time.Since(start)
-	require.NoError(t, err)
 	require.False(t, r.Totals.Incomplete)
 	return r, el
 }
@@ -117,8 +133,10 @@ func TestRealNeedsThroughNonDecreasing(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, last)
-	// the first Avatar job needs only the first producer job of a node that
-	// makes at least one unit per job it needs; the last needs a later one.
+	// The first Avatar job already needs a prefix of some producers (for
+	// example up to index 12 of 24545:1, whose jobs make little per job); the
+	// last Avatar job needs a later producer job on at least one node. Needs
+	// are compared by node key, not by position.
 	var first, final []industry.Need
 	for _, j := range r.Jobs {
 		if j.ID == "11567:1:1" {
@@ -130,9 +148,13 @@ func TestRealNeedsThroughNonDecreasing(t *testing.T) {
 	}
 	require.NotEmpty(t, first)
 	require.NotEmpty(t, final)
+	finalOf := map[string]int{}
+	for _, nd := range final {
+		finalOf[nd.Node] = nd.Through
+	}
 	moved := false
-	for i := range first {
-		if final[i].Through > first[i].Through {
+	for _, nd := range first {
+		if f, ok := finalOf[nd.Node]; ok && f > nd.Through {
 			moved = true
 		}
 	}

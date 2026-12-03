@@ -73,3 +73,53 @@ func TestFeedSharedByConsumers(t *testing.T) {
 	// consumer A needs 3 then B needs 4: cumulative 3 and 7.
 	require.Equal(t, []int{1, 3}, takes(f, 3, 4))
 }
+
+// throughOf maps a job id to its Through on node, or -1 when it has no entry.
+func throughOf(r *PlanResult, id, node string) int {
+	for _, j := range r.Jobs {
+		if j.ID != id {
+			continue
+		}
+		for _, nd := range j.Needs {
+			if nd.Node == node {
+				return nd.Through
+			}
+		}
+	}
+	return -1
+}
+
+// One producer split into several jobs feeds two consumer nodes through
+// linkJobs. Mini pack patched so 1001 and 1002 each take 100 of reaction
+// product 1101 per run (1002's other input is dropped), the reaction
+// blueprint makes 200 per run with 5 runs per job (1000 units per job),
+// 1001 splits at 40 runs and 1002 at 30.
+//
+//	1001 x 80 -> 2 jobs of 40 runs, 4000 units each
+//	1002 x 60 -> 2 jobs of 30 runs, 3000 units each
+//	demand 14000 units = 70 reaction runs = 14 jobs, cumulative 1000 x (i+1)
+//
+// Consumers are served in job order, 1001 first. Cumulative need 4000, 8000,
+// 11000, 14000 gives producer job index 3, 7, 10, 13. One feed per consumer
+// node would restart 1002 at 3000 and 6000 (2 and 5); taking 1 unit instead
+// of the job's runs would give 0 for every job.
+func TestPlanSharedFeedTwoConsumerNodes(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		activityOf(blueprintOf(tree, 2001), 1)["Mats"] = []any{map[string]any{"Type": 1101.0, "N": 100.0}}
+		bp2 := blueprintOf(tree, 2002)
+		bp2["MaxRuns"] = 30.0
+		activityOf(bp2, 1)["Mats"] = []any{map[string]any{"Type": 1101.0, "N": 100.0}}
+		blueprintOf(tree, 2101)["MaxRuns"] = 5.0
+	})
+	in := miniInput(Target{1001, 80}, Target{1002, 60})
+	in.Split = SplitPolicy{MaxProductionLimit: true}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Len(t, jobsOf(r, 1101), 14)
+	require.Len(t, jobsOf(r, 1001), 2)
+	require.Len(t, jobsOf(r, 1002), 2)
+	require.Equal(t, 3, throughOf(r, "1001:1:1", "1101:11"))
+	require.Equal(t, 7, throughOf(r, "1001:1:2", "1101:11"))
+	require.Equal(t, 10, throughOf(r, "1002:1:1", "1101:11"))
+	require.Equal(t, 13, throughOf(r, "1002:1:2", "1101:11"))
+}

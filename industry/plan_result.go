@@ -127,9 +127,13 @@ type PlanPad struct {
 // output, so Through is the smallest producer job index whose cumulative
 // output covers the consumer's cumulative need up to and including this job
 // (less the stock). A job whose need stock covers has no entry for that node.
-// A producer whose whole output falls short (an invention job that can fail)
-// gives its last job. The earliest start of a job is the latest finish of
-// the producer job Through over its Needs.
+// A producer whose whole output falls short gives its last job. A consumer of
+// an invention node is the exception: invention succeeds only by chance and
+// the node is sized to all its attempts, so the consumer always gets the last
+// invention job of the node, never an allocation by maximum yield. The
+// earliest start of a job is the latest finish of the producer job Through
+// over its Needs. Entries are ordered numerically by type id, then activity
+// (not by string order).
 type Need struct {
 	Node    string `json:"node"`
 	Through int    `json:"through"`
