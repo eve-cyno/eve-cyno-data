@@ -599,13 +599,18 @@ func (h *hauler) addLine(typ int32, from, to, n int64) {
 // profile from made for a consumer job at the facility profile to. Different
 // profiles at two known places give a line; a place of 0 gives no line and the
 // facility_place_unknown warning, once per profile id (the warning key is the
-// id). A job with no facility (PI) has no profile and no line.
+// id), except when both profiles are the reserved defaults and both places
+// are 0: a caller who set no place is not asking for hauls, so it is silent.
+// A job with no facility (PI) has no profile and no line.
 func (h *hauler) jobOutput(typ int32, from, to string, n int64) {
 	if n <= 0 || from == "" || to == "" || from == to {
 		return
 	}
 	pf, pt := h.p.profile(from).PlaceID, h.p.profile(to).PlaceID
 	if pf == 0 || pt == 0 {
+		if pf == 0 && pt == 0 && reservedProfile(from) && reservedProfile(to) {
+			return // only the default profiles, no place set: no hauls asked for
+		}
 		if pf == 0 {
 			h.p.warns.add("facility_place_unknown", 0, "", from)
 		}
@@ -617,6 +622,10 @@ func (h *hauler) jobOutput(typ int32, from, to string, n int64) {
 	if pf != pt {
 		h.addLine(typ, pf, pt, n)
 	}
+}
+
+func reservedProfile(id string) bool {
+	return id == profileManufacturing || id == profileReactions
 }
 
 func (h *hauler) list() []HaulItem {

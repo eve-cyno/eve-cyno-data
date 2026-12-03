@@ -100,3 +100,31 @@ func TestHaulVolumeOverflow(t *testing.T) {
 	require.Empty(t, r.HaulList)
 	require.NotEmpty(t, warnCodes(r, "int64_overflow"))
 }
+
+// Only the reserved default profiles, both without a place: the caller asked
+// for no hauls, so no line and no warning (1.0 behaviour). One default with a
+// place set: the other, at 0, still warns. A custom profile at 0 warns (see
+// TestHaulPlaceUnknownWarnsOncePerProfile).
+func TestHaulPlaceUnknownDefaultsOnly(t *testing.T) {
+	for _, c := range []struct {
+		mfg, rx int64
+		want    []string
+	}{
+		{0, 0, nil},
+		{haulPlaceMfg, 0, []string{"reactions"}},
+		{0, haulPlaceRx, []string{"manufacturing"}},
+	} {
+		in := miniInput(Target{1001, 100})
+		in.Split = SplitPolicy{MaxProductionLimit: true}
+		in.Manufacturing.PlaceID = c.mfg
+		in.Reactions.PlaceID = c.rx
+		r, err := Plan(haulPack(t, 5000), in, Snapshots{})
+		require.NoError(t, err)
+		require.Empty(t, r.HaulList)
+		var got []string
+		for _, w := range warnCodes(r, "facility_place_unknown") {
+			got = append(got, w.Detail)
+		}
+		require.ElementsMatch(t, c.want, got)
+	}
+}
