@@ -22,11 +22,12 @@ n=$(grep -c . "$scratch/requests.ndjson")
 go build -tags industrypack -o "$scratch/industry-native" ./cmd/industry-wasm
 GOOS=js GOARCH=wasm go build -tags industrypack -o "$scratch/industry.wasm" ./cmd/industry-wasm
 
+rm -f "$scratch/native.ndjson" "$scratch/wasm.ndjson"
 "$scratch/industry-native" <"$scratch/requests.ndjson" >"$scratch/native.ndjson"
 node "$here/oracle.mjs" "$wasm_exec" "$scratch/industry.wasm" "$scratch/requests.ndjson" "$scratch/wasm.ndjson"
 
-nl=$(grep -c . "$scratch/native.ndjson")
-wl=$(grep -c . "$scratch/wasm.ndjson")
+nl=$(grep -c . "$scratch/native.ndjson" || true)
+wl=$(grep -c . "$scratch/wasm.ndjson" || true)
 echo "requests=$n native_lines=$nl wasm_lines=$wl native_sha256=$(sha256sum <"$scratch/native.ndjson" | cut -c1-16) wasm_sha256=$(sha256sum <"$scratch/wasm.ndjson" | cut -c1-16)"
 if [ "$nl" -ne "$n" ] || [ "$wl" -ne "$n" ]; then
   echo "FAIL: line count differs from the request count" >&2
