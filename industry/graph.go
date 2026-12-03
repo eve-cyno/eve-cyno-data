@@ -86,10 +86,16 @@ func (k *NodeKey) UnmarshalText(b []byte) error {
 	}
 	ti, err1 := strconv.ParseInt(t, 10, 32)
 	ai, err2 := strconv.ParseInt(a, 10, 8)
-	if err1 != nil || err2 != nil {
+	if err1 != nil || err2 != nil || ti < 0 || ai < 0 {
 		return errors.New("node key must be <typeId>:<activityId>")
 	}
-	*k = NodeKey{int32(ti), ActivityID(ai)}
+	got := NodeKey{int32(ti), ActivityID(ai)}
+	// Only the canonical form is a key: no sign, no leading zeros, no
+	// negative id.
+	if canon, _ := got.MarshalText(); string(canon) != string(b) {
+		return errors.New("node key must be <typeId>:<activityId> in canonical form")
+	}
+	*k = got
 	return nil
 }
 

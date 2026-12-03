@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -184,7 +185,84 @@ func TestNodeKeyText(t *testing.T) {
 	b, err := NodeKey{971, 5}.MarshalText()
 	require.NoError(t, err)
 	require.Equal(t, "971:5", string(b))
-	for _, bad := range []string{"", "12", "a:1", "1:b", "1:2:3", "1:999"} {
+	for _, bad := range []string{"", "12", "a:1", "1:b", "1:2:3", "1:999", "4294967296:0", "+1201:0", "01201:0", "-5:-1", "1201:+0", "1201:00", " 1201:0"} {
 		require.Error(t, (&k).UnmarshalText([]byte(bad)), bad)
 	}
+}
+
+// piTwoPack adds Mini PI Product 1202 and edits the schematic list of the mini
+// pack. Numbers that leave float64 precision are json.Number.
+func piTwoPack(t *testing.T, edit func(s1, s2 map[string]any, mini map[string]any)) *Data {
+	t.Helper()
+	return patchedPack(t, func(tree map[string]any) {
+		tys := tree["Types"].([]any)
+		tree["Types"] = append(tys, map[string]any{"ID": 1202, "Group": 103, "Category": 43, "Name": "Mini PI Product 2"})
+		ss := tree["Schematics"].([]any)
+		s1 := ss[0].(map[string]any)
+		s2 := map[string]any{"ID": 4002, "CycleSeconds": 3600,
+			"In":  []any{map[string]any{"Type": 3003, "N": 1}},
+			"Out": map[string]any{"Type": 1202, "N": 1}}
+		tree["Schematics"] = append(ss, s2)
+		edit(s1, s2, tree)
+	})
+}
+
+func bigN(v string) json.Number { return json.Number(v) }
+
+// 1202 takes 2^62 of 1201 per cycle; 7 cycles leave int64, so 1202 has a
+// blocking warning and no job, and 1201 gets no demand: it has no job either
+// (a job of 0 runs would be wrong).
+func TestPIOverflowLeavesInputWithoutDemand(t *testing.T) {
+	d := piTwoPack(t, func(s1, s2, tree map[string]any) {
+		s2["In"] = []any{map[string]any{"Type": 1201, "N": bigN("4611686018427387904")}}
+	})
+	r, err := Plan(d, miniInput(Target{1202, 7}))
+	require.NoError(t, err)
+	require.Len(t, warnCodes(r, "int64_overflow"), 1)
+	require.Equal(t, int32(1202), warnCodes(r, "int64_overflow")[0].TypeID)
+	require.Empty(t, jobsOf(r, 1202))
+	require.Empty(t, jobsOf(r, 1201))
+	require.Equal(t, int64(0), r.Totals.SchematicCycles)
+}
+
+// 2001 takes 1.5 x 2^62 of 1201; the schematic gives 2^62 per cycle, so 2
+// cycles make 2^63: the product of cycles and output leaves int64.
+func TestPIOutputProductOverflow(t *testing.T) {
+	d := piTwoPack(t, func(s1, s2, tree map[string]any) {
+		s1["Out"].(map[string]any)["N"] = bigN("4611686018427387904")
+		s1["In"].([]any)[0].(map[string]any)["N"] = 1
+		act := activityOf(blueprintOf(tree, 2001), 1)
+		act["Mats"] = []any{map[string]any{"Type": 1201, "N": bigN("6917529027641081856")}}
+	})
+	r, err := Plan(d, miniInput(Target{1001, 1}))
+	require.NoError(t, err)
+	ws := warnCodes(r, "int64_overflow")
+	require.Len(t, ws, 1)
+	require.Equal(t, "blocking", ws[0].Severity)
+	require.Equal(t, int32(1201), ws[0].TypeID)
+	require.Empty(t, jobsOf(r, 1201))
+}
+
+// Two schematics of 1 per cycle are each demanded 1.5 x 2^62 times: each node
+// alone fits, the sum of their cycles does not. The second is blocked and the
+// total stays non-negative.
+func TestPICycleTotalOverflow(t *testing.T) {
+	d := piTwoPack(t, func(s1, s2, tree map[string]any) {
+		s1["Out"].(map[string]any)["N"] = 1
+		s1["In"].([]any)[0].(map[string]any)["N"] = 1
+		s2["In"].([]any)[0].(map[string]any)["N"] = 1
+		s1["CycleSeconds"] = 1
+		s2["CycleSeconds"] = 1
+		half := bigN("6917529027641081856")
+		act := activityOf(blueprintOf(tree, 2001), 1)
+		act["Mats"] = []any{map[string]any{"Type": 1201, "N": half}, map[string]any{"Type": 1202, "N": half}}
+	})
+	r, err := Plan(d, miniInput(Target{1001, 1}))
+	require.NoError(t, err)
+	ws := warnCodes(r, "int64_overflow")
+	require.Len(t, ws, 1)
+	require.Equal(t, "blocking", ws[0].Severity)
+	require.GreaterOrEqual(t, r.Totals.SchematicCycles, int64(0))
+	require.Len(t, jobsOf(r, 1201), 1)
+	require.Empty(t, jobsOf(r, 1202))
 }

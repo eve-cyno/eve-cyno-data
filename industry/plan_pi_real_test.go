@@ -42,7 +42,8 @@ func TestRealAvatarPICycles(t *testing.T) {
 	r2 := realPlan(t, d, in)
 	require.Equal(t, int64(1817861), r2.Totals.SchematicCycles)
 
-	// One top-tier schematic bought by decision leaves its subtree out.
+	// One schematic above the leaves (Depth > 0) bought by decision leaves its
+	// subtree out.
 	var top int32
 	for _, n := range r.Nodes {
 		if n.Kind == industry.KindSchematic && n.Depth > 0 {
