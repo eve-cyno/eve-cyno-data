@@ -12,10 +12,16 @@ const costSystem = 30000142
 // costPack is the mini pack with the cost data the fee pass reads: the
 // Raitaru-like structure 6001 gets a manufacturing cost bonus of 0.97
 // (attribute 2601), and the fee constants the mini pack lacks are added. When
-// mats is not 0, 1001's recipe (blueprint 2001) becomes mats x 3001.
-func costPack(t *testing.T, mats int) *Data {
+// mats is not 0, 1001's recipe (blueprint 2001) becomes mats x 3001. Each
+// extra patch runs after these.
+func costPack(t *testing.T, mats int, extra ...func(tree map[string]any)) *Data {
 	t.Helper()
 	return patchedPack(t, func(tree map[string]any) {
+		defer func() {
+			for _, f := range extra {
+				f(tree)
+			}
+		}()
 		if mats != 0 {
 			act := activityOf(blueprintOf(tree, 2001), 1)
 			act["Mats"] = []any{map[string]any{"Type": 3001.0, "N": float64(mats)}}
@@ -124,33 +130,40 @@ func TestFeeStructureTaxCap(t *testing.T) {
 		Tax: 25, SCC: 400, Total: 9_250_000}, f)
 }
 
-// UNVERIFIED (copy_base, invention_base): invention and copy jobs pay on 2 %
-// of the manufacturing EIV of the Tech I blueprint they run on.
+// UNVERIFIED (copy_base, invention_base): an invention job pays on 2 % of the
+// manufacturing EIV of the blueprint it invents (the Tech II product's), a
+// copy job on 2 % of the manufacturing EIV of the blueprint it copies.
+//
+// The invention job runs on blueprint 2001 and invents 2003, which makes 1003
+// from 4 x 3006. At an adjusted 123.45 ISK (12,345 hundredths) one run of
+// 2003 is 4 x 12,345 = 49,380. The invention job has 8 runs: 8 x 49,380 =
+// 395,040, x 0.02 = 7,900.8, HalfUp 7,901. (On 2001's recipe it would be
+// 27,708, below.)
 //
 // Blueprint 2001 makes 1001 from 173 x 3001; at an adjusted 10.01 ISK (1001
-// hundredths) one run's EIV is 173 x 1001 = 173,173. The invention job has 8
-// runs: 8 x 173,173 = 1,385,384, x 0.02 = 27,707.68, HalfUp 27,708. The copy
-// job has 8 runs too, the same base.
+// hundredths) one run is 173 x 1001 = 173,173. The copy job has 8 runs:
+// 8 x 173,173 = 1,385,384, x 0.02 = 27,707.68, HalfUp 27,708.
 //
 // NPC station, high sec: tax 0.25 %, SCC 4 %.
-// Invention, index 10 %: 27,708 x (0.10 + 0.0025 + 0.04) = 27,708 x 0.1425 =
-// 3,948.39, HalfUp 3,948.
+// Invention, index 10 %: 7,901 x (0.10 + 0.0025 + 0.04) = 7,901 x 0.1425 =
+// 1,125.8925, HalfUp 1,126.
 // Copy, index 5 %: 27,708 x (0.05 + 0.0025 + 0.04) = 27,708 x 0.0925 =
 // 2,562.99, HalfUp 2,563.
 func TestInventionFeeBase(t *testing.T) {
 	in := miniInput(Target{1003, 3})
 	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 	in.Manufacturing = Facility{Security: "high", SystemID: costSystem}
-	snap := Snapshots{AdjustedPrices: map[int32]int64{3001: 1001, 3006: 50},
+	snap := Snapshots{AdjustedPrices: map[int32]int64{3001: 1001, 3006: 12_345},
 		Indices: map[int64]map[int8]int64{costSystem: {1: 500, 5: 500, 8: 1000}}}
 	r, err := Plan(costPack(t, 0), in, snap)
 	require.NoError(t, err)
 	inv := jobsOf(r, 2003)
 	require.Len(t, inv, 1)
 	require.Equal(t, int8(8), inv[0].Activity)
+	require.Equal(t, int32(2001), inv[0].BlueprintTypeID)
 	require.Equal(t, int64(8), inv[0].Runs)
-	require.Equal(t, PlanJobFee{EIV: 27_708, Index: 1000, StructureCost: 10000, RigCost: 10000,
-		Tax: 25, SCC: 400, Total: 3948}, *inv[0].Fee)
+	require.Equal(t, PlanJobFee{EIV: 7901, Index: 1000, StructureCost: 10000, RigCost: 10000,
+		Tax: 25, SCC: 400, Total: 1126}, *inv[0].Fee)
 	cp := jobsOf(r, 2001)
 	require.Len(t, cp, 1)
 	require.Equal(t, int8(5), cp[0].Activity)
@@ -302,6 +315,7 @@ func TestPriceMissingIncomplete(t *testing.T) {
 	require.True(t, r.Totals.Incomplete)
 	require.Equal(t, int64(2100), r.Totals.Cost.Buy)
 	require.Equal(t, int64(2100), r.Totals.Cost.Total)
+	require.Nil(t, r.Totals.Cost.PerUnit, "an incomplete plan has no cost per unit")
 
 	// A unit price of 0 with no ladder is no price either.
 	r, err = Plan(loadTestPack(t, "mini.json"), miniInput(Target{1002, 1}),
@@ -317,7 +331,18 @@ func TestPriceMissingIncomplete(t *testing.T) {
 // and the node is built. At ME 10 the build is 173 x 0.9 x 100 = 15,570,
 // cheaper than 17,299: built. With no price for 1001 the node is built with a
 // blocking price_missing.
+//
+// Every node cheapest decides by price, bought or built, gets the non-blocking
+// cheapest_price_only; the node it builds for lack of a price does not.
 func TestCheapestDecision(t *testing.T) {
+	priceOnly := func(r *PlanResult) {
+		t.Helper()
+		ws := warnCodes(r, "cheapest_price_only")
+		require.Len(t, ws, 1)
+		require.Equal(t, int32(1001), ws[0].TypeID)
+		require.Equal(t, SeverityWarn, ws[0].Severity)
+		require.Contains(t, ws[0].Detail, "fees")
+	}
 	plan := func(me int64, prices map[int32]PriceEntry) *PlanResult {
 		in := miniInput(Target{1002, 1})
 		in.DefaultPolicy = PolicyCheapest
@@ -332,11 +357,13 @@ func TestCheapestDecision(t *testing.T) {
 	require.Empty(t, jobsOf(r, 1001))
 	require.Empty(t, warnCodes(r, "price_missing"))
 	require.False(t, r.Totals.Incomplete)
+	priceOnly(r)
 
 	r = plan(0, map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17300}})
 	require.Equal(t, int64(-1), buyOf(r.BuyList, 1001))
 	require.Len(t, jobsOf(r, 1001), 1)
 	require.False(t, r.Totals.Incomplete)
+	priceOnly(r)
 
 	r = plan(10, map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17299}})
 	require.Equal(t, int64(-1), buyOf(r.BuyList, 1001))
@@ -352,6 +379,13 @@ func TestCheapestDecision(t *testing.T) {
 	require.Len(t, ws, 1)
 	require.Equal(t, int32(1001), ws[0].TypeID)
 	require.True(t, r.Totals.Incomplete)
+	require.Empty(t, warnCodes(r, "cheapest_price_only"))
+
+	// Without the cheapest policy there is no price comparison to note.
+	in := miniInput(Target{1002, 1})
+	r, err := Plan(chainPack(t), in, Snapshots{Prices: map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 1}}})
+	require.NoError(t, err)
+	require.Empty(t, warnCodes(r, "cheapest_price_only"))
 }
 
 // A ladder step out of range or an unknown source is malformed input.
@@ -372,4 +406,143 @@ func TestPriceSnapshotValidation(t *testing.T) {
 	in.Manufacturing.TaxE4 = 10001
 	_, err := Plan(d, in, Snapshots{})
 	require.ErrorIs(t, err, ErrBadInput)
+}
+
+// Alpha alone does not start the fee pass: with no snapshots the plan has no
+// cost and is complete.
+func TestFeeAlphaOnlyNoSnapshots(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = raitaru(0)
+	in.Alpha = true
+	r, err := Plan(costPack(t, 100), in, Snapshots{})
+	require.NoError(t, err)
+	require.Nil(t, r.Totals.Cost)
+	require.False(t, r.Totals.Incomplete)
+	require.Nil(t, jobsOf(r, 1001)[0].Fee)
+	require.Empty(t, warnCodes(r, "index_missing"))
+	require.Empty(t, warnCodes(r, "fee_incomplete"))
+}
+
+// A planetary job has no fee: the fee pass skips it and warns nothing.
+func TestFeePlanetaryNone(t *testing.T) {
+	r, err := Plan(costPack(t, 100), miniInput(Target{1201, 5}), feeSnap())
+	require.NoError(t, err)
+	js := jobsOf(r, 1201)
+	require.Len(t, js, 1)
+	require.Equal(t, int8(0), js[0].Activity)
+	require.Nil(t, js[0].Fee)
+	require.Empty(t, warnCodes(r, "fee_incomplete"))
+	require.Empty(t, warnCodes(r, "index_missing"))
+	require.False(t, r.Totals.Incomplete)
+	require.NotNil(t, r.Totals.Cost, "the fee pass ran")
+	require.Equal(t, int64(0), r.Totals.Cost.Fees)
+}
+
+// A reaction pays at the reaction facility's system, which has the index; the
+// manufacturing system has none for reactions. 200 x 1101 is one run of 100 x
+// 3002 at 1.00 ISK and 5 x 3003 at 10.00 ISK: EIV 10,000 + 5,000 = 15,000.
+// NPC, high sec, index 5 %: 15,000 x (0.05 + 0.0025 + 0.04) = 15,000 x 0.0925
+// = 1,387.5, HalfUp 1,388.
+func TestFeeReactionFacility(t *testing.T) {
+	const reactSystem = 30000144
+	in := miniInput(Target{1101, 200})
+	in.Manufacturing = raitaru(0)
+	in.Reactions = Facility{Security: "high", SystemID: reactSystem}
+	snap := Snapshots{AdjustedPrices: map[int32]int64{3002: 100, 3003: 1000},
+		Indices: map[int64]map[int8]int64{costSystem: {1: 500}, reactSystem: {11: 500}}}
+	r, err := Plan(costPack(t, 0), in, snap)
+	require.NoError(t, err)
+	js := jobsOf(r, 1101)
+	require.Len(t, js, 1)
+	require.Equal(t, int8(11), js[0].Activity)
+	require.NotNil(t, js[0].Fee)
+	require.Equal(t, PlanJobFee{EIV: 15_000, Index: 500, StructureCost: 10000, RigCost: 10000,
+		Tax: 25, SCC: 400, Total: 1388}, *js[0].Fee)
+	require.Empty(t, warnCodes(r, "index_missing"))
+	require.False(t, r.Totals.Incomplete)
+}
+
+// costRigPatch gives rig 5001 a manufacturing cost bonus of -2.0 % (attribute
+// 2595) and adds rig 5002 (like rigPlanPack's) with a cost bonus of -1.0 %
+// (attribute 2596), both x2.1 in null sec (attribute 2357).
+func costRigPatch(tree map[string]any) {
+	tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": 5002.0, "Group": 400.0, "Category": 66.0, "Name": "Mini Rig B"})
+	tree["ModSources"] = append(tree["ModSources"].([]any),
+		map[string]any{"Type": 5001.0, "Activity": 1.0, "Kind": "cost", "Filter": 0.0, "BonusAttr": 2595.0},
+		map[string]any{"Type": 5002.0, "Activity": 1.0, "Kind": "cost", "Filter": 0.0, "BonusAttr": 2596.0})
+	tree["Attrs"] = append(tree["Attrs"].([]any),
+		map[string]any{"Type": 5001.0, "Attr": 2595.0, "E4": -20000.0},
+		map[string]any{"Type": 5002.0, "Attr": 2596.0, "E4": -10000.0},
+		map[string]any{"Type": 5002.0, "Attr": 2357.0, "E4": 21000.0})
+	tree["RigAttrs"] = append(tree["RigAttrs"].([]any),
+		map[string]any{"Type": 5002.0, "Size": 2.0, "HighE4": 0.0, "LowE4": 0.0, "NullE4": 21000.0})
+}
+
+// Cost rigs in null sec (x2.1): 5001 is -2.0 % x 2.1 = -4.2 %, RigCost 0.958;
+// 5002 is -1.0 % x 2.1 = -2.1 %. On TestFeeOmega's job (EIV 1e8, index 5 %,
+// structure 0.97, tax 0, SCC 4 %):
+//
+//	5001:              1e8 x (0.05 x 0.97 x 0.958 + 0.04) = 4,646,300 + 4,000,000 = 8,646,300
+//	5001 + 5002, sum:  RigCost 1 - 0.042 - 0.021 = 0.937;
+//	                   1e8 x (0.0485 x 0.937 + 0.04) = 4,544,450 + 4,000,000 = 8,544,450
+//	5001 + 5002, strongest: 5001 alone, 8,646,300.
+func TestFeeCostRigs(t *testing.T) {
+	plan := func(overlap RigOverlap, rigs ...int32) PlanJobFee {
+		in := miniInput(Target{1001, 1})
+		in.Manufacturing = Facility{StructureTypeID: 6001, Security: "null", SystemID: costSystem, RigTypeIDs: rigs}
+		in.RigOverlap = overlap
+		r, err := Plan(costPack(t, 100, costRigPatch), in, feeSnap())
+		require.NoError(t, err)
+		require.False(t, r.Totals.Incomplete)
+		return onlyFee(t, r, 1001)
+	}
+	f := plan(RigOverlapSum, 5001)
+	require.Equal(t, PlanJobFee{EIV: 100_000_000, Index: 500, StructureCost: 9700, RigCost: 9580,
+		SCC: 400, Total: 8_646_300}, f)
+	f = plan(RigOverlapSum, 5001, 5002)
+	require.Equal(t, int64(9370), f.RigCost)
+	require.Equal(t, int64(8_544_450), f.Total)
+	f = plan(RigOverlapStrongest, 5001, 5002)
+	require.Equal(t, int64(9580), f.RigCost)
+	require.Equal(t, int64(8_646_300), f.Total)
+}
+
+// A facility with no solar system has no cost index, even when the snapshot
+// carries one under system 0.
+func TestFeeSystemZero(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = raitaru(0)
+	in.Manufacturing.SystemID = 0
+	snap := feeSnap()
+	snap.Indices = map[int64]map[int8]int64{0: {1: 500}}
+	r, err := Plan(costPack(t, 100), in, snap)
+	require.NoError(t, err)
+	require.Nil(t, jobsOf(r, 1001)[0].Fee)
+	require.Len(t, warnCodes(r, "index_missing"), 1)
+	require.True(t, r.Totals.Incomplete)
+}
+
+// An Exordium facility warns that its rules are not modelled (not blocking)
+// and pays TestFeeOmega's standard fee, 8,850,000.
+func TestFeeExordium(t *testing.T) {
+	fac := raitaru(0)
+	fac.Exordium = true
+	r := feePlan(t, fac, false)
+	require.Equal(t, int64(8_850_000), onlyFee(t, r, 1001).Total)
+	ws := warnCodes(r, "fee_rule_unverified")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "exordium")
+	require.Equal(t, SeverityWarn, ws[0].Severity)
+	require.False(t, r.Totals.Incomplete)
+}
+
+// A plan of several targets has a total but no cost per unit. 1001 takes
+// 150 x 3001 and 1002 50 x 3001 and 3 x 57442: 200 x 1.00 ISK + 3 x 7.00 ISK
+// = 20,000 + 2,100 = 22,100.
+func TestPerUnitSeveralTargets(t *testing.T) {
+	r, err := Plan(costPack(t, 150), miniInput(Target{1001, 1}, Target{1002, 1}),
+		Snapshots{Prices: map[int32]PriceEntry{3001: {Unit: 100}, 57442: {Unit: 700}}})
+	require.NoError(t, err)
+	require.False(t, r.Totals.Incomplete)
+	require.Equal(t, PlanCost{Buy: 22_100, Total: 22_100}, *r.Totals.Cost)
 }

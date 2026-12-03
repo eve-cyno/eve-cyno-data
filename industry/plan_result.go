@@ -367,6 +367,7 @@ var warningSeverity = map[string]string{
 	"price_depth_short":       SeverityWarn,
 	"fee_rule_unverified":     SeverityWarn,
 	"tax_capped":              SeverityWarn,
+	"cheapest_price_only":     SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

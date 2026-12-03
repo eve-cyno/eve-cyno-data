@@ -191,6 +191,7 @@ func TestWarningSeverityByCode(t *testing.T) {
 		"index_missing": SeverityBlocking, "fee_incomplete": SeverityBlocking,
 		"price_top_of_book": SeverityWarn, "price_depth_short": SeverityWarn,
 		"fee_rule_unverified": SeverityWarn, "tax_capped": SeverityWarn,
+		"cheapest_price_only": SeverityWarn,
 	}
 	for c, s := range want {
 		require.Equal(t, s, warningSeverity[c], c)

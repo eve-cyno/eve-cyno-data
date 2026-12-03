@@ -39,6 +39,9 @@ type decider struct {
 	decisions map[NodeKey]NodeDecision
 	policy    Policy
 	targets   map[int32]bool
+	// priced holds the nodes the cheapest policy decided by price. A node it
+	// bought becomes a leaf of the graph, so notes reads them here.
+	priced map[NodeKey]bool
 }
 
 func newDecider(d *Data, in PlanInput, snap Snapshots, targets []Target) *decider {
@@ -47,7 +50,7 @@ func newDecider(d *Data, in PlanInput, snap Snapshots, targets []Target) *decide
 		t[x.TypeID] = true
 	}
 	return &decider{d: d, in: in, prices: snap.Prices, decisions: in.Decisions,
-		policy: in.DefaultPolicy, targets: t}
+		policy: in.DefaultPolicy, targets: t, priced: map[NodeKey]bool{}}
 }
 
 // resolve decides the manufacturing or reaction node with this key. Under the
@@ -58,6 +61,7 @@ func (c *decider) resolve(k NodeKey) resolution {
 	r := resolveChoice(dec, has, c.policy, c.targets[k.Type])
 	if r.Fallback {
 		if buy, ok := c.cheapestBuys(k); ok {
+			c.priced[k] = true
 			if buy {
 				return resolution{Choice: ChoiceBuy}
 			}
@@ -144,7 +148,9 @@ func piPolicy(dec NodeDecision) PIPolicy {
 
 // notes adds the warnings of the decisions: price_missing for a node the
 // cheapest policy built for lack of a price. The warning is blocking: the plan
-// may not be the cheapest one. A node whose decision is stock is a leaf:
+// may not be the cheapest one. Every node the cheapest policy decided by price,
+// bought or built, gets the non-blocking cheapest_price_only: the comparison
+// is a first cut (cheapestBuys). A node whose decision is stock is a leaf:
 // decideNodes nets it against the stock and buys the rest.
 func (c *decider) notes(p *planner) {
 	for _, gn := range p.g.Nodes {
@@ -155,6 +161,9 @@ func (c *decider) notes(p *planner) {
 			p.warns.add("price_missing", gn.TypeID, "", "cheapest has no price to compare; the node is built")
 			p.res.Totals.Incomplete = true
 		}
+	}
+	for k := range c.priced {
+		p.warns.add("cheapest_price_only", k.Type, "", "cheapest compared market prices only; it ignores job fees, structure and rig bonuses and owned ME")
 	}
 }
 

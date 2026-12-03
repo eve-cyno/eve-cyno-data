@@ -14,8 +14,9 @@ import (
 //
 // The pass runs in two parts, each only when its input is there, so a plan
 // without prices is unchanged: the fee part when the snapshot carries
-// adjusted prices or cost indices or the input is alpha, the buy part when
-// it carries market prices. PlanTotals.Cost is set when either part ran.
+// adjusted prices or cost indices (alpha alone does not start it), the buy
+// part when it carries market prices. PlanTotals.Cost is set when either part
+// ran; its PerUnit only when the plan is complete.
 
 // Fee constant keys of the pack.
 const (
@@ -43,7 +44,7 @@ var e18 = new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
 
 // cost runs the cost pass (see above).
 func (p *planner) cost() {
-	feesOn := len(p.snap.AdjustedPrices) > 0 || len(p.snap.Indices) > 0 || p.in.Alpha
+	feesOn := len(p.snap.AdjustedPrices) > 0 || len(p.snap.Indices) > 0
 	buyOn := len(p.snap.Prices) > 0
 	if !feesOn && !buyOn {
 		return
@@ -62,6 +63,9 @@ func (p *planner) cost() {
 	}
 	if ok {
 		c.Total = total
+	}
+	if ok && !p.res.Totals.Incomplete {
+		// A cost per unit of an incomplete plan would read as the real one.
 		c.PerUnit = p.perUnit(total)
 	}
 	p.res.Totals.Cost = c
@@ -293,10 +297,13 @@ func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
 // jobEIV is the estimated item value of a job: the base input quantities
 // (no ME) times the adjusted prices, summed. A manufacturing or reaction job
 // counts its recipe for its runs. A copy, invention or research job counts a
-// share of the manufacturing EIV of its blueprint for its runs, the pack's
-// copy_base, invention_base or research_base (all UNVERIFIED, warning
-// fee_rule_unverified), rounded half up. A missing adjusted price warns the
-// blocking price_missing; a missing recipe or constant fee_incomplete.
+// share of a manufacturing EIV for its runs, the pack's copy_base,
+// invention_base or research_base (all UNVERIFIED, warning
+// fee_rule_unverified), rounded half up: invention the EIV of the blueprint
+// it invents (the job's TypeID, the Tech II blueprint, not the Tech I one it
+// runs on), copy and research that of the blueprint they run on. A missing
+// adjusted price warns the blocking price_missing; a missing recipe or
+// constant fee_incomplete.
 func (p *planner) jobEIV(j PlanJob) (int64, bool) {
 	switch j.Activity {
 	case 1, 11:
@@ -306,14 +313,14 @@ func (p *planner) jobEIV(j PlanJob) (int64, bool) {
 			}
 		}
 	case 5, 8, 3, 4:
-		key := feeResearchBase
+		key, bp := feeResearchBase, j.BlueprintTypeID
 		switch j.Activity {
 		case 5:
 			key = feeCopyBase
 		case 8:
-			key = feeInventionBase
+			key, bp = feeInventionBase, j.TypeID
 		}
-		mats, has := p.manufacturingMats(j.BlueprintTypeID)
+		mats, has := p.manufacturingMats(bp)
 		if !has {
 			break
 		}
