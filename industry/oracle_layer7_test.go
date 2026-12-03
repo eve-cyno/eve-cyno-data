@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -34,6 +35,12 @@ const (
 // policy, no rigs, all facilities in null security space; a Sotiyo (with the
 // supercapital shipyard) for the supercapitals, an Azbel (with 35881) for the
 // capital, a Raitaru for the rest, a Tatara for the reactions.
+//
+// A plan has one Manufacturing facility, so the components of each target are
+// built in that target's facility: the Avatar and Nyx components in the Sotiyo
+// (time factor 0.70), the Revelation ones in the Azbel. The material factor of
+// the three Upwell sizes is the same 0.99, so the facility choice moves only
+// job times, not quantities.
 func layer7Cases() []struct {
 	name string
 	in   industry.PlanInput
@@ -93,6 +100,28 @@ func l7TimeSkillLevels() map[int32]int64 {
 	return out
 }
 
+// l7FirstDiff is "" when want and got are equal, else the first line where
+// they differ (1-based), both sides.
+func l7FirstDiff(want, got []byte) string {
+	if bytes.Equal(want, got) {
+		return ""
+	}
+	wl := bytes.Split(want, []byte("\n"))
+	gl := bytes.Split(got, []byte("\n"))
+	for i := 0; ; i++ {
+		var w, g []byte
+		if i < len(wl) {
+			w = wl[i]
+		}
+		if i < len(gl) {
+			g = gl[i]
+		}
+		if i >= len(wl) || i >= len(gl) || !bytes.Equal(w, g) {
+			return fmt.Sprintf("first difference at line %d: want %q, got %q (want %d lines, got %d)", i+1, w, g, len(wl), len(gl))
+		}
+	}
+}
+
 func l7JSON(t *testing.T, v any) []byte {
 	t.Helper()
 	raw, err := json.MarshalIndent(v, "", "  ")
@@ -125,13 +154,17 @@ func TestLayer7(t *testing.T) {
 			}
 			wantIn, err := os.ReadFile(inPath)
 			require.NoError(t, err, "missing golden input; run go test -tags industrypack ./industry -run Layer7 -update")
-			require.True(t, bytes.Equal(wantIn, inRaw), "%s differs from the case in layer7Cases", inPath)
+			if diff := l7FirstDiff(wantIn, inRaw); diff != "" {
+				t.Fatalf("%s differs from the case in layer7Cases: %s", inPath, diff)
+			}
 			// The pinned input, decoded, plans to the pinned plan.
 			var in industry.PlanInput
 			require.NoError(t, json.Unmarshal(wantIn, &in))
 			wantPlan, err := os.ReadFile(planPath)
 			require.NoError(t, err, "missing golden plan; run with -update")
-			require.True(t, bytes.Equal(wantPlan, l7JSON(t, realPlan(t, d, in))), "%s differs; if the change is intended, run with -update and review the diff", planPath)
+			if diff := l7FirstDiff(wantPlan, l7JSON(t, realPlan(t, d, in))); diff != "" {
+				t.Fatalf("%s differs: %s; if the change is intended, run with -update and review the diff", planPath, diff)
+			}
 
 			for _, w := range r.Warnings {
 				require.NotEqual(t, industry.SeverityBlocking, w.Severity, "blocking warning in a golden: %+v", w)
@@ -144,7 +177,24 @@ func TestLayer7(t *testing.T) {
 
 func layer7Extras(t *testing.T, name string, r *industry.PlanResult) {
 	t.Helper()
+	// The supercapital and capital totals, read from the goldens and matched
+	// by the T29 reviewer's independent recompute of all five plans (zero
+	// mismatches); pinned here so a regenerated golden cannot move them
+	// silently. Pyerite is the buy-list quantity of type 35.
+	totals := func(pyerite int64, jobs int, mfgRuns, reaRuns int64) {
+		t.Helper()
+		require.Equal(t, pyerite, buyQty(r, 35), "pyerite to buy")
+		require.Equal(t, jobs, r.Totals.Jobs, "jobs")
+		require.Equal(t, mfgRuns, r.Totals.ManufacturingRuns, "manufacturing runs")
+		require.Equal(t, reaRuns, r.Totals.ReactionRuns, "reaction runs")
+	}
 	switch name {
+	case "avatar":
+		totals(1092664844, 66, 11591, 27461)
+	case "nyx":
+		totals(145598518, 63, 4152, 10293)
+	case "revelation":
+		totals(7805276, 64, 471, 802)
 	case "ishtar":
 		var ishJobs int
 		for _, j := range r.Jobs {
