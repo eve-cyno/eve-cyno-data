@@ -45,12 +45,15 @@ var slotFamilies = []string{SlotManufacturing, SlotReactions, SlotScience}
 
 // slotFamily is the slot family of an industry activity, or "" for none.
 func slotFamily(activity int8) string {
+	if a, ok := ActivityFromESI(int32(activity)); ok {
+		activity = a
+	}
 	switch activity {
 	case 1:
 		return SlotManufacturing
 	case 3, 4, 5, 8:
 		return SlotScience
-	case 9, 11:
+	case 11:
 		return SlotReactions
 	}
 	return ""
