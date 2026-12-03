@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"eve-cyno.dev/go/data/industry"
@@ -261,4 +262,51 @@ func TestHandlerNilPackIsInternalAndNotCached(t *testing.T) {
 		require.Equal(t, "internal", r.Error.Code)
 		require.Equal(t, i, calls, "a nil pack is not cached")
 	}
+}
+
+// rawResp reads the id as the raw token and the error message.
+type rawResp struct {
+	ID    json.RawMessage                 `json:"id"`
+	OK    bool                            `json:"ok"`
+	Error *struct{ Code, Message string } `json:"error"`
+}
+
+func callRaw(t *testing.T, h *handler, line string) rawResp {
+	t.Helper()
+	var r rawResp
+	require.NoError(t, json.Unmarshal(h.handle([]byte(line)), &r))
+	return r
+}
+
+func TestHandlerEchoesIDToken(t *testing.T) {
+	h := newHandler(miniLoad(t, new(int)), okPlan)
+	for id, want := range map[string]string{`7`: `7`, `-3`: `-3`, `1.5e2`: `1.5e2`, `"a"`: `"a"`} {
+		r := callRaw(t, h, `{"id":`+id+`,"op":"Info"}`)
+		require.True(t, r.OK, id)
+		require.Equal(t, want, string(r.ID), id)
+	}
+	for _, id := range []string{`true`, `{}`, `[1]`} {
+		r := callRaw(t, h, `{"id":`+id+`,"op":"Info"}`)
+		require.False(t, r.OK, id)
+		require.Equal(t, "bad_request", r.Error.Code, id)
+		require.Equal(t, "id must be a string or a number", r.Error.Message, id)
+	}
+}
+
+func TestHandlerNamesUnknownParamOnlyWhenSafe(t *testing.T) {
+	h := newHandler(miniLoad(t, new(int)), okPlan)
+	r := callRaw(t, h, `{"id":"a","op":"Plan","params":{"foo":1}}`)
+	require.Equal(t, "bad_request", r.Error.Code)
+	require.Contains(t, r.Error.Message, "foo")
+	long := strings.Repeat("x", 65)
+	for _, name := range []string{long, `a\"b`, `a b`} {
+		r := callRaw(t, h, `{"id":"a","op":"Search","params":{"`+name+`":1}}`)
+		require.Equal(t, "bad_request", r.Error.Code)
+		require.Contains(t, r.Error.Message, "unknown field")
+		require.NotContains(t, r.Error.Message, "xxxx")
+		require.NotContains(t, r.Error.Message, `a b`)
+		require.NotContains(t, r.Error.Message, `b"`)
+	}
+	r = callRaw(t, h, `{"id":"a","op":"Search","params":{"`+strings.Repeat("x", 64)+`":1}}`)
+	require.Contains(t, r.Error.Message, strings.Repeat("x", 64))
 }

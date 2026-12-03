@@ -1,12 +1,14 @@
-// Command industry-wasm is the M0 spike bridge for the industry engine: one
-// JSON request line in, one JSON response line out. The same handle runs
-// natively (main_other.go) and as js/wasm (main_js.go).
+// Command industry-wasm is the bridge between the industry engine and its
+// callers: one JSON request line in, one JSON response line out. The same
+// handle runs natively (main_other.go) and as js/wasm (main_js.go).
 package main
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"regexp"
+	"strings"
 	"sync"
 
 	"eve-cyno.dev/go/data/industry"
@@ -69,7 +71,7 @@ func (h *handler) pack() (*industry.Data, error) {
 }
 
 type request struct {
-	ID     string          `json:"id"`
+	ID     json.RawMessage `json:"id"`
 	Op     string          `json:"op"`
 	Params json.RawMessage `json:"params"`
 }
@@ -80,14 +82,17 @@ type errBody struct {
 }
 
 type response struct {
-	ID     string   `json:"id"`
-	OK     bool     `json:"ok"`
-	Result any      `json:"result,omitempty"`
-	Error  *errBody `json:"error,omitempty"`
+	ID     json.RawMessage `json:"id"`
+	OK     bool            `json:"ok"`
+	Result any             `json:"result,omitempty"`
+	Error  *errBody        `json:"error,omitempty"`
 }
 
+// emptyID is the id token of a request that carried none.
+const emptyID = `""`
+
 func fail(id, code, msg string) []byte {
-	b, err := json.Marshal(response{ID: id, Error: &errBody{Code: code, Message: msg}})
+	b, err := json.Marshal(response{ID: json.RawMessage(id), Error: &errBody{Code: code, Message: msg}})
 	if err != nil {
 		return []byte(`{"id":"","ok":false,"error":{"code":"internal","message":"encode failed"}}`)
 	}
@@ -100,10 +105,9 @@ func succeed(id string, result any) []byte {
 	if err != nil {
 		return fail(id, "internal", "result encoding failed")
 	}
-	idj, _ := json.Marshal(id)
 	var out bytes.Buffer
 	out.WriteString(`{"id":`)
-	out.Write(idj)
+	out.WriteString(id)
 	out.WriteString(`,"ok":true,"result":`)
 	out.Write(raw)
 	out.WriteByte('}')
@@ -113,7 +117,7 @@ func succeed(id string, result any) []byte {
 // handle answers one request line with one response line (no newline). It
 // never panics.
 func (h *handler) handle(line []byte) (out []byte) {
-	id := ""
+	id := emptyID
 	defer func() {
 		if recover() != nil {
 			out = fail(id, "internal", "internal error")
@@ -121,9 +125,12 @@ func (h *handler) handle(line []byte) (out []byte) {
 	}()
 	var req request
 	if err := json.Unmarshal(line, &req); err != nil {
-		return fail("", "bad_request", "request is not valid JSON")
+		return fail(id, "bad_request", "request is not valid JSON")
 	}
-	id = req.ID
+	var idErr bool
+	if id, idErr = idToken(req.ID); idErr {
+		return fail(emptyID, "bad_request", "id must be a string or a number")
+	}
 	d, err := h.pack()
 	if err != nil {
 		return fail(id, "internal", "pack load failed")
@@ -136,14 +143,14 @@ func (h *handler) handle(line []byte) (out []byte) {
 		var in industry.CatalogInput
 		if len(req.Params) > 0 && string(bytes.TrimSpace(req.Params)) != "null" {
 			if err := strict(req.Params, &in); err != nil {
-				return fail(id, "bad_request", "catalog params are invalid")
+				return fail(id, "bad_request", paramsMsg("catalog", err))
 			}
 		}
 		return succeed(id, industry.Catalog(d, in))
 	case "Search":
 		var in industry.SearchInput
 		if err := strict(req.Params, &in); err != nil {
-			return fail(id, "bad_request", "search params are invalid")
+			return fail(id, "bad_request", paramsMsg("search", err))
 		}
 		hits, err := industry.Search(d, in)
 		if err != nil {
@@ -153,7 +160,7 @@ func (h *handler) handle(line []byte) (out []byte) {
 	case "Recipe":
 		var in industry.RecipeInput
 		if err := strict(req.Params, &in); err != nil {
-			return fail(id, "bad_request", "recipe params are invalid")
+			return fail(id, "bad_request", paramsMsg("recipe", err))
 		}
 		res, err := industry.Recipe(d, in)
 		if err != nil {
@@ -163,7 +170,7 @@ func (h *handler) handle(line []byte) (out []byte) {
 	case "Plan":
 		var in planParams
 		if err := strict(req.Params, &in); err != nil {
-			return fail(id, "bad_request", "plan params are invalid")
+			return fail(id, "bad_request", paramsMsg("plan", err))
 		}
 		res, err := h.plan(d, in.PlanInput, in.Snapshots)
 		if err != nil {
@@ -173,6 +180,46 @@ func (h *handler) handle(line []byte) (out []byte) {
 	default:
 		return fail(id, "unknown_op", "unknown op")
 	}
+}
+
+// idToken returns the id as the JSON token to echo: a string is re-encoded, a
+// number is kept as the caller wrote it, a missing or null id is "". Any other
+// type is a bad id.
+func idToken(raw json.RawMessage) (token string, bad bool) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return emptyID, false
+	}
+	switch c := raw[0]; {
+	case c == '"':
+		var v string
+		if json.Unmarshal(raw, &v) != nil {
+			return emptyID, true
+		}
+		b, _ := json.Marshal(v)
+		return string(b), false
+	case c == '-' || (c >= '0' && c <= '9'):
+		return string(raw), false
+	}
+	return emptyID, true
+}
+
+var safeFieldName = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+
+// paramsMsg is the message for invalid params. An unknown field is named only
+// when its name is short and plain; no other caller text is echoed.
+func paramsMsg(op string, err error) string {
+	base := op + " params are invalid"
+	const pre = "json: unknown field "
+	msg := err.Error()
+	if !strings.HasPrefix(msg, pre) {
+		return base
+	}
+	name := strings.Trim(strings.TrimPrefix(msg, pre), `"`)
+	if strings.TrimPrefix(msg, pre) != `"`+name+`"` || !safeFieldName.MatchString(name) {
+		return base + ": unknown field"
+	}
+	return base + ": unknown field " + name
 }
 
 func strict(raw json.RawMessage, v any) error {
@@ -201,10 +248,14 @@ func mapErr(id string, err error) []byte {
 // reqID reads the id of a request line for log output; "?" when unreadable.
 func reqID(line []byte) string {
 	var h struct {
-		ID string `json:"id"`
+		ID json.RawMessage `json:"id"`
 	}
-	if json.Unmarshal(line, &h) != nil || h.ID == "" {
+	if json.Unmarshal(line, &h) != nil {
 		return "?"
 	}
-	return h.ID
+	id, bad := idToken(h.ID)
+	if bad || id == emptyID {
+		return "?"
+	}
+	return strings.Trim(id, `"`)
 }
