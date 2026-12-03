@@ -27,13 +27,26 @@ type Qty struct {
 }
 
 // Activity is one industry activity of a blueprint. ProbE4 is set for
-// activity 8 only (0.26 is 2600).
+// activity 8 only (0.26 is 2600). TimeSkills is set for activity 1 only: the
+// activity's required skills that carry manufactureTimePerLevel (SDE
+// attribute 1982), sorted by skill id; an additive field, absent from older
+// packs.
 type Activity struct {
-	ID     int8
-	Time   int64
-	Mats   []Qty
-	Prods  []Qty
-	ProbE4 int64
+	ID         int8
+	Time       int64
+	Mats       []Qty
+	Prods      []Qty
+	ProbE4     int64
+	TimeSkills []TimeSkill `json:",omitempty"`
+}
+
+// TimeSkill is a required skill of a manufacturing activity with its
+// manufactureTimePerLevel in percent x 10000 (-1 is -10000): each trained
+// level shortens the job by that percent (the Tech II construction and
+// science skills; analysis 34 section 4.3).
+type TimeSkill struct {
+	Type int32
+	E4   int64
 }
 
 // Blueprint is a published blueprint or reaction formula.
@@ -314,6 +327,7 @@ type Data struct {
 	seeded           map[int32]bool
 	attrs            map[attrKey]int64
 	modSourcesByType map[int32][]int
+	timeSkills       map[int32][]TimeSkill // blueprint id -> manufacturing TimeSkills
 	warnings         []string
 	dropped          []LoadWarning
 }
@@ -369,6 +383,7 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		seeded:           make(map[int32]bool, len(p.Seeded)),
 		attrs:            make(map[attrKey]int64, len(p.Attrs)),
 		modSourcesByType: map[int32][]int{},
+		timeSkills:       map[int32][]TimeSkill{},
 		warnings:         []string{},
 	}
 	for _, t := range p.Types {
@@ -393,6 +408,9 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 				d.research[researchKey{bp.ID, act.ID}] = ResearchRecipe{
 					BlueprintID: bp.ID, Activity: act.ID, Time: act.Time, Product: mfgProduct(bp),
 					Mats: act.Mats}
+			}
+			if act.ID == 1 && len(act.TimeSkills) > 0 {
+				d.timeSkills[bp.ID] = act.TimeSkills
 			}
 			if act.ID != 1 && act.ID != 11 && act.ID != 8 {
 				continue
@@ -592,6 +610,22 @@ func (d *Data) Producer(typeID int32) (Producer, bool) {
 // Producers returns every recipe that makes a type, one per kind, in kind
 // order manufacturing, reaction, schematic; nil when none.
 func (d *Data) Producers(typeID int32) []Producer { return cloneProducers(d.producers[typeID]) }
+
+// TimeSkills is the manufacturing TimeSkills of a blueprint (nil when it has none).
+func (d *Data) TimeSkills(blueprintID int32) []TimeSkill {
+	return slices.Clone(d.timeSkills[blueprintID])
+}
+
+// mfgTimeSkills is the TimeSkills of the blueprint that manufactures a type:
+// the manufacturing producer the planner uses.
+func (d *Data) mfgTimeSkills(productTypeID int32) []TimeSkill {
+	for _, pr := range d.producers[productTypeID] {
+		if pr.Kind == ProducerManufacturing {
+			return d.timeSkills[pr.BlueprintID]
+		}
+	}
+	return nil
+}
 
 // Seeded reports whether an NPC corporation sells the blueprint.
 func (d *Data) Seeded(blueprintID int32) bool { return d.seeded[blueprintID] }

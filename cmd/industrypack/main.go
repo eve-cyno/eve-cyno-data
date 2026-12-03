@@ -241,6 +241,37 @@ func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
+	// Tech II time term: manufacturing's required skills that carry
+	// manufactureTimePerLevel (attribute 1982), by skill id.
+	rows, err = db.Query(`SELECT s.blueprint_typeID, s.skill_typeID, a.valueInt, a.valueFloat
+		FROM industryActivitySkills s JOIN dgmTypeAttributes a ON a.typeID = s.skill_typeID AND a.attributeID = 1982
+		WHERE s.activityID = 1 ORDER BY 1, 2`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var bp, skill int32
+		var vi, vf sql.NullFloat64
+		if err := rows.Scan(&bp, &skill, &vi, &vf); err != nil {
+			return nil, err
+		}
+		a := actIdx[[2]int32{bp, 1}]
+		if a == nil {
+			continue
+		}
+		f := vf.Float64
+		if !vf.Valid {
+			f = vi.Float64
+		}
+		v, err := e4(f, fmt.Sprintf("manufactureTimePerLevel of skill %d", skill))
+		if err != nil {
+			return nil, err
+		}
+		a.TimeSkills = append(a.TimeSkills, industry.TimeSkill{Type: skill, E4: v})
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
 
 	// Schematics.
 	scIdx := map[int32]*industry.Schematic{}

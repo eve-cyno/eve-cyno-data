@@ -325,11 +325,32 @@ func validate(in PlanInput) error {
 			return badf("implant type id %d is not valid", id)
 		}
 	}
+	if len(in.Skills.Levels) > maxSkillLevels {
+		return badf("%d skill levels, at most %d", len(in.Skills.Levels), maxSkillLevels)
+	}
+	ids := make([]int32, 0, len(in.Skills.Levels))
+	for id := range in.Skills.Levels {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids {
+		if id <= 0 {
+			return badf("skill levels: skill type id %d is not valid", id)
+		}
+		if err := lvl(fmt.Sprintf("skill levels: skill %d", id), in.Skills.Levels[id]); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // maxImplants bounds Skills.Implants; a character has ten implant slots.
 const maxImplants = 10
+
+// maxSkillLevels bounds Skills.Levels: the SDE has a few dozen skills with
+// manufactureTimePerLevel, so 64 leaves room without letting a request grow
+// without bound.
+const maxSkillLevels = 64
 
 // validateData checks the parts of the input that need the pack. The
 // decryptor is checked only when invention is enabled: with invention off the

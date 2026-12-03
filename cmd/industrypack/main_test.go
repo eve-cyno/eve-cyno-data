@@ -34,6 +34,7 @@ CREATE TABLE indTargetFilterCategories (targetFilterID INTEGER, categoryID INTEG
 CREATE TABLE indModifierSources (typeID INTEGER, activityName TEXT, modifierType TEXT, dogmaAttributeID INTEGER, filterID INTEGER);
 CREATE TABLE dgmTypeAttributes (typeID INTEGER, attributeID INTEGER, valueInt INTEGER, valueFloat REAL);
 CREATE TABLE crpNPCCorporationTrades (typeID INTEGER);
+CREATE TABLE industryActivitySkills (blueprint_typeID INTEGER, activityID INTEGER, skill_typeID INTEGER, level INTEGER);
 
 INSERT INTO invGroups VALUES (18, 4), (25, 6), (105, 9), (1136, 42),
  (1304, 17), (1404, 65), (1406, 65), (526, 17), (255, 16), (743, 20), (303, 20), (1816, 66);
@@ -81,6 +82,8 @@ INSERT INTO indTargetFilterCategories VALUES (1, 6);
 INSERT INTO indModifierSources VALUES (35, 'manufacturing', 'material', 2594, 1);
 INSERT INTO dgmTypeAttributes VALUES (35, 2594, NULL, 0.01), (34, 99999, 1, NULL);
 INSERT INTO crpNPCCorporationTrades VALUES (590), (34), (57443);
+INSERT INTO industryActivitySkills VALUES (590, 1, 11452, 2), (590, 1, 3380, 1), (590, 1, 3397, 1), (590, 5, 11450, 1);
+INSERT INTO dgmTypeAttributes VALUES (3397, 1982, NULL, -1.0), (11452, 1982, -2, NULL), (11450, 1982, NULL, -1.0);
 `
 
 func fixtureSDE(t *testing.T) string {
@@ -188,6 +191,11 @@ func TestBuildFormat2Fixture(t *testing.T) {
 	require.Equal(t, map[[2]int32]int32{
 		{37000, 2592}: 2594, {37001, 2559}: 2653, {37001, 2592}: 2594, {35, 2594}: 0,
 	}, bonus)
+	// Manufacturing's required skills with manufactureTimePerLevel (1982), by
+	// skill id; Industry (3380) has no such attribute and the copy row is left out.
+	require.Equal(t, []industry.TimeSkill{{Type: 3397, E4: -10000}, {Type: 11452, E4: -20000}}, p.Blueprints[0].Acts[0].TimeSkills)
+	require.Equal(t, int8(5), p.Blueprints[0].Acts[1].ID)
+	require.Empty(t, p.Blueprints[0].Acts[1].TimeSkills)
 	require.Equal(t, []int32{57442}, p.MarketOnly)
 	require.Equal(t, []industry.NameRow{{ID: 590, Name: "Rifter Blueprint"}}, p.Names)
 	require.Equal(t, industry.Special{SupercapShipyard: 35877, CapShipyard: 35881, SovUpgrade: 81623}, p.Special)

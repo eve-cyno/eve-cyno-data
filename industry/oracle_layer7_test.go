@@ -38,7 +38,7 @@ func layer7Cases() []struct {
 	name string
 	in   industry.PlanInput
 } {
-	skills := industry.Skills{Industry: 5, AdvancedIndustry: 5, Reactions: 5, Science: 5, Research: 5, Metallurgy: 5}
+	skills := industry.Skills{Industry: 5, AdvancedIndustry: 5, Reactions: 5, Science: 5, Research: 5, Metallurgy: 5, Levels: l7TimeSkillLevels()}
 	mk := func(typ int32, qty int64, mfg int32) industry.PlanInput {
 		in := industry.PlanInput{
 			Targets:       []industry.TargetInput{{TypeID: typ, Quantity: qty}},
@@ -64,6 +64,33 @@ func layer7Cases() []struct {
 		{"ishtar", ish},
 		{"fermionic", mk(17317, 20000, l7Raitaru)},
 	}
+}
+
+// l7TimeSkillLevels puts every skill that carries a manufacturing time bonus
+// (the Tech II construction and science skills, SDE attribute 1982) at 5: the
+// "every skill at 5" of the golden settings.
+func l7TimeSkillLevels() map[int32]int64 {
+	zr, err := gzip.NewReader(bytes.NewReader(embedded.Pack))
+	if err != nil {
+		panic(err)
+	}
+	raw, err := io.ReadAll(zr)
+	if err != nil {
+		panic(err)
+	}
+	var pk industry.Pack
+	if err := json.Unmarshal(raw, &pk); err != nil {
+		panic(err)
+	}
+	out := map[int32]int64{}
+	for _, bp := range pk.Blueprints {
+		for _, a := range bp.Acts {
+			for _, ts := range a.TimeSkills {
+				out[ts.Type] = 5
+			}
+		}
+	}
+	return out
 }
 
 func l7JSON(t *testing.T, v any) []byte {

@@ -7,9 +7,11 @@ package industry
 // What the pack does not carry, and so no op reports:
 //   - service modules: the pack has no service-module data. Catalog lists only
 //     the three types the capital rules name (Pack.Special).
-//   - per-blueprint required skills: the pack has no such table. Recipe lists,
+//   - per-blueprint required skills: the pack carries only the manufacturing
+//     ones that shorten the job (Activity.TimeSkills, SDE attribute 1982),
+//     which the plan applies; it has no full requirement table. Recipe lists,
 //     per activity, the pack's job-time skills (Pack.Skills) whose Activities
-//     include the activity.
+//     include the activity, not the TimeSkills.
 //   - names of skills, implants and decryptors: the pack's Names section holds
 //     only types and blueprints, so those names are empty strings in Catalog
 //     and Recipe (the type ids are present). Follow-up: add the names to the

@@ -1,7 +1,7 @@
 {
   "engineVersion": "0.0.0-m0",
   "sdeBuild": "3682781_20261110",
-  "packSha256": "7f7aaa566b5db314e112bf7dc586eadc5b6b6aca996d07e09ffbbadc7549a83b",
+  "packSha256": "c7418ee61b901c728125aff362321795ef23f8a39c1427cef273ab4d09740f18",
   "rules": {
     "tie": "HalfUp",
     "timeRounding": "ceil",
@@ -2021,8 +2021,8 @@
           "through": 0
         }
       ],
-      "start": 1856106,
-      "end": 2944106
+      "start": 1855258,
+      "end": 2943258
     },
     {
       "id": "21009:1:1",
@@ -3102,7 +3102,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 17408,
+      "seconds": 14926,
       "needs": [
         {
           "node": "17317:11",
@@ -3150,7 +3150,7 @@
         }
       ],
       "start": 72144,
-      "end": 89552
+      "end": 87070
     },
     {
       "id": "17317:11:1",
@@ -4110,7 +4110,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 8704,
+      "seconds": 7856,
       "needs": [
         {
           "node": "57479:1",
@@ -4118,7 +4118,7 @@
         }
       ],
       "start": 1847402,
-      "end": 1856106
+      "end": 1855258
     },
     {
       "id": "57479:1:1",
@@ -4363,7 +4363,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 8704,
+      "seconds": 8269,
       "needs": [
         {
           "node": "57458:11",
@@ -4378,8 +4378,8 @@
           "through": 0
         }
       ],
-      "start": 1703786,
-      "end": 1712490
+      "start": 1702938,
+      "end": 1711207
     },
     {
       "id": "57458:11:1",
@@ -4685,7 +4685,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 8704,
+      "seconds": 7856,
       "needs": [
         {
           "node": "57481:1",
@@ -4700,8 +4700,8 @@
           "through": 0
         }
       ],
-      "start": 76912,
-      "end": 85616
+      "start": 74791,
+      "end": 82647
     },
     {
       "id": "57481:1:1",
@@ -4734,7 +4734,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 21760,
+      "seconds": 19639,
       "needs": [
         {
           "node": "57463:11",
@@ -4742,7 +4742,7 @@
         }
       ],
       "start": 54663,
-      "end": 76423
+      "end": 74302
     },
     {
       "id": "57463:11:1",
@@ -4892,7 +4892,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 8704,
+      "seconds": 7856,
       "needs": [
         {
           "node": "57457:11",
@@ -4904,7 +4904,7 @@
         }
       ],
       "start": 1695082,
-      "end": 1703786
+      "end": 1702938
     },
     {
       "id": "57457:11:1",
@@ -5193,10 +5193,10 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 4352,
+      "seconds": 3928,
       "needs": [],
       "start": 0,
-      "end": 4352
+      "end": 3928
     },
     {
       "id": "57484:1:1",
@@ -5229,7 +5229,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 21760,
+      "seconds": 19639,
       "needs": [
         {
           "node": "57464:11",
@@ -5237,7 +5237,7 @@
         }
       ],
       "start": 55152,
-      "end": 76912
+      "end": 74791
     },
     {
       "id": "57464:11:1",
@@ -5387,7 +5387,7 @@
         "securityE4": 10000,
         "rigTypeIds": []
       },
-      "seconds": 21760,
+      "seconds": 19584,
       "needs": [
         {
           "node": "57465:11",
@@ -5395,7 +5395,7 @@
         }
       ],
       "start": 52704,
-      "end": 74464
+      "end": 72288
     },
     {
       "id": "57465:11:1",
@@ -7093,7 +7093,7 @@
       ]
     }
   ],
-  "makespan": 2944106,
+  "makespan": 2943258,
   "criticalPath": [
     "4312:1:1",
     "57455:11:1",
@@ -7109,7 +7109,7 @@
         "running": 5
       },
       {
-        "time": 4352,
+        "time": 3928,
         "running": 4
       },
       {
@@ -7145,24 +7145,28 @@
         "running": 4
       },
       {
-        "time": 74464,
+        "time": 72288,
         "running": 3
       },
       {
-        "time": 76423,
+        "time": 74302,
         "running": 2
       },
       {
-        "time": 85616,
+        "time": 82647,
         "running": 1
       },
       {
-        "time": 89552,
+        "time": 87070,
         "running": 0
       },
       {
         "time": 1695082,
         "running": 18
+      },
+      {
+        "time": 1711207,
+        "running": 17
       },
       {
         "time": 1712490,
@@ -7189,7 +7193,7 @@
         "running": 1
       },
       {
-        "time": 2944106,
+        "time": 2943258,
         "running": 0
       }
     ],

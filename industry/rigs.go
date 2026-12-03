@@ -41,15 +41,19 @@ type Facility struct {
 // Advanced Industry also copying, research and invention (SDE effects 5903,
 // 5906, 5907, 5909 and 5910 on skill 3388), Reactions shortens reactions,
 // Science copying, Research TE research and Metallurgy ME research. Implants
-// lists implant type ids of the pack's implant table.
+// lists implant type ids of the pack's implant table. Levels holds the
+// trained level of other skills by skill type id (a missing skill is level
+// 0): the Tech II time term reads it for a blueprint's required skills with
+// manufactureTimePerLevel (see timeSkillFactors).
 type Skills struct {
-	Industry         int64   `json:"industry"`
-	AdvancedIndustry int64   `json:"advancedIndustry"`
-	Reactions        int64   `json:"reactions"`
-	Science          int64   `json:"science,omitempty"`
-	Research         int64   `json:"research,omitempty"`
-	Metallurgy       int64   `json:"metallurgy,omitempty"`
-	Implants         []int32 `json:"implants,omitempty"`
+	Industry         int64           `json:"industry"`
+	AdvancedIndustry int64           `json:"advancedIndustry"`
+	Reactions        int64           `json:"reactions"`
+	Science          int64           `json:"science,omitempty"`
+	Research         int64           `json:"research,omitempty"`
+	Metallurgy       int64           `json:"metallurgy,omitempty"`
+	Implants         []int32         `json:"implants,omitempty"`
+	Levels           map[int32]int64 `json:"levels,omitempty"`
 }
 
 // RigOverlap says how several rigs of one kind (material, time) combine.
@@ -235,6 +239,22 @@ func hasActivity(acts []int8, a int8) bool {
 	return false
 }
 
+// timeSkillFactors is the Tech II term of a manufacturing job (analysis 34
+// section 4.3, industry spec 2026-12-02 section 6.1): one factor 10000 + E4*level/100
+// per required skill of the product's blueprint that carries
+// manufactureTimePerLevel, in skill id order, at the level Skills.Levels
+// gives. A skill at level 0 adds no factor, so a plan without Levels keeps
+// its seconds and its terms.
+func (d *Data) timeSkillFactors(productTypeID int32, s Skills) []int64 {
+	var out []int64
+	for _, ts := range d.mfgTimeSkills(productTypeID) {
+		if lvl := s.Levels[ts.Type]; lvl != 0 {
+			out = append(out, 10000+ts.E4*lvl/100)
+		}
+	}
+	return out
+}
+
 // skillFactors returns the E4 time factor of each skill and implant that
 // applies to the activity, in pack order (skills by type id, then implants by
 // attribute), and the warning codes. A skill row's E4 is the per-level
@@ -380,6 +400,9 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 	sk, sw := d.skillFactors(activity, s)
 	for _, w := range sw {
 		warn[w] = true
+	}
+	if activity == 1 {
+		sk = append(sk, d.timeSkillFactors(productTypeID, s)...)
 	}
 	tm := TimeModifier{TE: te, SkillsE4: sk, StructureE4: 10000, SecurityE4: 10000}
 	costE4 := int64(10000)

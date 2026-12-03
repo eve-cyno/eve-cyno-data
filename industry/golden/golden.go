@@ -9,8 +9,8 @@ import "testing"
 const PinnedSDEBuild = "3682781_20261110"
 
 // PinnedPackSHA is the sha256 of the uncompressed JSON of the format 2 pack
-// built from PinnedSDEBuild (Data.SHA256).
-const PinnedPackSHA = "7f7aaa566b5db314e112bf7dc586eadc5b6b6aca996d07e09ffbbadc7549a83b"
+// built from PinnedSDEBuild (Data.SHA256), with the manufacturing TimeSkills.
+const PinnedPackSHA = "c7418ee61b901c728125aff362321795ef23f8a39c1427cef273ab4d09740f18"
 
 // Pinned reports whether got is the pinned SDE build. A test that mixes
 // build-independent invariants with pinned values runs the invariants always
