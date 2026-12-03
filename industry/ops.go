@@ -63,7 +63,7 @@ func Info(d *Data) InfoResult {
 	}
 	fees := make([]InfoFee, 0, len(d.pack.Fees))
 	for _, f := range d.Fees() {
-		fees = append(fees, InfoFee{Key: f.Key, E4: f.E4, Patch: f.Patch, Source: f.Source})
+		fees = append(fees, InfoFee(f))
 	}
 	return InfoResult{EngineVersion: EngineVersion, SDEBuild: d.SDEBuild(), PackSHA256: d.SHA256(),
 		PackFormat: d.Format(), Rules: Rules(), Fees: fees, LoadWarnings: w}

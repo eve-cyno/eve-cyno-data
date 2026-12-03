@@ -75,13 +75,6 @@ func TestPlanMiniPerJobRounding(t *testing.T) {
 	require.Equal(t, int64(427), r.Totals.ManufacturingRuns)
 }
 
-func pad2(i int) string {
-	if i < 10 {
-		return "0" + string(rune('0'+i))
-	}
-	return string(rune('0'+i/10)) + string(rune('0'+i%10))
-}
-
 func TestPlanDeterministicUnderPermutation(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	a, err := Plan(d, miniInput(Target{1001, 1}, Target{1002, 1}), Snapshots{})
