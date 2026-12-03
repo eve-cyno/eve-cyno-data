@@ -56,8 +56,8 @@ func TestRealStructureGoldensNoRig(t *testing.T) {
 	}
 }
 
-// Rig 47883 has all-zero security multipliers (an "Outpost" rig): its
-// scale is unknown, so the bonus counts as 0 and a warning says so.
+// Rig 47883 has none of the security attributes 2355-2357 (an Outpost rig, not
+// modelled in M1): its bonus counts as 0 and rig_unmodelled says so.
 func TestRealRigWithoutSecurityScaleWarns(t *testing.T) {
 	d := realPack(t)
 	found := false
@@ -67,7 +67,7 @@ func TestRealRigWithoutSecurityScaleWarns(t *testing.T) {
 		}
 		tm := d.FacilityTerms(id, 1, industry.Facility{StructureTypeID: 35826, RigTypeIDs: []int32{47883}, Security: "null"}, 0, 0, industry.Skills{})
 		for _, w := range tm.Warnings {
-			if w == "rig_security_unknown" {
+			if w == "rig_unmodelled" {
 				found = true
 				require.Equal(t, int64(0), tm.Material.RigE4)
 				require.Equal(t, int64(0), tm.Time.RigE4)

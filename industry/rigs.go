@@ -88,7 +88,7 @@ const (
 	warnRigOverlap     = "rig_overlap"
 	warnRigUnknown     = "rig_unknown"
 	warnRigSize        = "rig_size_mismatch"
-	warnRigNoSecurity  = "rig_security_unknown"
+	warnRigUnmodelled  = "rig_unmodelled"
 	warnStructUnknown  = "structure_unknown"
 	warnImplantUnknown = "implant_unknown"
 	warnImplantSlot    = "implant_slot_conflict"
@@ -100,7 +100,10 @@ const (
 // activity, sorted by (RigTypeID, Kind, FilterID). A row applies when the
 // product's group is in the filter's Groups or its category is in the
 // filter's Categories (EVE Ref's reading of the SDE, UNVERIFIED in game).
-// An unknown product type matches nothing.
+// An unknown product type matches nothing. Rows with Filter 0 (structure-wide
+// bonuses, such as the Outpost rigs' material bonus on attribute 2600) name no
+// product filter and are not returned; FacilityTermsOpt reports them with
+// rig_unmodelled.
 func (d *Data) ApplicableRigs(productTypeID int32, activity int8) []RigMatch {
 	tr, ok := d.types[productTypeID]
 	if !ok {
@@ -282,6 +285,30 @@ func (d *Data) rigAttr(id int32) (RigAttr, bool) {
 	return d.pack.RigAttrs[i], true
 }
 
+// rigHasSecurityAttrs reports whether the rig carries any of the security
+// attributes 2355-2357.
+func (d *Data) rigHasSecurityAttrs(id int32) bool {
+	for _, a := range []int32{attrSecHigh, attrSecLow, attrSecNull} {
+		if _, ok := d.AttrE4(id, a); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// rigHasStructureWideRow reports whether the rig has a bonus row of a
+// material or time kind for the activity that names no product filter
+// (Filter 0). ApplicableRigs skips those rows.
+func (d *Data) rigHasStructureWideRow(id int32, activity int8) bool {
+	for _, i := range d.modSourcesByType[id] {
+		ms := d.pack.ModSources[i]
+		if ms.Type == id && ms.Activity == activity && ms.Filter == 0 && (ms.Kind == "material" || ms.Kind == "time") {
+			return true
+		}
+	}
+	return false
+}
+
 // structureRigSize is the rig size a structure takes (0 when unknown).
 func (d *Data) structureRigSize(id int32) int32 {
 	for _, s := range d.pack.Structures {
@@ -307,16 +334,29 @@ func (d *Data) FacilityTerms(productTypeID int32, activity int8, f Facility, me,
 // rig size adds rig_size_mismatch; both are ignored. A rig that does not
 // apply to the product contributes nothing. A rig with no high-sec
 // multiplier used in high sec contributes nothing and adds
-// rig_disallowed_highsec. A rig with no security attributes at all (SDE rows
-// such as type 47883, which has a bonus attribute but no 2355-2357) has an
-// unknown security scale: it contributes nothing and adds rig_security_unknown.
+// rig_disallowed_highsec.
+//
+// Outpost rigs are not modelled in M1 and add rig_unmodelled. Two shapes
+// qualify. A rig with none of the three security attributes 2355-2357 (SDE
+// rows such as type 47883) is not an engineering or reactor rig
+// of the usual kind: standard rigs carry effect 6842, which scales the
+// bonus by attribute 2358, whereas these rigs have only effects 2663, 7098,
+// 7099 and 7100, so their bonus is unscaled (the SDE defaults 2355-2357 to
+// 1.0). The engine counts no bonus for such a rig. A rig with a structure-wide
+// row for the activity (a ModSource row with filter 0, for example the
+// Outpost material bonus on attribute 2600) adds the warning too, because
+// ApplicableRigs reads only filtered rows and that row is dropped; the rig's
+// filtered rows, if any, still count. Only "all three absent" marks the first
+// shape: a rig that has just one of the attributes (a null-only or low-only
+// rig) is a normal rig.
 //
 // When several rigs apply to one kind, TermOptions.Overlap decides: "sum"
 // (default) adds the bonuses, 1 + sum(bonus x security multiplier); "strongest"
 // keeps the best one. Either way the call adds rig_overlap and lists the rigs
-// in Terms.Overlaps. Not modelled: effect 7099, which zeroes other rigs'
-// attributes 2593 and 2594 by location group (operation 7, constantZero
-// 2623); how it interacts with overlapping rigs is not known.
+// in Terms.Overlaps. Not modelled: effect 7099, which sets attribute 2594 to
+// zero on the rigs of groups 1850 to 1862 fitted in the same structure (the
+// Outpost rigs' way of cancelling other material-bonus rigs); it belongs with
+// the Outpost model.
 func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, me, te int64, s Skills, o TermOptions) Terms {
 	if activity == 11 {
 		me, te = 0, 0
@@ -352,6 +392,13 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 		case hasAttr && structSize != 0 && ra.Size != 0 && ra.Size != structSize:
 			warn[warnRigSize] = true
 		default:
+			if !d.rigHasSecurityAttrs(id) {
+				warn[warnRigUnmodelled] = true
+				continue
+			}
+			if d.rigHasStructureWideRow(id, activity) {
+				warn[warnRigUnmodelled] = true
+			}
 			installed[id] = true
 		}
 	}
@@ -370,10 +417,6 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 		}
 		for _, m := range d.ApplicableRigs(productTypeID, activity) {
 			if !installed[m.RigTypeID] || !secKnown || (m.Kind != "material" && m.Kind != "time") {
-				continue
-			}
-			if m.HighE4 == 0 && m.LowE4 == 0 && m.NullE4 == 0 {
-				warn[warnRigNoSecurity] = true
 				continue
 			}
 			var sec int64
@@ -454,7 +497,10 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 // modifier 1 + sum(bonus_i x sec_i). When every rig has the same multiplier
 // (the normal case: one security class) the sum of bonuses and that
 // multiplier are exact. Otherwise the products fold into RigE4 with
-// multiplier 10000, truncated toward zero at E-8 (below any shown value).
+// multiplier 10000, each product truncated toward zero. One RigE4 unit is
+// 1e-6 of the modifier, and the truncation is exact only when bonus x sec is a
+// multiple of 10000, which holds for the real values (bonuses and
+// multipliers are multiples of 10000).
 func combineRigs(bonus, sec []int64) (rigE4, secE4 int64) {
 	same := true
 	for _, s := range sec[1:] {

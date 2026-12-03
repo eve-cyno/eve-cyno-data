@@ -147,8 +147,8 @@ var testSkills = []Skill{
 	{Type: 45746, Attr: 2660, E4: -40000, Activities: []int8{11}},
 }
 
-// facPack is a pack with the Raitaru, the Sotiyo and a Tatara, rigs of three
-// sizes, a rig without security attributes, skills and implants.
+// facPack is a pack with the Raitaru, the Sotiyo and a refinery-class reactor
+// structure, rigs of three sizes, a rig without security attributes, skills and implants.
 func facPack(t *testing.T) *Data {
 	t.Helper()
 	structRows := func(id int32) []ModSource {
@@ -169,6 +169,22 @@ func facPack(t *testing.T) *Data {
 		ModSource{Type: 200, Activity: 11, Kind: "material", StructAttr: 2716, Filter: 2, BonusAttr: 2714},
 		ModSource{Type: 200, Activity: 11, Kind: "time", StructAttr: 2715, Filter: 2, BonusAttr: 2713},
 		ModSource{Type: 500, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2594},
+		// 104: null multiplier 1.1 (mixed with rig 100's 2.1); 105: rig size unknown;
+		// 106: only a low-sec multiplier.
+		ModSource{Type: 104, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2594},
+		ModSource{Type: 105, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2594},
+		ModSource{Type: 106, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2594},
+		// 107 and 108: two filter rows that both match product 1, the stronger
+		// one first (107) or second (108) in filter order.
+		ModSource{Type: 107, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2653},
+		ModSource{Type: 107, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 3, BonusAttr: 2594},
+		ModSource{Type: 108, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 1, BonusAttr: 2594},
+		ModSource{Type: 108, Activity: 1, Kind: "material", StructAttr: 2592, Filter: 3, BonusAttr: 2653},
+		// 109: an Outpost-style structure-wide row (filter 0) next to full security
+		// attributes; 110: the same row, but for reactions.
+		ModSource{Type: 109, Activity: 1, Kind: "material", StructAttr: 2600},
+		ModSource{Type: 110, Activity: 11, Kind: "material", StructAttr: 2600},
+		ModSource{Type: 111, Activity: 1, Kind: "time", StructAttr: 2599},
 	)
 	rig := func(id int32, bonus int64) []Attr {
 		return []Attr{{id, 2355, 10000}, {id, 2356, 19000}, {id, 2357, 21000}, {id, 2593, -200000}, {id, 2594, bonus}}
@@ -179,6 +195,14 @@ func facPack(t *testing.T) *Data {
 		{35836, 2721, 7500},
 		{200, 2356, 10000}, {200, 2357, 11000}, {200, 2713, -200000}, {200, 2714, -20000},
 		{500, 2594, -10000},
+		{104, 2355, 10000}, {104, 2356, 10000}, {104, 2357, 11000}, {104, 2594, -20000},
+		{105, 2355, 10000}, {105, 2356, 19000}, {105, 2357, 21000}, {105, 2594, -20000},
+		{106, 2356, 19000}, {106, 2594, -20000},
+		{107, 2355, 10000}, {107, 2356, 19000}, {107, 2357, 21000}, {107, 2594, -10000}, {107, 2653, -30000},
+		{108, 2355, 10000}, {108, 2356, 19000}, {108, 2357, 21000}, {108, 2594, -10000}, {108, 2653, -30000},
+		{109, 2355, 10000}, {109, 2356, 19000}, {109, 2357, 21000}, {109, 2600, 9000},
+		{110, 2355, 10000}, {110, 2356, 19000}, {110, 2357, 21000}, {110, 2600, 9000},
+		{111, 2355, 10000}, {111, 2356, 19000}, {111, 2357, 21000}, {111, 2599, 9000},
 	}
 	attrs = append(attrs, rig(100, -20000)...)
 	attrs = append(attrs, rig(101, -20000)...)
@@ -186,12 +210,13 @@ func facPack(t *testing.T) *Data {
 	attrs = append(attrs, rig(103, -10000)...)
 	p := Pack{Format: 2, SDEBuild: "fac",
 		Types:      []TypeRow{{ID: 1, Group: 10, Category: 6, Name: "Ship"}, {ID: 2, Group: 20, Category: 4, Name: "Mineral"}},
-		Filters:    []Filter{{ID: 1, Categories: []int32{6}}, {ID: 2, Groups: []int32{20}}},
+		Filters:    []Filter{{ID: 1, Categories: []int32{6}}, {ID: 2, Groups: []int32{20}}, {ID: 3, Groups: []int32{10}}},
 		ModSources: ms, Attrs: attrs,
 		Structures: []Structure{
 			{Type: 35825, Group: 1404, RigSize: 2, MaterialE4: 9900, CostE4: 9700, TimeE4: 8500},
 			{Type: 35827, Group: 1404, RigSize: 4, MaterialE4: 9900, CostE4: 9500, TimeE4: 7000},
 			{Type: 35836, Group: 1406, RigSize: 3, ReactionTimeE4: 7500},
+			{Type: 35830, Group: 1404}, // rig size unknown
 		},
 		RigAttrs: []RigAttr{
 			{Type: 100, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
@@ -200,6 +225,14 @@ func facPack(t *testing.T) *Data {
 			{Type: 103, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
 			{Type: 200, Size: 3, LowE4: 10000, NullE4: 11000},
 			{Type: 500, Size: 2},
+			{Type: 104, Size: 2, HighE4: 10000, LowE4: 10000, NullE4: 11000},
+			{Type: 105, HighE4: 10000, LowE4: 19000, NullE4: 21000},
+			{Type: 106, Size: 2, LowE4: 19000},
+			{Type: 107, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
+			{Type: 108, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
+			{Type: 109, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
+			{Type: 110, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
+			{Type: 111, Size: 2, HighE4: 10000, LowE4: 19000, NullE4: 21000},
 		},
 		Skills: testSkills,
 		Implants: []Implant{
@@ -308,7 +341,7 @@ func TestRigSizeMismatchIgnored(t *testing.T) {
 	require.Equal(t, []string{"rig_size_mismatch"}, tm.Warnings)
 	require.Empty(t, tm.RigTypeIDs)
 	require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material)
-	// The same rig fits a Tatara (large) and a rig of the right size fits.
+	// A rig of the right size fits.
 	f.RigTypeIDs = []int32{100}
 	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
 	require.Empty(t, tm.Warnings)
@@ -333,16 +366,16 @@ func TestReactorRigHighSecDisallowed(t *testing.T) {
 	require.Equal(t, int64(7500), tm.Time.StructureE4)
 }
 
-// A rig with no security attributes at all (the SDE's "Upwell ... Outpost
-// Rig" rows, for example type 47883) has an unknown security scale. The
-// engine counts no bonus for it and says so; it does not call the rig
-// disallowed in high sec and it does not guess a scale.
+// A rig with none of the security attributes 2355-2357 (the SDE's Outpost rig
+// rows, for example type 47883) is not modelled in M1: the engine counts no
+// bonus for it and says rig_unmodelled; it does not call the rig disallowed in
+// high sec.
 func TestRigWithoutSecurityAttributesWarns(t *testing.T) {
 	d := facPack(t)
 	for _, sec := range []string{"high", "low", "null"} {
 		f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{500}, Security: sec}
 		tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
-		require.Equal(t, []string{"rig_security_unknown"}, tm.Warnings, sec)
+		require.Equal(t, []string{"rig_unmodelled"}, tm.Warnings, sec)
 		require.Empty(t, tm.RigTypeIDs, sec)
 		require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material, sec)
 	}
@@ -410,5 +443,106 @@ func TestFacilityTermsOverlapUnusedRigsDoNotWarn(t *testing.T) {
 	require.Equal(t, int64(-200000), tm.Time.RigE4)
 	for _, o := range tm.Overlaps {
 		require.NotEqual(t, "time", o.Kind)
+	}
+}
+
+// Only "all three absent" marks an unmodelled rig: a rig that has just the
+// low-sec multiplier is a normal rig (no rig_unmodelled), unusable in high
+// sec and scaled by its low multiplier in low sec.
+func TestRigWithOnlyLowMultiplier(t *testing.T) {
+	d := facPack(t)
+	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{106}, Security: "low"}
+	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Empty(t, tm.Warnings)
+	require.Equal(t, []int32{106}, tm.RigTypeIDs)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 19000}, tm.Material)
+	f.Security = "high"
+	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Equal(t, []string{"rig_disallowed_highsec"}, tm.Warnings)
+	require.Empty(t, tm.RigTypeIDs)
+}
+
+// A structure-wide row (filter 0) on a rig is dropped by ApplicableRigs; the
+// engine says so with rig_unmodelled, for the activity of the row only.
+func TestRigStructureWideRowWarns(t *testing.T) {
+	d := facPack(t)
+	for _, m := range d.ApplicableRigs(1, 1) {
+		require.NotEqual(t, int32(109), m.RigTypeID)
+	}
+	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{109}, Security: "null"}
+	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Equal(t, []string{"rig_unmodelled"}, tm.Warnings)
+	require.Equal(t, MaterialModifier{StructureE4: 9900, SecurityE4: 10000}, tm.Material)
+	// Rig 110's row belongs to reactions: no warning for manufacturing.
+	f.RigTypeIDs = []int32{110}
+	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Empty(t, tm.Warnings)
+	// A structure-wide time row warns too.
+	f.RigTypeIDs = []int32{111}
+	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Equal(t, []string{"rig_unmodelled"}, tm.Warnings)
+}
+
+// The rig size is checked only when both sides know it.
+func TestRigSizeGuards(t *testing.T) {
+	d := facPack(t)
+	// Structure 35830 has no rig size: an L rig (102) is not a mismatch.
+	f := Facility{StructureTypeID: 35830, RigTypeIDs: []int32{102}, Security: "null"}
+	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Empty(t, tm.Warnings)
+	require.Equal(t, []int32{102}, tm.RigTypeIDs)
+	// Rig 105 has no size: it fits the Raitaru.
+	f = Facility{StructureTypeID: 35825, RigTypeIDs: []int32{105}, Security: "null"}
+	tm = d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Empty(t, tm.Warnings)
+	require.Equal(t, []int32{105}, tm.RigTypeIDs)
+}
+
+// One rig with two rows of one kind that both match the product counts its
+// stronger row, whatever the filter order, and is not an overlap of two rigs.
+func TestRigStrongestOfTwoFilterRows(t *testing.T) {
+	d := facPack(t)
+	for _, id := range []int32{107, 108} {
+		f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{id}, Security: "null"}
+		tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+		require.Equal(t, int64(-30000), tm.Material.RigE4, "%d", id)
+		require.Equal(t, []int32{id}, tm.RigTypeIDs, "%d", id)
+		require.Empty(t, tm.Warnings, "%d", id)
+		require.Empty(t, tm.Overlaps, "%d", id)
+	}
+}
+
+// Rigs with different security multipliers fold into RigE4 with multiplier
+// 10000: sum of bonus x multiplier / 10000, each product truncated toward
+// zero.
+func TestFacilityTermsMixedSecurityRigs(t *testing.T) {
+	d := facPack(t)
+	// Rig 100 (-2 %, null x2.1) and rig 104 (-2 %, null x1.1):
+	// -20000 x 21000 / 10000 + -20000 x 11000 / 10000 = -42000 - 22000.
+	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{100, 104}, Security: "null"}
+	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -64000, SecurityE4: 10000}, tm.Material)
+	require.Equal(t, []string{"rig_overlap"}, tm.Warnings)
+	// Strongest keeps rig 100 (-42000 against -22000) with its own multiplier.
+	tm = d.FacilityTermsOpt(1, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
+	require.Equal(t, MaterialModifier{StructureE4: 9900, RigE4: -20000, SecurityE4: 21000}, tm.Material)
+}
+
+func TestCombineRigs(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		bonus, sec []int64
+		rig, secE4 int64
+	}{
+		{"same multiplier sums the bonuses", []int64{-20000, -10000}, []int64{21000, 21000}, -30000, 21000},
+		{"one rig", []int64{-20000}, []int64{19000}, -20000, 19000},
+		{"mixed multipliers", []int64{-20000, -10000}, []int64{21000, 19000}, -61000, 10000},
+		{"mixed, truncated toward zero", []int64{-3, -3}, []int64{5000, 5001}, -1 + -1, 10000},
+		{"mixed, positive truncated", []int64{3, 3}, []int64{5000, 5001}, 1 + 1, 10000},
+		{"mixed, one product is zero", []int64{-20000, 0}, []int64{10000, 21000}, -20000, 10000},
+	} {
+		rig, sec := combineRigs(c.bonus, c.sec)
+		require.Equal(t, c.rig, rig, c.name)
+		require.Equal(t, c.secE4, sec, c.name)
 	}
 }
