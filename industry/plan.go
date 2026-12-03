@@ -45,7 +45,8 @@ func Plan(d *Data, in PlanInput) (*PlanResult, error) {
 	return p.res, nil
 }
 
-// finish builds the surplus list, the totals, the pad and the warnings.
+// finish builds the surplus list, the buy list, the totals, the pad and the
+// warnings.
 func (p *planner) finish() {
 	res := p.res
 	for _, n := range res.Nodes {
@@ -54,7 +55,7 @@ func (p *planner) finish() {
 		}
 	}
 	sort.Slice(res.Surplus, func(i, j int) bool { return res.Surplus[i].TypeID < res.Surplus[j].TypeID })
-	sort.Slice(res.BuyList, func(i, j int) bool { return res.BuyList[i].TypeID < res.BuyList[j].TypeID })
+	p.buyList()
 	res.Totals.Jobs = len(res.Jobs)
 
 	if p.in.Pad {

@@ -292,7 +292,8 @@ func splitBalanced(runs, max int64) []int64 {
 
 // copyRuns plans a copy node: the copy runs the invention jobs demand, cut
 // into copies of at most the blueprint's copy limit, one copy job each. The
-// Tech I original is a blueprint requirement, never a buy line.
+// Tech I original is a blueprint requirement, never a buy line; the copy
+// materials are inputs of each job.
 func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 	if dem <= 0 {
 		return nil
@@ -325,21 +326,16 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 				SecurityE4: terms.Time.SecurityE4, RigTypeIDs: append([]int32{}, terms.RigTypeIDs...)},
 			Seconds: JobSeconds(runs, cr.Time, terms.Time), DependsOn: []string{},
 		}
-		// The copy materials are bought, not made: the graph has no node for
-		// them, so they go to the job's inputs after addInputs (which would
-		// add demand to nodes already decided) and to the buy list.
-		if err := p.addInputs(&job, nil, 0); err != nil {
-			return err
-		}
+		// The copy materials are charged once per job, whatever its runs. The
+		// graph gives each of them a node after this one, so they add demand
+		// like any other input and are bought (or built) with the rest of it.
 		ins := make([]PlanQty, 0, len(cr.Mats))
 		for _, m := range cr.Mats {
 			ins = append(ins, PlanQty{m.Type, m.N})
 		}
-		job.Inputs = mergeQty(ins)
-		if job.Inputs == nil {
-			job.Inputs = []PlanQty{}
+		if err := p.addInputs(&job, ins, 0); err != nil {
+			return err
 		}
-		p.buyJobMaterials(job.Inputs)
 		p.materialsRule()
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)

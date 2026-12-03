@@ -560,6 +560,115 @@ func TestCopyMaterialsBoughtOncePerJob(t *testing.T) {
 	require.NotContains(t, string(raw), `"inputs":null`)
 }
 
+// requireOneLinePerType checks that no type has two buy lines and that each
+// market-only type has exactly one market_only warning and its flag.
+func requireOneLinePerType(t *testing.T, d *Data, r *PlanResult) {
+	t.Helper()
+	seen := map[int32]bool{}
+	for i, b := range r.BuyList {
+		require.False(t, seen[b.TypeID], "type %d has two buy lines", b.TypeID)
+		seen[b.TypeID] = true
+		require.Equal(t, d.IsMarketOnly(b.TypeID), b.MarketOnly, "type %d", b.TypeID)
+		if i > 0 {
+			require.Less(t, r.BuyList[i-1].TypeID, b.TypeID, "the buy list is sorted by type id")
+		}
+	}
+	mo := map[int32]int{}
+	for _, w := range warnCodes(r, "market_only") {
+		mo[w.TypeID]++
+	}
+	for typ, n := range mo {
+		require.Equal(t, 1, n, "type %d", typ)
+		require.True(t, seen[typ], "type %d is warned but not bought", typ)
+	}
+	for _, b := range r.BuyList {
+		if b.MarketOnly {
+			require.Equal(t, 1, mo[b.TypeID], "type %d", b.TypeID)
+		}
+	}
+}
+
+// A copy material that is also a graph leaf (here a target) is one demand:
+// one buy line of the target plus the copy jobs' need, one market_only
+// warning. The copy job waits for nothing: the leaf has no job.
+func TestCopyMaterialAlsoTargetOneBuyLine(t *testing.T) {
+	d := copyMatsPack(t)
+	in := miniInput(Target{1003, 1}, Target{3004, 5})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	var copies int64
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			copies++
+			require.Equal(t, []PlanQty{{3002, 4}, {3004, 2}}, j.Inputs, j.ID)
+			require.Empty(t, j.DependsOn, j.ID)
+		}
+	}
+	require.Positive(t, copies)
+	requireOneLinePerType(t, d, r)
+	require.Equal(t, 5+2*copies, buyOf(r.BuyList, 3004))
+	require.Equal(t, 4*copies, buyOf(r.BuyList, 3002))
+	require.Len(t, warnCodes(r, "market_only"), 1)
+}
+
+// A copy material that is also an invention input (3005 is consumed by every
+// invention attempt of the mini pack) is one demand with one buy line.
+func TestCopyMaterialAlsoInventionInputOneBuyLine(t *testing.T) {
+	d := researchPack(t, func(s string) string {
+		old := `{"ID":5,"Time":480,"Mats":[]`
+		require.Equal(t, 1, strings.Count(s, old))
+		return strings.Replace(s, old, `{"ID":5,"Time":480,"Mats":[{"Type":3005,"N":4}]`, 1)
+	})
+	in := miniInput(Target{1003, 1})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	var copies, attempts int64
+	for _, j := range r.Jobs {
+		switch j.Activity {
+		case 5:
+			copies++
+		case 8:
+			attempts += j.Runs
+		}
+	}
+	require.Positive(t, copies)
+	requireOneLinePerType(t, d, r)
+	require.Equal(t, 4*copies+8*attempts, buyOf(r.BuyList, 3005))
+}
+
+// Over a plan of several targets with copy, research and invention, every type
+// has one buy line and every market-only type one market_only warning; the
+// quantities are the sums of all demands: targets, copy jobs and research.
+func TestBuyListOneLinePerTypeMultiTarget(t *testing.T) {
+	d := researchPack(t, func(s string) string {
+		for _, old := range []string{`{"ID":5,"Time":480,"Mats":[]`, `{"ID":5,"Time":600,"Mats":[]`} {
+			require.Equal(t, 1, strings.Count(s, old))
+			s = strings.Replace(s, old, strings.TrimSuffix(old, `[]`)+`[{"Type":3002,"N":4},{"Type":3004,"N":2}]`, 1)
+		}
+		old := `{"ID":4,"Time":4200,"Mats":[]`
+		require.Equal(t, 1, strings.Count(s, old))
+		return strings.Replace(s, old, `{"ID":4,"Time":4200,"Mats":[{"Type":3004,"N":7},{"Type":3002,"N":2}]`, 1)
+	})
+	in := miniInput(Target{1003, 3}, Target{1001, 2}, Target{3004, 5}, Target{3002, 7})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	in.Research = []ResearchRequest{{2001, 4, 0, 1}}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	var copies int64
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			copies++
+		}
+	}
+	require.Positive(t, copies)
+	requireOneLinePerType(t, d, r)
+	require.Equal(t, 5+2*copies+7, buyOf(r.BuyList, 3004))
+	require.Equal(t, 7+4*copies+2, buyOf(r.BuyList, 3002))
+	require.Len(t, warnCodes(r, "market_only"), 1)
+}
+
 // countRule counts the unverified-rule warnings of a rule name.
 func countRule(r *PlanResult, name string) int {
 	var n int

@@ -293,6 +293,24 @@ func TestMarketOnlyFromPack(t *testing.T) {
 	require.True(t, nodeByKey(g, NodeKey{3001, 0}).MarketOnly)
 }
 
+// A hand-made pack may list a type with a producer as market-only, which the
+// pack builder never does. Bought, that leaf gets no rebuild key: a
+// market-only type is not offered to be built.
+func TestMarketOnlyLeafHasNoRebuildKey(t *testing.T) {
+	buy := func(k NodeKey) bool { return k.Type == 1002 }
+	d := loadTestPack(t, "mini.json")
+	g, err := Expand(d, []Target{{1002, 1}}, ExpandOptions{Leaf: buy})
+	require.NoError(t, err)
+	require.Equal(t, &NodeKey{1002, 1}, nodeByKey(g, NodeKey{1002, 0}).Rebuild)
+
+	d = patchedPack(t, func(tree map[string]any) { tree["MarketOnly"] = []any{1002, 57442} })
+	g, err = Expand(d, []Target{{1002, 1}}, ExpandOptions{Leaf: buy})
+	require.NoError(t, err)
+	n := nodeByKey(g, NodeKey{1002, 0})
+	require.True(t, n.MarketOnly)
+	require.Nil(t, n.Rebuild)
+}
+
 func TestNodeKeyOfBuiltInputIsItsActivity(t *testing.T) {
 	// 1001 takes the built product 1002 as an input and 1002 is also a target:
 	// one node (1002, 1), not a target node plus an input node.

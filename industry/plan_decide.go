@@ -86,8 +86,8 @@ func (c *decider) notes(p *planner) {
 	}
 }
 
-// decideNodes walks the graph in order and decides each node: leaves go to the
-// buy list, the others get their jobs from the passes in plan_jobs.go.
+// decideNodes walks the graph in order and decides each node: the demand of a
+// leaf is bought, the others get their jobs from the passes in plan_jobs.go.
 func (p *planner) decideNodes() error {
 	for i, gn := range p.g.Nodes {
 		dem := p.demand[i]
@@ -96,10 +96,7 @@ func (p *planner) decideNodes() error {
 		switch gn.Kind {
 		case KindLeaf:
 			if dem > 0 {
-				p.res.BuyList = append(p.res.BuyList, BuyItem{gn.TypeID, dem, gn.MarketOnly})
-				if gn.MarketOnly {
-					p.warns.add("market_only", gn.TypeID, "", "no SDE source; buy on the market")
-				}
+				p.buyAdd(PlanQty{gn.TypeID, dem})
 			}
 		case KindManufacturing, KindReaction:
 			if err := p.produce(gn, &pn, dem); err != nil {

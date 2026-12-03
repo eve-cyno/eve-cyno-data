@@ -42,6 +42,32 @@ func demandAdd(demand []int64, byType map[int32]int, q PlanQty) error {
 	return nil
 }
 
+// buyAdd adds a quantity to what the plan buys of a type. A sum that leaves
+// int64 gives a blocking int64_overflow warning and is not added: the type
+// keeps what it had.
+func (p *planner) buyAdd(q PlanQty) {
+	sum, ok := addChecked(p.buy[q.TypeID], q.Quantity)
+	if !ok {
+		p.warns.addBlocking("int64_overflow", q.TypeID, "",
+			"the quantity to buy leaves int64; the rest is not added to the buy list")
+		return
+	}
+	p.buy[q.TypeID] = sum
+}
+
+// buyList makes the buy list: one line per type, sorted by type id. A
+// market-only type is flagged and gets one market_only warning.
+func (p *planner) buyList() {
+	for t, n := range p.buy {
+		mo := p.d.IsMarketOnly(t)
+		p.res.BuyList = append(p.res.BuyList, BuyItem{TypeID: t, Quantity: n, MarketOnly: mo})
+		if mo {
+			p.warns.add("market_only", t, "", "no SDE source; buy on the market")
+		}
+	}
+	sort.Slice(p.res.BuyList, func(i, j int) bool { return p.res.BuyList[i].TypeID < p.res.BuyList[j].TypeID })
+}
+
 // depRec records the inputs of one job so the dependency pass can name the
 // jobs that make them.
 type depRec struct {
@@ -67,8 +93,12 @@ type planner struct {
 	// invention jobs that consume them are planned: one entry per copy job.
 	copySizes map[int32][]int64
 	demand    []int64
-	nodeJobs  [][]string
-	deps      []depRec
+	// buy is what the plan buys, by type: the demand of the leaves and the
+	// research materials. buyList makes the buy list from it, the one place
+	// that writes buy lines and market_only warnings.
+	buy      map[int32]int64
+	nodeJobs [][]string
+	deps     []depRec
 }
 
 func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
@@ -86,6 +116,7 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		copyByBP:  map[int32]int{},
 		invByBP:   map[int32]int{},
 		copySizes: map[int32][]int64{},
+		buy:       map[int32]int64{},
 		nodeJobs:  make([][]string, len(g.Nodes)),
 		rules:     map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(RuleTie)},
 	}

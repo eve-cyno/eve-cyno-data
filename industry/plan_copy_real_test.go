@@ -14,17 +14,47 @@ import (
 
 func realInvention(t *testing.T, targets ...industry.Target) *industry.PlanResult {
 	t.Helper()
+	return realInventionWith(t, nil, targets...)
+}
+
+// realInventionWith plans the targets with invention on, after edit has
+// changed the input (nil for none).
+func realInventionWith(t *testing.T, edit func(*industry.PlanInput), targets ...industry.Target) *industry.PlanResult {
+	t.Helper()
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
 	golden.SkipIfBuildMoved(t, d.SDEBuild())
 	npc := industry.Facility{Security: "high"}
-	r, err := industry.Plan(d, industry.PlanInput{
+	in := industry.PlanInput{
 		Targets: industry.TargetInputs(targets...), PI: industry.PIBought, Manufacturing: npc, Reactions: npc,
 		Skills:    industry.Skills{AdvancedIndustry: 5},
 		Invention: industry.InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5},
-	})
+	}
+	if edit != nil {
+		edit(&in)
+	}
+	r, err := industry.Plan(d, in)
 	require.NoError(t, err)
 	return r
+}
+
+// buyRDb decides both R.Db types of blueprint 13000's copy materials as bought.
+func buyRDb(in *industry.PlanInput) {
+	in.Decisions = map[industry.NodeKey]industry.NodeDecision{
+		{Type: 11463, Activity: 1}: {Choice: industry.ChoiceBuy},
+		{Type: 11466, Activity: 1}: {Choice: industry.ChoiceBuy},
+	}
+}
+
+// nodesOf returns the plan nodes of a type.
+func nodesOf(r *industry.PlanResult, typ int32) []industry.PlanNode {
+	var out []industry.PlanNode
+	for _, n := range r.Nodes {
+		if n.TypeID == typ {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func TestCopyCrowAndRaptorShareOneInventor(t *testing.T) {
@@ -100,9 +130,11 @@ func TestInventorRelicIsConsumedTengu(t *testing.T) {
 }
 
 // Blueprint 13000 (Prototype Cloaking Device I) has copy materials in the SDE:
-// 20 Data Sheets (3812), 1 R.Db - Ishukone (11466) and 1 R.Db - CreoDron
-// (11463) per copy job. Copying is never free (spec 6.3): the copy job lists
-// them and the plan buys them once for the one copy of the plan.
+// 20 Data Sheets (3812), 1 R.Db - Ishukone (11463) and 1 R.Db - CreoDron
+// (11466) per copy job. Copying is never free (spec 6.3): the copy job lists
+// them and they are inputs like any other. Data Sheets have no producer and
+// are bought; the R.Db types have manufacturing blueprints (11885, 11878), so
+// they are bought under a buy decision and built under the default policy.
 func TestCopyMaterialsOfBlueprint13000(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
@@ -110,7 +142,7 @@ func TestCopyMaterialsOfBlueprint13000(t *testing.T) {
 	cr, ok := d.CopyRecipe(13000)
 	require.True(t, ok)
 	require.Equal(t, []industry.Qty{{Type: 3812, N: 20}, {Type: 11463, N: 1}, {Type: 11466, N: 1}}, cr.Mats)
-	r := realInvention(t, industry.Target{TypeID: 11577, Quantity: 5})
+	r := realInventionWith(t, buyRDb, industry.Target{TypeID: 11577, Quantity: 5})
 	var found bool
 	for _, j := range r.Jobs {
 		if j.Activity == 5 && j.BlueprintTypeID == 13000 {
@@ -119,12 +151,86 @@ func TestCopyMaterialsOfBlueprint13000(t *testing.T) {
 		}
 	}
 	require.True(t, found)
+	require.Equal(t, int64(20), buyQty(r, 3812))
+	require.Equal(t, int64(1), buyQty(r, 11463))
+	require.Equal(t, int64(1), buyQty(r, 11466))
+
+	built := realInvention(t, industry.Target{TypeID: 11577, Quantity: 5})
+	require.Equal(t, int64(20), buyQty(built, 3812))
+	for _, typ := range []int32{11463, 11466} {
+		require.Equal(t, int64(-1), buyQty(built, typ), "type %d is built, not bought", typ)
+		ns := nodesOf(built, typ)
+		require.Len(t, ns, 1, "type %d", typ)
+		require.Equal(t, industry.KindManufacturing, ns[0].Kind)
+		require.Equal(t, int64(1), ns[0].Demand, "type %d", typ)
+		require.NotEmpty(t, ns[0].JobIDs)
+	}
+}
+
+// A copy material that is also a target is one demand: R.Db - Ishukone
+// (11463) and R.Db - CreoDron (11466) as targets of a plan that copies
+// blueprint 13000 get one node each, whose demand is the target plus the copy
+// jobs' need. Decided as bought, that node is one buy line with one
+// market_only warning when the type is market-only.
+func TestCopyMaterialAlsoTargetOneBuyLineReal(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	targets := []industry.Target{{TypeID: 11577, Quantity: 5}, {TypeID: 11463, Quantity: 3}, {TypeID: 11466, Quantity: 2}}
+	r := realInventionWith(t, buyRDb, targets...)
+	var copies int64
+	for _, j := range copyJobs(r) {
+		require.Equal(t, int32(13000), j.BlueprintTypeID, j.ID)
+		copies++
+	}
+	require.Positive(t, copies)
+	requireUniqueBuyLines(t, r)
+	require.Equal(t, 3+copies, buyQty(r, 11463))
+	require.Equal(t, 2+copies, buyQty(r, 11466))
+	require.Equal(t, 20*copies, buyQty(r, 3812))
+
+	built := realInvention(t, targets...)
+	requireUniqueBuyLines(t, built)
+	for typ, want := range map[int32]int64{11463: 3 + copies, 11466: 2 + copies} {
+		ns := nodesOf(built, typ)
+		require.Len(t, ns, 1, "type %d", typ)
+		require.Equal(t, industry.KindManufacturing, ns[0].Kind)
+		require.Equal(t, want, ns[0].Demand, "type %d", typ)
+		require.Equal(t, int64(-1), buyQty(built, typ))
+	}
+	for _, typ := range []int32{3812, 11463, 11466} {
+		var mo int
+		for _, w := range r.Warnings {
+			if w.Code == "market_only" && w.TypeID == typ {
+				mo++
+			}
+		}
+		want := 0
+		if d.IsMarketOnly(typ) {
+			want = 1
+		}
+		require.Equal(t, want, mo, "type %d", typ)
+	}
+}
+
+// requireUniqueBuyLines checks that no type has two buy lines and that each
+// market-only line has exactly one market_only warning.
+func requireUniqueBuyLines(t *testing.T, r *industry.PlanResult) {
+	t.Helper()
+	seen := map[int32]bool{}
 	for _, b := range r.BuyList {
-		switch b.TypeID {
-		case 3812:
-			require.Equal(t, int64(20), b.Quantity)
-		case 11463, 11466:
-			require.Equal(t, int64(1), b.Quantity)
+		require.False(t, seen[b.TypeID], "type %d has two buy lines", b.TypeID)
+		seen[b.TypeID] = true
+	}
+	mo := map[int32]int{}
+	for _, w := range r.Warnings {
+		if w.Code == "market_only" {
+			mo[w.TypeID]++
+		}
+	}
+	for _, b := range r.BuyList {
+		if b.MarketOnly {
+			require.Equal(t, 1, mo[b.TypeID], "type %d", b.TypeID)
 		}
 	}
 }

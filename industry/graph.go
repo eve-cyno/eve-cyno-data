@@ -217,13 +217,14 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		if !ok {
 			gn.node.MarketOnly = d.IsMarketOnly(id)
 			// A leaf the policy or a decision bought still has a key a
-			// decision to build can use.
+			// decision to build can use. A market-only type has none: the pack
+			// builder lists only types with no producer as market-only, and
+			// the guard keeps a hand-made pack from contradicting that. A
+			// schematic producer has activity 0, the key of a planetary
+			// product.
 			if !gn.node.MarketOnly {
 				if rp, ok := pick(id, false); ok {
-					k := NodeKey{id, 0}
-					if rp.Kind != ProducerSchematic {
-						k.Activity = ActivityID(rp.Activity)
-					}
+					k := NodeKey{id, ActivityID(rp.Activity)}
 					gn.node.Rebuild = &k
 				}
 			}
@@ -263,6 +264,18 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		}
 		return gn
 	}
+	// buildCopy is the copy node of a Tech I blueprint. Its copy materials
+	// (SDE activity 5, for example 13000's Data Sheets and R.Db) are material
+	// inputs like any other, so their demand meets the demand of the same type
+	// from elsewhere in the plan on one node.
+	buildCopy := func(bp int32) *gnode {
+		gn := &gnode{node: GraphNode{TypeID: bp, Activity: ActCopy, Kind: KindCopy}}
+		cr, _ := d.CopyRecipe(bp)
+		for _, m := range cr.Mats {
+			addEdge(gn, keyOf(m.Type), EdgeMaterial)
+		}
+		return gn
+	}
 	get := func(k NodeKey) *gnode {
 		if gn, ok := nodes[k]; ok {
 			return gn
@@ -272,7 +285,7 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		case ActInvention:
 			gn = buildInvention(k.Type)
 		case ActCopy:
-			gn = &gnode{node: GraphNode{TypeID: k.Type, Activity: ActCopy, Kind: KindCopy}}
+			gn = buildCopy(k.Type)
 		default:
 			gn = buildProduct(k.Type)
 		}
