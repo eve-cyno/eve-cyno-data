@@ -395,7 +395,10 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 	}
 	chosen := map[string]map[int32]pick{} // kind -> rig -> its strongest row
 	if _, ok := d.types[productTypeID]; !ok {
-		warn[warnProduct] = true
+		// A copy job is keyed by its blueprint, which is not a product type.
+		if activity != 5 {
+			warn[warnProduct] = true
+		}
 	} else if len(installed) > 0 {
 		secKnown := f.Security == "high" || f.Security == "low" || f.Security == "null"
 		if !secKnown {

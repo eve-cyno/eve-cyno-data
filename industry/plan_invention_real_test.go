@@ -206,6 +206,26 @@ func TestCopyNodeIshtar(t *testing.T) {
 	}
 	require.Equal(t, int64(216), buyQty(r, 20410))
 	require.Equal(t, int64(27), r.Totals.InventionAttempts)
+	for _, j := range cj {
+		require.Equal(t, []industry.PlanQty{{TypeID: 971, Quantity: 1}}, j.Outputs)
+	}
+	for _, w := range r.Warnings {
+		require.NotEqual(t, "product_type_unknown", w.Code, "a blueprint is not a product type")
+	}
+}
+
+func TestInventionOutputsAreMaximumYieldIshtar(t *testing.T) {
+	// The Outputs of an invention job are the maximum yield: runs x runs per
+	// copy, as if every attempt succeeded. The node's Produced is the
+	// expectation: 10 copies of 1 run. 3 jobs of 9 attempts give 27.
+	r, n := ishtarInvention(t, nil)
+	var sum int64
+	for _, j := range inventionJobs(r) {
+		require.Equal(t, []industry.PlanQty{{TypeID: 12006, Quantity: 9}}, j.Outputs)
+		sum += j.Outputs[0].Quantity
+	}
+	require.Equal(t, int64(27), sum)
+	require.Equal(t, int64(10), n.Produced)
 }
 
 func TestCopyNodeIshtarScienceOnly(t *testing.T) {

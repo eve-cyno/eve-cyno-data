@@ -485,6 +485,7 @@ func TestCopyNodeMini(t *testing.T) {
 		require.Equal(t, int32(2001), j.BlueprintTypeID)
 		require.Equal(t, fmt.Sprintf("2001:5:%d", i+1), j.ID)
 		require.Empty(t, j.Inputs)
+		require.Equal(t, []PlanQty{{2001, 1}}, j.Outputs)
 	}
 	ij := jobsOf(r, 2003)
 	require.Len(t, ij, 2)
@@ -498,6 +499,7 @@ func TestCopyNodeMini(t *testing.T) {
 	}
 	require.Equal(t, int64(8), inventionNode(t, r).Runs)
 	require.Equal(t, int64(8), r.Totals.InventionAttempts)
+	require.Empty(t, warnCodes(r, "product_type_unknown"), "a blueprint is not a product type")
 	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
 }
 
@@ -598,4 +600,116 @@ func TestCopySplitWithDecryptorAndOutputs(t *testing.T) {
 			require.Equal(t, int64(0), n.Surplus)
 		}
 	}
+}
+
+// copyConsumers checks the copy contract: every invention job that runs
+// consumes exactly one copy job of its blueprint with as many runs, and every
+// copy job has exactly one consumer.
+func copyConsumers(t *testing.T, r *PlanResult) {
+	t.Helper()
+	copies := map[string]PlanJob{}
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			copies[j.ID] = j
+		}
+	}
+	require.NotEmpty(t, copies)
+	used := map[string][]string{}
+	for _, j := range r.Jobs {
+		if j.Activity != 8 || j.Runs == 0 {
+			continue
+		}
+		var mine []PlanJob
+		for _, dep := range j.DependsOn {
+			if c, ok := copies[dep]; ok {
+				mine = append(mine, c)
+				used[dep] = append(used[dep], j.ID)
+			}
+		}
+		require.Len(t, mine, 1, "invention job %s consumes exactly one copy", j.ID)
+		require.Equal(t, mine[0].Runs, j.Runs, "invention job %s runs match copy %s", j.ID, mine[0].ID)
+	}
+	for id := range copies {
+		require.Len(t, used[id], 1, "copy %s has exactly one consumer", id)
+	}
+}
+
+func TestCopyOneBlueprintTwoInventionsMini(t *testing.T) {
+	// Blueprint 2001 invents two T2 blueprints, 2003 and 2004 (1003 and 1004
+	// are their products). 1003 x 7: 7 copies, P 91/240, attempts
+	// ceil(7 x 240 / 91) = 19, copy limit 5 gives 5, 5, 5, 4. 1004 x 3: 8
+	// attempts, 4 and 4. The copy node of 2001 is demanded 27 runs and cuts
+	// exactly the invention jobs' sizes: 5, 5, 5, 4, 4, 4, so each invention
+	// job has its own copy of its own size.
+	d := patchedPack(t, func(tree map[string]any) {
+		tree["Types"] = append(tree["Types"].([]any),
+			map[string]any{"ID": 1004, "Group": 100, "Category": 10, "Name": "Mini T2 Product B"},
+			map[string]any{"ID": 2004, "Group": 104, "Category": 9, "Name": "Mini T2 Blueprint B"})
+		bp := blueprintOf(tree, 2001)
+		bp["MaxRuns"] = float64(5)
+		inv := activityOf(bp, 8)
+		inv["Prods"] = append(inv["Prods"].([]any), map[string]any{"Type": 2004, "N": 1})
+		tree["Blueprints"] = append(tree["Blueprints"].([]any), map[string]any{"ID": 2004, "MaxRuns": 10, "Acts": []any{
+			map[string]any{"ID": 1, "Time": 1200, "Mats": []any{map[string]any{"Type": 3006, "N": 4}},
+				"Prods": []any{map[string]any{"Type": 1004, "N": 1}}, "ProbE4": 0}}})
+	})
+	in := miniInput(Target{1003, 7}, Target{1004, 3})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	copyConsumers(t, r)
+	var cruns, iruns [][2]any
+	for _, j := range r.Jobs {
+		switch j.Activity {
+		case 5:
+			cruns = append(cruns, [2]any{j.ID, j.Runs})
+		case 8:
+			iruns = append(iruns, [2]any{j.ID, j.Runs})
+		}
+	}
+	require.Equal(t, [][2]any{{"2001:5:1", int64(5)}, {"2001:5:2", int64(5)}, {"2001:5:3", int64(5)},
+		{"2001:5:4", int64(4)}, {"2001:5:5", int64(4)}, {"2001:5:6", int64(4)}}, cruns)
+	require.Equal(t, [][2]any{{"2003:8:1", int64(5)}, {"2003:8:2", int64(5)}, {"2003:8:3", int64(5)},
+		{"2003:8:4", int64(4)}, {"2004:8:1", int64(4)}, {"2004:8:2", int64(4)}}, iruns)
+	for _, n := range r.Nodes {
+		if n.Kind == KindCopy {
+			require.Equal(t, int64(27), n.Demand)
+			require.Equal(t, int64(27), n.Runs)
+		}
+	}
+	for _, j := range r.Jobs {
+		if j.Activity == 5 {
+			require.Equal(t, []PlanQty{{2001, 1}}, j.Outputs)
+		}
+	}
+}
+
+func TestInventorWithoutCopyRecipeConsumesItMini(t *testing.T) {
+	// A copy activity of time 0 is no copy recipe (the loader skips it). The
+	// inventor 2001 is then consumed by each attempt, like a relic: 8
+	// attempts take 8 of it, a buy line, no copy node, one warning
+	// copy_recipe_missing, and the invention job waits for nothing.
+	d := patchedPack(t, func(tree map[string]any) {
+		activityOf(blueprintOf(tree, 2001), 5)["Time"] = float64(0)
+		tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": 2001, "Group": 104, "Category": 9, "Name": "Mini T1 Blueprint"})
+	})
+	in := miniInput(Target{1003, 3})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	require.Equal(t, int64(8), inventionNode(t, r).Invention.Attempts)
+	require.Equal(t, int64(8), buyOf(r.BuyList, 2001))
+	require.Equal(t, int64(64), buyOf(r.BuyList, 3005))
+	ij := jobsOf(r, 2003)
+	require.Len(t, ij, 1)
+	require.Equal(t, int64(8), qtyOf(ij[0].Inputs, 2001))
+	require.Empty(t, ij[0].DependsOn)
+	for _, n := range r.Nodes {
+		require.NotEqual(t, KindCopy, n.Kind)
+	}
+	require.Empty(t, jobsOf(r, 2001))
+	ws := warnCodes(r, "copy_recipe_missing")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(2001), ws[0].TypeID)
+	require.Empty(t, warnCodes(r, "blueprint_assumed"))
 }

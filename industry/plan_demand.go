@@ -63,9 +63,12 @@ type planner struct {
 	byType   map[int32]int // node by type id; invention and copy nodes are not in it
 	copyByBP map[int32]int // copy node by Tech I blueprint id
 	invByBP  map[int32]int
-	demand   []int64
-	nodeJobs [][]string
-	deps     []depRec
+	// copySizes are the copy runs of each Tech I blueprint, in the order the
+	// invention jobs that consume them are planned: one entry per copy job.
+	copySizes map[int32][]int64
+	demand    []int64
+	nodeJobs  [][]string
+	deps      []depRec
 }
 
 func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
@@ -78,12 +81,13 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 			Nodes:   make([]PlanNode, 0, len(g.Nodes)),
 			Jobs:    []PlanJob{}, BuyList: []BuyItem{}, Surplus: []PlanQty{},
 		},
-		warns:    warnSet{},
-		byType:   map[int32]int{},
-		copyByBP: map[int32]int{},
-		invByBP:  map[int32]int{},
-		nodeJobs: make([][]string, len(g.Nodes)),
-		rules:    map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(RuleTie)},
+		warns:     warnSet{},
+		byType:    map[int32]int{},
+		copyByBP:  map[int32]int{},
+		invByBP:   map[int32]int{},
+		copySizes: map[int32][]int64{},
+		nodeJobs:  make([][]string, len(g.Nodes)),
+		rules:     map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(RuleTie)},
 	}
 	for i, n := range g.Nodes {
 		switch n.Kind {

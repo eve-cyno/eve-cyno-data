@@ -191,7 +191,13 @@ func Expand(d *Data, targets []Target, o ExpandOptions) (*Graph, error) {
 		if o.Decryptor != 0 {
 			addEdge(gn, keyOf(o.Decryptor), EdgeMaterial)
 		}
-		addEdge(gn, NodeKey{inv.BlueprintID, ActCopy}, EdgeBlueprint)
+		if _, ok := d.CopyRecipe(inv.BlueprintID); ok {
+			addEdge(gn, NodeKey{inv.BlueprintID, ActCopy}, EdgeBlueprint)
+		} else {
+			// No copy activity (a Tech III relic): each attempt consumes the
+			// inventor itself, a plain material.
+			addEdge(gn, keyOf(inv.BlueprintID), EdgeMaterial)
+		}
 		return gn
 	}
 	get := func(k NodeKey) *gnode {

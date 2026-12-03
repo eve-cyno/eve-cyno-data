@@ -188,20 +188,29 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 	pn.Produced = produced
 	pn.Surplus = pn.Produced - dem
 	pn.Invention = &PlanInventionInfo{ProbNum: num, ProbDen: den, Copies: copies, Attempts: attempts}
-	// One invention job per Tech I copy: the copy node splits the attempts
-	// into copies of at most the blueprint's copy limit, and each copy feeds
-	// one job of as many attempts as it has runs.
+	// One invention job per Tech I copy: this node splits its attempts into
+	// copies of at most the blueprint's copy limit and records the sizes in
+	// copySizes, in job order. The copy node cuts exactly those sizes, so each
+	// job consumes one copy with as many runs as it has attempts, also when
+	// several T2 blueprints share one inventor. An inventor with no copy
+	// recipe (a relic) is consumed by each attempt instead.
 	cr, hasCopy := p.d.CopyRecipe(pr.BlueprintID)
+	if !hasCopy {
+		p.warns.add("copy_recipe_missing", pr.BlueprintID, "",
+			"the pack has no copy activity for this inventor (a relic, for example); each attempt consumes one of it")
+	}
 	sizes := splitBalanced(attempts, cr.MaxRuns)
 	if len(sizes) == 0 {
 		sizes = []int64{0}
 	}
 	copyIdx, copyNode := p.copyByBP[pr.BlueprintID]
+	offset := len(p.copySizes[pr.BlueprintID])
 	if copyNode && hasCopy && attempts > 0 {
 		if p.demand[copyIdx] > math.MaxInt64-attempts {
 			return badf("demand for blueprint %d leaves int64", pr.BlueprintID)
 		}
 		p.demand[copyIdx] += attempts
+		p.copySizes[pr.BlueprintID] = append(p.copySizes[pr.BlueprintID], sizes...)
 	}
 	for i, runs := range sizes {
 		job := PlanJob{
@@ -215,11 +224,17 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 		}
 		var ins []PlanQty
 		for _, q := range pr.Inputs {
+			if q.Type == pr.BlueprintID {
+				continue // the Tech I original is consumed by the copy, not listed
+			}
 			n, ok := mulChecked(runs, q.N)
 			if !ok {
 				return badf("type %d invention input %d quantity leaves int64", gn.TypeID, q.Type)
 			}
 			ins = append(ins, PlanQty{q.Type, n})
+		}
+		if !hasCopy && runs > 0 {
+			ins = append(ins, PlanQty{pr.BlueprintID, runs})
 		}
 		if in.Invention.DecryptorTypeID != 0 {
 			ins = append(ins, PlanQty{in.Invention.DecryptorTypeID, runs})
@@ -228,7 +243,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) error {
 			return err
 		}
 		if copyNode && hasCopy && runs > 0 {
-			p.deps[len(p.deps)-1].after = fmt.Sprintf("%d:5:%d", pr.BlueprintID, i+1)
+			p.deps[len(p.deps)-1].after = fmt.Sprintf("%d:5:%d", pr.BlueprintID, offset+i+1)
 		}
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)
@@ -271,15 +286,16 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) error {
 		"no blueprint snapshot lists this Tech I original; it is assumed owned at ME 0 TE 0 and costs nothing in the totals")
 	cr, ok := p.d.CopyRecipe(gn.TypeID)
 	if !ok {
-		p.warns.add("copy_recipe_missing", gn.TypeID, "", "the pack has no copy activity for this blueprint; no copy job planned")
-		return nil
+		return nil // Expand makes no copy node without a copy recipe; invent warns
 	}
 	terms := p.d.FacilityTerms(gn.TypeID, 5, in.Manufacturing, 0, 0, in.Skills)
 	for _, w := range terms.Warnings {
 		p.warns.add(w, gn.TypeID, "", "from the facility terms")
 	}
 	pn.Runs, pn.UnitsPerRun, pn.Produced = dem, 1, dem
-	for i, runs := range splitBalanced(dem, cr.MaxRuns) {
+	// The copies are the sizes of the invention jobs that consume them, so
+	// each job has one copy of its own runs.
+	for i, runs := range p.copySizes[gn.TypeID] {
 		job := PlanJob{
 			ID: fmt.Sprintf("%d:5:%d", gn.TypeID, i+1), TypeID: gn.TypeID, Activity: 5,
 			BlueprintTypeID: gn.TypeID, Runs: runs,

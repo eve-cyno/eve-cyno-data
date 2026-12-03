@@ -86,7 +86,9 @@ type PlanPad struct {
 	Slack         int64   `json:"slack"`
 }
 
-// PlanJob is one industry job.
+// PlanJob is one industry job. The Outputs of an invention job are its
+// maximum yield, runs x runs per copy, as if every attempt succeeded;
+// PlanNode.Produced is the expectation.
 type PlanJob struct {
 	ID              string       `json:"id"`
 	TypeID          int32        `json:"typeId"`

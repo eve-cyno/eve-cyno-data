@@ -245,6 +245,20 @@ func TestInventionListingT1BlueprintAsMaterial(t *testing.T) {
 	for _, n := range g.Nodes {
 		require.False(t, n.Kind == KindLeaf && (n.TypeID == 2001 || n.TypeID == 2002), "T1 original is not a leaf")
 	}
+	// The plan consumes no such material either: not as an invention job
+	// input, not on the buy list.
+	in := miniInput(Target{1003, 3})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	r, err := Plan(d, in)
+	require.NoError(t, err)
+	ij := jobsOf(r, 2003)
+	require.NotEmpty(t, ij)
+	for _, j := range ij {
+		require.Equal(t, int64(-1), qtyOf(j.Inputs, 2001), "T1 original is no invention job input")
+		require.Equal(t, int64(-1), qtyOf(j.Inputs, 2002))
+	}
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 2001))
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 2002))
 }
 
 func TestDepthIgnoresInventionEdges(t *testing.T) {
