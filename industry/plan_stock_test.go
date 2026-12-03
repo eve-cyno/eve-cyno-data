@@ -438,6 +438,26 @@ func TestHaulSkipsDeliveredWIP(t *testing.T) {
 	}, r.HaulList)
 }
 
+// The keep claim comes off the front of the WIP sources, so the inner demand
+// is hauled from the later job, not from the first job's place.
+func TestHaulSkipsKeepWIPOffset(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.Manufacturing.PlaceID = placeC
+	in.Targets = append(in.Targets, TargetInput{3001, 10, GoalKeep})
+	in.StockPlaces = []int64{placeA, placeB}
+	snap := Snapshots{
+		WIP: map[string]WIPEntry{
+			"3001:1:1": {Done: 10, Place: placeA},
+			"3001:1:2": {Done: 200, Place: placeB},
+		},
+	}
+	r := planSnap(t, in, snap)
+	require.Equal(t, []HaulItem{
+		{TypeID: 3001, From: placeB, To: placeC, Quantity: 158},
+	}, r.HaulList)
+}
+
 // A node that stock or WIP meets in full makes no runs and reports no
 // blueprint, even with an owned original.
 func TestOwnedBlueprintWithoutRuns(t *testing.T) {

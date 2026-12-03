@@ -67,8 +67,9 @@ type HaulItem struct {
 }
 
 // wipKey reads a WIP job key "<typeId>:<activity>:<ordinal>". Each part must
-// be the canonical decimal of its number (no sign, no leading zero), so one
-// job has one key: "1001:1:01" or "+1001:1:1" would count a job twice.
+// be the canonical decimal of its number (no "+" sign, no leading zero, no
+// "-0"), so one job has one key: "1001:1:01" or "+1001:1:1" would count a job
+// twice. A plain negative such as "-5" round-trips and is accepted.
 func wipKey(s string) (typ int32, act int8, ok bool) {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 {

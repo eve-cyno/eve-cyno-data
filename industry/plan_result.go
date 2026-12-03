@@ -59,7 +59,9 @@ type PlanNode struct {
 	// Key is the node key a decision uses to build a leaf the plan bought:
 	// "<typeId>:1" for a manufactured type, "<typeId>:0" for a planetary
 	// product. Set only on such leaves.
-	Key       *NodeKey           `json:"key,omitempty"`
+	Key *NodeKey `json:"key,omitempty"`
+	// ME and TE are the levels of the first job's blueprint. When stock covers
+	// all demand (no runs, Blueprint nil) they still show the owned original's levels.
 	ME        *int64             `json:"me,omitempty"`
 	TE        *int64             `json:"te,omitempty"`
 	Invention *PlanInventionInfo `json:"invention,omitempty"`
