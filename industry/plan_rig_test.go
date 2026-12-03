@@ -400,7 +400,7 @@ func TestRigPickOverflowRowBlocks(t *testing.T) {
 	f := Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001}, Security: "null"}
 	for _, mode := range []RigOverlap{"", RigOverlapMultiply, RigOverlapSum, RigOverlapStrongest} {
 		tm := d.FacilityTermsOpt(1001, 1, f, 0, 0, Skills{}, TermOptions{Overlap: mode})
-		require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{5001}}}, tm.NonPositive, "%q", mode)
+		require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{5001}, Overflow: true}}, tm.NonPositive, "%q", mode)
 		require.Nil(t, tm.Material.RigFactorsE10, "%q", mode)
 	}
 }
@@ -418,7 +418,7 @@ func TestRigStrongestNamesOverflowRig(t *testing.T) {
 	})
 	f := Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001, 5002}, Security: "null"}
 	tm := d.FacilityTermsOpt(1001, 1, f, 0, 0, Skills{}, TermOptions{Overlap: RigOverlapStrongest})
-	require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{5002}}}, tm.NonPositive)
+	require.Equal(t, []RigOverlapNote{{Kind: "material", RigTypeIDs: []int32{5002}, Overflow: true}}, tm.NonPositive)
 	require.Equal(t, []int32{5002}, tm.RigTypeIDs)
 	require.Nil(t, tm.Material.RigFactorsE10)
 }
@@ -439,4 +439,34 @@ func termBonusSum(rs []PlanRigTerm) int64 {
 		n += r.BonusE4
 	}
 	return n
+}
+
+// A bonus x security product past int64 blocks like a factor at or below
+// zero, but the detail does not say "at or below zero".
+func TestRigOverflowWording(t *testing.T) {
+	pack := patchedPack(t, func(tree map[string]any) {
+		rigPlanPatch(tree)
+		for _, a := range tree["Attrs"].([]any) {
+			if m := a.(map[string]any); m["Type"] == 5001.0 && m["Attr"] == 2594.0 {
+				m["E4"] = bigRigBonus
+			}
+		}
+	})
+	in := miniInput(Target{1001, 10})
+	in.Manufacturing = Facility{StructureTypeID: 6001, RigTypeIDs: []int32{5001}, Security: "null"}
+	r, err := Plan(pack, in, Snapshots{})
+	require.NoError(t, err)
+	ws := warnCodes(r, "rig_factor_nonpositive")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "outside the range (0, int64)")
+	require.NotContains(t, ws[0].Detail, "at or below zero")
+	// a plain non-positive factor keeps its wording
+	pack = patchedPack(t, func(tree map[string]any) { rigPlanPatch(tree); strongRigs(tree) })
+	in.Manufacturing.RigTypeIDs = []int32{5001, 5002}
+	in.RigOverlap = RigOverlapSum
+	r, err = Plan(pack, in, Snapshots{})
+	require.NoError(t, err)
+	ws = warnCodes(r, "rig_factor_nonpositive")
+	require.Len(t, ws, 1)
+	require.Contains(t, ws[0].Detail, "at or below zero")
 }

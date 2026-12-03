@@ -72,3 +72,26 @@ func TestFableJobsCarryMaterialAndTimeBlocks(t *testing.T) {
 	require.NotZero(t, withRigs, "no job with rigs: the test proves nothing")
 	require.NotZero(t, withSkills)
 }
+
+// Invention (8), copy (5), ME research (4) and TE research (3) jobs have no
+// ME or TE of their own: their material.me and time.te are 0 (plan T5).
+func TestInventionCopyResearchJobsCarryZeroMeTe(t *testing.T) {
+	r := realInventionWith(t, func(in *industry.PlanInput) {
+		in.ME, in.TE = 10, 20
+		in.Research = []industry.ResearchRequest{
+			{Blueprint: 971, Activity: 3, FromLevel: 0, ToLevel: 1},
+			{Blueprint: 971, Activity: 4, FromLevel: 0, ToLevel: 1}}
+	}, industry.Target{TypeID: 11176, Quantity: 11})
+	seen := map[int8]int{}
+	for _, j := range r.Jobs {
+		switch j.Activity {
+		case 3, 4, 5, 8:
+			seen[j.Activity]++
+			require.Zero(t, j.Material.ME, j.ID)
+			require.Zero(t, j.Time.TE, j.ID)
+		}
+	}
+	for _, act := range []int8{3, 4, 5, 8} {
+		require.NotZero(t, seen[act], "no job of activity %d: the test proves nothing", act)
+	}
+}

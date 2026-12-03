@@ -40,10 +40,18 @@ func (p *planner) rigGuard(typeID int32, act int8, terms Terms) *blockErr {
 	return block("rig_factor_nonpositive", "%s", p.nonPositiveText(typeID, act, terms.NonPositive)+"; the node has no job")
 }
 
-// nonPositiveText names the node and the rigs of a rig factor at or below zero.
+// nonPositiveText names the node and the rigs of a rig factor at or below
+// zero; a bonus x security product past int64 gets its own wording.
 func (p *planner) nonPositiveText(typeID int32, act int8, nps []RigOverlapNote) string {
-	return fmt.Sprintf("node %d:%d: the rigs (%s) give a rig factor at or below zero under rigOverlap=%s",
-		typeID, act, overlapText(nps), p.overlapSetting())
+	what := "a rig factor at or below zero"
+	for _, n := range nps {
+		if n.Overflow {
+			what = "a rig factor outside the range (0, int64)"
+			break
+		}
+	}
+	return fmt.Sprintf("node %d:%d: the rigs (%s) give %s under rigOverlap=%s",
+		typeID, act, overlapText(nps), what, p.overlapSetting())
 }
 
 // termWarnings adds the warnings of a job's facility terms. The rig_overlap

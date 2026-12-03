@@ -169,6 +169,9 @@ type RigMatch struct {
 type RigOverlapNote struct {
 	Kind       string
 	RigTypeIDs []int32
+	// Overflow marks a NonPositive note whose cause is a bonus x security
+	// product past int64, not a factor at or below zero.
+	Overflow bool
 }
 
 // Terms is the modifier set of one job at one facility. CostE4 is the
@@ -620,6 +623,7 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			}
 		}
 		factors, ok := rigFactors(products, o.Overlap)
+		over0 := over // before the strongest-only branch reuses over as an index
 		if over >= 0 {
 			factors, ok = nil, false // a bonus x sec past int64: blocked like a factor at or below zero
 		}
@@ -632,7 +636,7 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 			rigs = []pick{rigs[over]}
 		}
 		if !ok {
-			note := RigOverlapNote{Kind: kind}
+			note := RigOverlapNote{Kind: kind, Overflow: over0 >= 0}
 			for _, p := range rigs {
 				note.RigTypeIDs = append(note.RigTypeIDs, p.rig)
 			}

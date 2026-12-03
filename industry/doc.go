@@ -186,8 +186,8 @@
 // facility_activity_unsupported, supercap_requires_sotiyo,
 // capital_requires_35881, reaction_highsec and rig_factor_nonpositive (a
 // material or time rig factor at or below zero: the node, or the research
-// job, is not planned). Four keep the jobs in place and only mark the cost
-// incomplete: price_missing, fee_incomplete, index_missing and
+// job, is not planned). Five keep the jobs in place and only mark the cost
+// incomplete: price_missing, adjusted_price_missing, fee_incomplete, index_missing and
 // invention_probability_zero. rig_factor_nonpositive on the cost rigs does
 // the same: the job keeps its place and has no fee.
 //

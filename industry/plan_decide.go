@@ -163,7 +163,7 @@ func (c *decider) notes(p *planner) {
 		}
 	}
 	for k := range c.priced {
-		p.warns.add("cheapest_price_only", k.Type, "", "cheapest compared market prices only; it ignores job fees, structure and rig bonuses and owned ME")
+		p.warns.addNode("cheapest_price_only", k.Type, k, "", "cheapest compared market prices only; it ignores job fees, structure and rig bonuses and owned ME")
 	}
 }
 

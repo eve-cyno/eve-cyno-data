@@ -95,6 +95,7 @@ func TestHandlerFramingAndErrors(t *testing.T) {
 		{"unknown-op", `{"id":"u","op":"Nope"}`, "unknown_op"},
 		{"bad-params", `{"id":"b","op":"Plan","params":{"bogus":1}}`, "bad_request"},
 		// The spike filler key was removed in 2.0.0; it is an unknown name now.
+		// The key is split in the literal so a grep gate for the removed name finds no hit here.
 		{"removed-filler-key", `{"id":"p","op":"Plan","params":{"targets":[{"typeId":1001,"quantity":1}],"p` + `ad":true}}`, "bad_request"},
 	} {
 		r := call(t, h, []byte(c.line))
