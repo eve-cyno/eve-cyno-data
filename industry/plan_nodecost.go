@@ -136,17 +136,23 @@ func (p *planner) nodeBuyCost(i int) *int64 {
 	return &v
 }
 
-// chosenCost is the cost node i chose: its BuyCost when it is a leaf (or, in
-// pass 1, when it would be bought), else its BuildCost; nil for a blocked node.
+// chosenCost is the cost node i chose: its BuyCost when it is bought, else its
+// BuildCost; nil for a blocked node.
 func (p *planner) chosenCost(i int) *int64 {
 	if p.blocked[i] {
 		return nil
 	}
-	n := p.res.Nodes[i]
-	if n.Kind == KindLeaf || (p.dc != nil && p.dc.pass == 1 && (n.Kind == KindManufacturing || n.Kind == KindReaction) && p.dc.pass1Buys(n)) {
+	if p.bought(i) {
 		return p.res.Nodes[i].BuyCost
 	}
 	return p.res.Nodes[i].BuildCost
+}
+
+// bought reports whether node i is bought: a leaf or, in pass 1, a node that
+// would be bought.
+func (p *planner) bought(i int) bool {
+	n := p.res.Nodes[i]
+	return n.Kind == KindLeaf || (p.dc != nil && p.dc.pass == 1 && (n.Kind == KindManufacturing || n.Kind == KindReaction) && p.dc.pass1Buys(n, p.under[i]))
 }
 
 // jobFeesOf sums the fees of a node's jobs; false when a job that pays a fee
@@ -172,7 +178,8 @@ func (p *planner) jobFeesOf(n PlanNode, jobAt map[string]int) (int64, bool) {
 }
 
 // nodeBuildCost is the BuildCost of graph node i: nil for a leaf or a blocked
-// node, and when a fee or an input's chosen cost is missing.
+// node, and when a fee or an input's chosen cost is missing (p.under says
+// whether the cause is below the node).
 func (p *planner) nodeBuildCost(i int, jobAt map[string]int) *int64 {
 	n := p.res.Nodes[i]
 	if p.blocked[i] || n.Kind == KindLeaf {
@@ -202,6 +209,9 @@ func (p *planner) nodeBuildCost(i int, jobAt map[string]int) *int64 {
 		chosen := p.chosenCost(c)
 		dem := p.res.Nodes[c].Demand
 		if chosen == nil || dem <= 0 {
+			// A blocked input, or one built without a BuildCost, is a cause
+			// below the node; a bought input without a price is its own.
+			p.under[i] = p.blocked[c] || (chosen == nil && !p.bought(c))
 			return nil
 		}
 		share, ok := halfUpDiv(new(big.Int).Mul(bi(*chosen), bi(by[c])), bi(dem))

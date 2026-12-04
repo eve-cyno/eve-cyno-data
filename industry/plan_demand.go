@@ -196,11 +196,14 @@ type planner struct {
 	// cur is the graph node decideNodes is deciding, -1 outside it; takes are
 	// the demand edges each graph node pushed (addDemand), left the need of
 	// each one after stock and WIP, and blocked whether it was blocked. The
-	// node cost pass reads them.
+	// node cost pass reads them. under is set by the node cost pass when a
+	// node's BuildCost is nil for a cause below it (an input blocked, or built
+	// without a BuildCost), not its own missing fee or input price.
 	cur     int
 	takes   [][]take
 	left    []int64
 	blocked []bool
+	under   []bool
 	// asg is PlanInput.Assign parsed (validate checked it); facilityFor
 	// reads it.
 	asg assignment
@@ -227,6 +230,7 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		takes:     make([][]take, len(g.Nodes)),
 		left:      make([]int64, len(g.Nodes)),
 		blocked:   make([]bool, len(g.Nodes)),
+		under:     make([]bool, len(g.Nodes)),
 		rules:     map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(RuleTie)},
 	}
 	// validate has rejected an Assign that does not parse.

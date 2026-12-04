@@ -40,6 +40,13 @@ func resolveChoice(dec NodeDecision, has bool, policy Policy, target bool) resol
 // consumer's buildCost takes each input at the cost that input chose, so the
 // inputs are decided before their consumers.
 //
+// Only a node's own missing value is a fallback (price_missing): a missing
+// price of the node, or a missing fee of its jobs or price of an input it
+// buys. A node whose buildCost is nil for a cause below it (an input blocked,
+// or built without a buildCost) builds without a fallback, so pass 2 reports
+// the real cause, as the build policy does. A node blocked in pass 1, or with
+// nothing to buy or build, has nothing to compare and no fallback either.
+//
 // Pass 2 plans again with every decision fixed: the explicit decisions, the
 // policy and the pass-1 choices. Its values are the ones reported. A node
 // bought in pass 2 is a leaf; its buildCost is its pass-1 buildCost a unit
@@ -118,13 +125,14 @@ func cheapestBuy(build, buy *int64) bool {
 
 // pass1Buys reports whether pass 1 counts manufacturing or reaction node n as
 // bought in its consumers' buildCost: a node its decision or the policy buys,
-// or a cheapest node the rule buys.
-func (c *decider) pass1Buys(n PlanNode) bool {
+// or a cheapest node the rule buys. under is set when n's buildCost is nil for
+// a cause below it; such a node builds.
+func (c *decider) pass1Buys(n PlanNode, under bool) bool {
 	r := c.resolve(n.Key)
 	if !r.Fallback {
 		return r.Choice != ChoiceBuild
 	}
-	return cheapestBuy(n.BuildCost, n.BuyCost)
+	return !under && cheapestBuy(n.BuildCost, n.BuyCost)
 }
 
 // fix records the pass-1 choices and costs that pass 2 reads.
@@ -136,9 +144,14 @@ func (c *decider) fix(p1 *planner) {
 		n := p1.res.Nodes[i]
 		k := gn.Key()
 		c.prior[k] = priorCost{build: n.BuildCost, left: p1.left[i]}
-		if c.resolve(k).Fallback {
-			c.fixed[k] = pick{buy: cheapestBuy(n.BuildCost, n.BuyCost), fallback: n.BuildCost == nil || n.BuyCost == nil}
+		if !c.resolve(k).Fallback {
+			continue
 		}
+		if p1.blocked[i] || p1.under[i] || p1.left[i] <= 0 {
+			c.fixed[k] = pick{}
+			continue
+		}
+		c.fixed[k] = pick{buy: cheapestBuy(n.BuildCost, n.BuyCost), fallback: n.BuildCost == nil || n.BuyCost == nil}
 	}
 }
 

@@ -135,6 +135,64 @@ func TestCheapestMissingValue(t *testing.T) {
 	require.Empty(t, warnCodes(r, "price_missing"))
 }
 
+// blockedInputPlan plans the hand tree with each 1001 taking 20,000,000 x
+// 1101 (a reaction of 200 a run). A split of one run a job gives 1101 200,000
+// jobs, past maxJobsPerNode: 1101 is blocked with job_limit in both passes.
+func blockedInputPlan(t *testing.T, policy Policy) *PlanResult {
+	t.Helper()
+	snap := costTreeSnap()
+	snap.AdjustedPrices[1101] = 100
+	in := miniInput(Target{1002, 1})
+	in.Manufacturing = Facility{Security: "high", SystemID: costSystem}
+	in.Reactions = Facility{Security: "low", SystemID: costSystem}
+	in.DefaultPolicy = policy
+	in.Splits = map[NodeKey]SplitPolicy{{1101, 11}: {MaxRuns: 1}}
+	d := costPack(t, 100, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2002), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 1001.0, "N": 2.0})
+		a1 := activityOf(blueprintOf(tree, 2001), 1)
+		a1["Mats"] = append(a1["Mats"].([]any), map[string]any{"Type": 1101.0, "N": 20_000_000.0})
+	})
+	r, err := Plan(d, in, snap)
+	require.NoError(t, err)
+	return r
+}
+
+// A buildCost that is nil because an input is blocked is not a missing price:
+// cheapest builds 1001 (priced at 340.00 ISK), so the plan reports 1101's
+// job_limit as the build policy does, with no price_missing for 1001, none for
+// the blocked 1101 (it has nothing to compare) and no input_not_used for the
+// split of a 1101 a bought 1001 would cut out.
+func TestCheapestKeepsBlockCause(t *testing.T) {
+	r := blockedInputPlan(t, PolicyCheapest)
+	requireBlocked(t, r, "job_limit", 1101)
+	require.Len(t, jobsOf(r, 1001), 1)
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 1001))
+	require.Empty(t, warnCodes(r, "price_missing"))
+	require.Empty(t, warnCodes(r, "input_not_used"))
+
+	b := blockedInputPlan(t, PolicyBuild)
+	ra, err := json.Marshal(r)
+	require.NoError(t, err)
+	rb, err := json.Marshal(b)
+	require.NoError(t, err)
+	require.JSONEq(t, string(rb), string(ra), "cheapest equals build when the only build cost is blocked")
+}
+
+// A node with nothing to buy or build (stock meets its demand) needs no price:
+// cheapest compares nothing and warns nothing.
+func TestCheapestZeroNeedNoPriceMissing(t *testing.T) {
+	r := cheapPlan(t, PriceEntry{}, func(s *Snapshots, in *PlanInput) {
+		delete(s.Prices, 1001)
+		s.Stock = map[int64]map[int32]int64{60003760: {1001: 2}}
+		in.StockPlaces = []int64{60003760}
+	})
+	n := nodeOf(t, r, 1001)
+	require.Equal(t, int64(2), n.Stock)
+	require.Empty(t, jobsOf(r, 1001))
+	require.Empty(t, warnCodes(r, "price_missing"))
+}
+
 // sharedPlan adds a second consumer of 1001: the reaction 1101 takes 10 x
 // 1001 a run and 1002 takes one 1101. A decision buys 1101, so pass 1 (which
 // builds it) sees a need of 12 x 1001 and pass 2 one of 2.
