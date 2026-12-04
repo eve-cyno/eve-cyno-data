@@ -68,5 +68,6 @@ Jobs: 64 (manufacturing 31, reactions 33).
 
 Notes:
 - market_only (7): no SDE source; buy on the market [Meta-Molecular Combiner, LM-Composite Molecular Condenser, AG-Composite Molecular Condenser, CV-Composite Molecular Condenser, AV-Composite Molecular Condenser, and 2 more]
+- Some game rules are modelled but unverified; see the JSON warnings.
 
 Engine 2.0.0, SDE build 3682781_20261110.

@@ -14,7 +14,11 @@ Reaction products bought: none.
 Planetary commodities bought: none.
 
 Jobs: 1 (manufacturing 1).
-Job fees: 29,507.50 ISK (manufacturing index 5.00%, tax 0.25%, SCC 4%).
+Prices are ESI average prices as of 2026-12-04.
+Job fees: 29,507.50 ISK (manufacturing index 5.00%, tax 0.25%, SCC 4.00%).
 Total: 387,707.50 ISK (per unit 387,707.50 ISK).
+
+Notes:
+- Some game rules are modelled but unverified; see the JSON warnings.
 
 Engine 2.0.0, SDE build 3682781_20261110.

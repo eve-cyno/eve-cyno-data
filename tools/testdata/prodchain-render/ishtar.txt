@@ -1,4 +1,4 @@
-Production chain for **Ishtar** (2 runs, 2 units; ME 8, TE 20):
+Production chain for **Ishtar** (2 runs, 2 units; ME 8, TE 4):
 Manufacturing: NPC station; reactions bought; planetary bought.
 
 Buy list:
@@ -34,5 +34,8 @@ Construction Blocks                                  276
 Jobs: 11 (manufacturing 11); 1 extra job from the maximum runs per job.
 
 T2 blueprints are planned at TE 4 because te_level was not given (a typical invented copy).
+
+Notes:
+- Some game rules are modelled but unverified; see the JSON warnings.
 
 Engine 2.0.0, SDE build 3682781_20261110.

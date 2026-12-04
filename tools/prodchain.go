@@ -90,7 +90,7 @@ func getProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[str
 	ri := chainRenderInput{
 		SDE: s, Data: d, Req: res, Plan: plan, Removed: removed, Indices: indices,
 		PricesAsOf: pricesAsOf, IndexAsOf: indexAsOf, SystemName: systemName,
-		WithCost: req.IncludeCost || req.System != "",
+		WithCost: req.IncludeCost,
 	}
 	if snap != nil {
 		if avg, ok := snap.Average[int(res.TypeID)]; ok {

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 	"time"
@@ -52,6 +53,70 @@ func iskHundredths(h int64) string {
 }
 
 func isk(h int64) float64 { return float64(h) / 100 }
+
+// halfUpRatio is HalfUp(prod(xs) / den) for den > 0, exact (the products pass int64).
+func halfUpRatio(den int64, xs ...int64) int64 {
+	n := big.NewInt(1)
+	for _, x := range xs {
+		n.Mul(n, big.NewInt(x))
+	}
+	d := big.NewInt(den)
+	n.Mul(n, big.NewInt(2))
+	n.Add(n, d)
+	n.Div(n, d.Mul(d, big.NewInt(2))) // Euclidean division: floor for a positive divisor
+	return n.Int64()
+}
+
+// chainFee is what the fee line and the cost block show of the plan's job fees. The parts are in
+// hundredths of ISK and add up exactly to the engine's fee.
+type chainFee struct {
+	eiv, index, structure, rig, tax, scc, alpha int64
+	// Percentages weighted by estimated item value.
+	taxPct, sccPct, alphaPct float64
+}
+
+// planFee sums the fee parts of the plan's jobs; nil when no job has a fee. Per job, in hundredths:
+// index = HalfUp(EIV x I), with the structure factor the index part is HalfUp(EIV x I x S), tax, SCC
+// and alpha are each HalfUp(EIV x rate), and the rig part is what is left of the engine's fee for
+// the job, so it carries the exact rig product and the rounding of the job. Per job and in sum the
+// parts add up to Fee.Total exactly.
+func planFee(plan *industry.PlanResult) *chainFee {
+	var fp chainFee
+	var taxN, sccN, alphaN, eivSum float64
+	found := false
+	for _, j := range plan.Jobs {
+		f := j.Fee
+		if f == nil {
+			continue
+		}
+		found = true
+		idx := halfUpRatio(1e4, f.EIV, f.Index)
+		withStruct := halfUpRatio(1e8, f.EIV, f.Index, f.StructureCost)
+		tax := halfUpRatio(1e4, f.EIV, f.Tax)
+		scc := halfUpRatio(1e4, f.EIV, f.SCC)
+		alpha := halfUpRatio(1e4, f.EIV, f.Alpha)
+		fp.eiv += f.EIV
+		fp.index += idx
+		fp.structure += withStruct - idx
+		fp.rig += f.Total - withStruct - tax - scc - alpha
+		fp.tax += tax
+		fp.scc += scc
+		fp.alpha += alpha
+		eivSum += float64(f.EIV)
+		taxN += float64(f.EIV) * float64(f.Tax)
+		sccN += float64(f.EIV) * float64(f.SCC)
+		alphaN += float64(f.EIV) * float64(f.Alpha)
+	}
+	if !found {
+		return nil
+	}
+	if eivSum > 0 {
+		fp.taxPct = taxN / eivSum / 100
+		fp.sccPct = sccN / eivSum / 100
+		fp.alphaPct = alphaN / eivSum / 100
+	}
+	return &fp
+}
 
 func activityName(a int8) string {
 	switch a {
@@ -181,6 +246,7 @@ func renderProductionChain(in chainRenderInput) (string, *ProductionChain) {
 
 	// The root node decides the kind.
 	kind := "blueprint"
+kindLoop:
 	for _, n := range plan.Nodes {
 		if n.TypeID != res.TypeID {
 			continue
@@ -195,7 +261,7 @@ func renderProductionChain(in chainRenderInput) (string, *ProductionChain) {
 		default:
 			continue
 		}
-		break
+		break kindLoop
 	}
 
 	quantity := 0
@@ -214,10 +280,20 @@ func renderProductionChain(in chainRenderInput) (string, *ProductionChain) {
 		Engine: ChainEngine{Version: plan.EngineVersion, SDEBuild: plan.SDEBuild, PackSHA256: plan.PackSHA256},
 	}
 	if kind == "blueprint" {
+		// The levels of the target's own job: a T2 target without levels runs on an assumed copy, an
+		// invented one on the invention's result.
 		me, te := req.ME, req.TE
+		for _, j := range plan.Jobs {
+			if j.TypeID == res.TypeID && j.Activity == 1 {
+				me, te = int(j.ME), int(j.TE)
+				break
+			}
+		}
 		chain.MELevel, chain.TELevel = &me, &te
 	}
-	chain.Facility = chainFacility(in.Data, res.Manufacturing, in.SystemName)
+	if kind != "planetary" {
+		chain.Facility = chainFacility(in.Data, res.Manufacturing, in.SystemName)
+	}
 	if req.Reactions == "build" {
 		chain.ReactionFacility = chainFacility(in.Data, res.Reactions, in.SystemName)
 	}
@@ -338,8 +414,11 @@ func renderProductionChain(in chainRenderInput) (string, *ProductionChain) {
 		}
 	}
 
-	// Cost block.
-	var feeParts *ChainFeeParts
+	// Fees: the fee line shows with a system or with the cost block; the cost block only with include_cost.
+	var fee *chainFee
+	if in.WithCost || in.SystemName != "" {
+		fee = planFee(plan)
+	}
 	if in.WithCost {
 		cost := &ChainCost{Unpriced: unpriced, UnpricedInputs: []string{}, Jobs: len(plan.Jobs)}
 		if cost.Unpriced == nil {
@@ -364,44 +443,19 @@ func renderProductionChain(in chainRenderInput) (string, *ProductionChain) {
 			ci := float64(v) / 10000
 			cost.ReactionCostIndex = &ci
 		}
-		var fp ChainFeeParts
-		anyFee := false
-		var taxNum, eivSum int64
-		for _, j := range plan.Jobs {
-			f := j.Fee
-			if f == nil {
-				continue
-			}
-			anyFee = true
-			eiv := isk(f.EIV)
-			idx := eiv * float64(f.Index) / 1e4
-			withStruct := idx * float64(f.StructureCost) / 1e4
-			withRig := withStruct * float64(f.RigCost) / 1e4
-			fp.EIV += eiv
-			fp.Index += idx
-			fp.StructureCost += withStruct - idx
-			fp.RigCost += withRig - withStruct
-			fp.Tax += eiv * float64(f.Tax) / 1e4
-			fp.SCC += eiv * float64(f.SCC) / 1e4
-			fp.Alpha += eiv * float64(f.Alpha) / 1e4
-			taxNum += f.EIV * f.Tax
-			eivSum += f.EIV
-		}
-		if anyFee {
-			feeParts = &fp
-			cost.FeeParts = feeParts
-			e := fp.EIV
+		if fee != nil {
+			cost.FeeParts = &ChainFeeParts{EIV: isk(fee.eiv), Index: isk(fee.index), StructureCost: isk(fee.structure),
+				RigCost: isk(fee.rig), Tax: isk(fee.tax), SCC: isk(fee.scc), Alpha: isk(fee.alpha)}
+			e := isk(fee.eiv)
 			cost.EstimatedItemValue = &e
-			if eivSum > 0 {
-				cost.FacilityTaxPct = float64(taxNum) / float64(eivSum) / 100
-			}
+			cost.FacilityTaxPct = fee.taxPct
 		}
 		if pc := plan.Totals.Cost; pc != nil {
 			if hasValue {
 				v := isk(pc.Buy)
 				cost.MaterialsValue = &v
 			}
-			if anyFee {
+			if fee != nil {
 				v := isk(pc.Fees)
 				cost.JobFee = &v
 			}
@@ -418,7 +472,7 @@ func renderProductionChain(in chainRenderInput) (string, *ProductionChain) {
 		chain.Cost = cost
 	}
 
-	return chainAnswerText(in, chain, names, counts, extra, blocking), chain
+	return chainAnswerText(in, chain, names, counts, extra, blocking, fee), chain
 }
 
 // planetarySteps builds the PI steps from the plan's schematic nodes, highest tier first.
@@ -466,7 +520,7 @@ func planetarySteps(s *sde.SDE, plan *industry.PlanResult, names map[int]string)
 }
 
 // chainAnswerText is the answer text of a rendered chain.
-func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]string, counts map[string]int, extraJobs int, blocking string) string {
+func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]string, counts map[string]int, extraJobs int, blocking string, fee *chainFee) string {
 	var out []string
 	for _, rp := range in.Removed {
 		out = append(out, rp.Message)
@@ -488,15 +542,19 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 	}
 	out = append(out, head+"):")
 
-	fac := "Manufacturing: " + facilityText(chain.Facility)
-	if chain.Kind == "planetary" {
-		fac = "Planetary: made from the schematics below"
-	} else if chain.Kind == "reaction" && chain.ReactionFacility != nil {
+	var fac string
+	switch {
+	case chain.Kind == "planetary":
+		fac = "Planetary: made from the schematics below, no facility"
+	case chain.Kind == "reaction" && chain.ReactionFacility != nil:
 		fac = "Reactions: " + facilityText(chain.ReactionFacility)
-	} else if chain.ReactionFacility != nil {
-		fac += "; reactions built at " + facilityText(chain.ReactionFacility)
-	} else {
-		fac += "; reactions bought"
+	default:
+		fac = "Manufacturing: " + facilityText(chain.Facility)
+		if chain.ReactionFacility != nil {
+			fac += "; reactions built at " + facilityText(chain.ReactionFacility)
+		} else {
+			fac += "; reactions bought"
+		}
 	}
 	if chain.Kind != "planetary" {
 		if chain.Policies.PI == "build" {
@@ -537,6 +595,12 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 		}
 	}
 	valueCol := in.WithCost
+	buyCost := map[int]int64{} // hundredths from the plan, no float round trip
+	for _, b := range in.Plan.BuyList {
+		if b.Cost != nil {
+			buyCost[int(b.TypeID)] = *b.Cost
+		}
+	}
 	section := func(title string, ms []ChainMaterial, showNone bool) {
 		if len(ms) == 0 {
 			if showNone {
@@ -554,8 +618,8 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 			l := fmt.Sprintf("%-40s %s", m.Name, commaSep(m.Quantity, 15))
 			if valueCol {
 				v := ""
-				if m.Value != nil {
-					v = iskHundredths(int64(*m.Value*100 + 0.5))
+				if h, ok := buyCost[m.TypeID]; ok && m.Value != nil {
+					v = iskHundredths(h)
 				}
 				l += fmt.Sprintf(" %22s", v)
 			}
@@ -596,25 +660,40 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 	}
 	out = append(out, jobs+".")
 
-	if c := chain.Cost; c != nil {
-		if c.FeeParts != nil && c.JobFee != nil {
-			var bits []string
-			if c.CostIndex != nil {
-				bits = append(bits, fmt.Sprintf("manufacturing index %.2f%%", *c.CostIndex*100))
-			}
-			if c.ReactionCostIndex != nil {
-				bits = append(bits, fmt.Sprintf("reaction index %.2f%%", *c.ReactionCostIndex*100))
-			}
-			bits = append(bits, fmt.Sprintf("tax %.2f%%", c.FacilityTaxPct), "SCC 4%")
-			out = append(out, fmt.Sprintf("Job fees: %s ISK (%s).", iskHundredths(int64(*c.JobFee*100+0.5)), strings.Join(bits, ", ")))
+	pc := in.Plan.Totals.Cost
+	if in.WithCost {
+		p := "Prices are ESI average prices"
+		if !in.PricesAsOf.IsZero() {
+			p += " as of " + dateOnly(in.PricesAsOf)
 		}
+		out = append(out, p+".")
+	}
+	if fee != nil && pc != nil {
+		var bits []string
+		if v, ok := in.Indices[1]; ok {
+			bits = append(bits, fmt.Sprintf("manufacturing index %.2f%%", float64(v)/100))
+		}
+		if v, ok := in.Indices[11]; ok && counts["reaction"] > 0 {
+			bits = append(bits, fmt.Sprintf("reaction index %.2f%%", float64(v)/100))
+		}
+		bits = append(bits, fmt.Sprintf("tax %.2f%%", fee.taxPct), fmt.Sprintf("SCC %.2f%%", fee.sccPct))
+		if fee.alphaPct > 0 {
+			bits = append(bits, fmt.Sprintf("alpha %.2f%%", fee.alphaPct))
+		}
+		label := "Job fees"
+		if in.SystemName != "" {
+			label += " in " + in.SystemName
+		}
+		out = append(out, fmt.Sprintf("%s: %s ISK (%s).", label, iskHundredths(pc.Fees), strings.Join(bits, ", ")))
+	}
+	if c := chain.Cost; c != nil {
 		if blocking != "" {
 			out = append(out, "Total: not given ("+blocking+").")
-		} else if c.Total != nil {
-			t := fmt.Sprintf("Total: %s ISK", iskHundredths(int64(*c.Total*100+0.5)))
+		} else if c.Total != nil && pc != nil {
+			t := fmt.Sprintf("Total: %s ISK", iskHundredths(pc.Total))
 			var bits []string
-			if c.PerUnit != nil {
-				bits = append(bits, "per unit "+iskHundredths(int64(*c.PerUnit*100+0.5))+" ISK")
+			if len(pc.PerUnit) > 0 {
+				bits = append(bits, "per unit "+iskHundredths(pc.PerUnit[0].Cost)+" ISK")
 			}
 			if c.ProductAveragePrice != nil {
 				bits = append(bits, fmt.Sprintf("ESI average price of %s %s ISK", chain.Item, fmtISK(*c.ProductAveragePrice)))
@@ -630,7 +709,9 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 		out = append(out, "", a)
 	}
 
-	// Notes: the caller-visible warnings, one line per code.
+	// Notes: blocking and warn warnings, one line per code and detail. The unverified-rule codes
+	// are engine-side notes the caller cannot act on: one footer line, the detail stays in the
+	// JSON. An info code shows only when the caller gave its input.
 	type group struct {
 		code, detail string
 		n            int
@@ -638,23 +719,30 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 	}
 	var order []string
 	groups := map[string]*group{}
+	unverified := false
+	structureGiven := in.Req.Manufacturing.StructureTypeID != 0 || in.Req.Reactions.StructureTypeID != 0
 	for _, w := range chain.Warnings {
-		if w.Code == "param_removed" || w.Code == "price_top_of_book" {
+		switch w.Code {
+		case "param_removed", "price_top_of_book":
 			continue
-		}
-		if w.Code == "time_skills_unset" && !in.Req.Req.SkillsSet {
+		case "rule_unverified", "fee_rule_unverified":
+			unverified = true
 			continue
+		case "time_skills_unset":
+			if !in.Req.Req.SkillsSet {
+				continue
+			}
+		case "structure_unknown", "slots_short":
+			if !structureGiven {
+				continue
+			}
 		}
-		// rule_unverified (tie and rounding rules) is an engine-side note the caller cannot act on;
-		// it stays in the JSON.
-		if w.Code == "rule_unverified" {
-			continue
-		}
-		g := groups[w.Code]
+		key := w.Code + "\x00" + w.Detail
+		g := groups[key]
 		if g == nil {
 			g = &group{code: w.Code, detail: w.Detail}
-			groups[w.Code] = g
-			order = append(order, w.Code)
+			groups[key] = g
+			order = append(order, key)
 		}
 		g.n++
 		if w.TypeID != nil {
@@ -662,8 +750,8 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 		}
 	}
 	notes := append([]string{}, chain.Notes...)
-	for _, code := range order {
-		g := groups[code]
+	for _, key := range order {
+		g := groups[key]
 		l := g.code
 		if g.n > 1 {
 			l += fmt.Sprintf(" (%d)", g.n)
@@ -678,6 +766,9 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 			l += "]"
 		}
 		notes = append(notes, l)
+	}
+	if unverified {
+		notes = append(notes, "Some game rules are modelled but unverified; see the JSON warnings.")
 	}
 	if len(notes) > 0 {
 		out = append(out, "", "Notes:")

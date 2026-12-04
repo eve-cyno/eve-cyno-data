@@ -1234,12 +1234,13 @@ type ProductionChain struct {
 	// Runs is the number of runs asked for: manufacturing runs of the blueprint, or cycles of
 	// the final schematic for a planetary chain.
 	Runs int `json:"runs"`
-	// MELevel is the material efficiency level asked for, or the default of 10 (0-10); null for a
-	// planetary or reaction chain, which have none. The level of each job is in Jobs. A T2 blueprint without a
-	// level from the caller is planned at ME 2 and TE 4 (see Assumptions).
+	// MELevel is the material efficiency level of the target's own job (the level asked for, the
+	// default of 10 (0-10), or ME 2 for a T2 blueprint planned on an assumed copy, see Assumptions,
+	// or the invented copy's level with invention); null for a planetary or reaction chain, which
+	// have none. The level of each job is in Jobs.
 	MELevel *int `json:"me_level"`
-	// TELevel is the time efficiency level asked for, or the default of 20 (0-20); null for a
-	// planetary or reaction chain.
+	// TELevel is the time efficiency level of the target's own job (as MELevel; default 20, 0-20);
+	// null for a planetary or reaction chain.
 	TELevel *int `json:"te_level"`
 	// Quantity is the number of units the plan makes: Runs times the units one run makes.
 	Quantity int `json:"quantity"`
@@ -1249,11 +1250,12 @@ type ProductionChain struct {
 	Materials []ChainMaterial `json:"materials"`
 	// Steps are the production steps of a planetary chain, empty for a blueprint chain.
 	Steps []PlanetaryStep `json:"steps"`
-	// Cost is the build cost in ISK; null unless include_cost or system is set, and when the
-	// ESI price list could not be read.
+	// Cost is the build cost in ISK; null unless include_cost is set, and when the ESI price list
+	// could not be read. (A system alone adds the job fee line to the text, not this block.)
 	Cost *ChainCost `json:"cost"`
-	// Facility is where the manufacturing runs: the structure, its rigs and the system. A null
-	// structure in it means an NPC station.
+	// Facility is where the manufacturing runs: the structure, its rigs and the system. Its
+	// structure is the string "NPC station" when none was given. Null for a planetary chain, which
+	// has schematics and no facility.
 	Facility *ChainFacility `json:"facility"`
 	// ReactionFacility is where reactions run; null when reactions are bought.
 	ReactionFacility *ChainFacility `json:"reaction_facility"`
@@ -1444,8 +1446,8 @@ type ChainCost struct {
 	// EstimatedItemValue is the sum over every job of its ME 0 inputs at ESI adjusted prices,
 	// in ISK; null when no input has an adjusted price.
 	EstimatedItemValue *float64 `json:"estimated_item_value"`
-	// JobFee is EstimatedItemValue times (cost index + facility tax + 4% SCC surcharge), in
-	// ISK; null when no cost index is known and when no input has an adjusted price.
+	// JobFee is the engine's job fees summed over the jobs, in ISK (each job: EIV times the rig, structure
+	// and index factors plus tax, SCC surcharge and alpha tax); null when no cost index is known and when no input has an adjusted price.
 	JobFee *float64 `json:"job_fee"`
 	// UnpricedInputs names the job inputs that have no adjusted price and so are left out of
 	// EstimatedItemValue.
@@ -1465,7 +1467,9 @@ type ChainCost struct {
 	FeeParts *ChainFeeParts `json:"fee_parts"`
 }
 
-// ChainFeeParts are the parts of the job fees of a ProductionChain, in ISK.
+// ChainFeeParts are the parts of the job fees of a ProductionChain, in ISK. Index, StructureCost,
+// RigCost, Tax, SCC and Alpha add up exactly to the job fee (EIV is their base, not a part); the
+// rounding of each job is in RigCost.
 type ChainFeeParts struct {
 	// EIV is the estimated item value, the base of the fee.
 	EIV float64 `json:"eiv"`

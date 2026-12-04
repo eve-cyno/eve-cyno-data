@@ -30,4 +30,7 @@ Robotics                                               2
 
 Jobs: 7 (manufacturing 2, reactions 5).
 
+Notes:
+- Some game rules are modelled but unverified; see the JSON warnings.
+
 Engine 2.0.0, SDE build 3682781_20261110.

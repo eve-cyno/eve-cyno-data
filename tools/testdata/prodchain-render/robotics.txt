@@ -1,5 +1,5 @@
 Production chain for **Robotics** (1 run, 3 units; planetary chain):
-Planetary: made from the schematics below.
+Planetary: made from the schematics below, no facility.
 
 P3  Robotics                  3 per 1h      1 cycle   from 10 Mechanical Parts, 10 Consumer Electronics
 P2  Consumer Electronics      5 per 1h      2 cycles  from 40 Toxic Metals, 40 Chiral Structures
@@ -18,5 +18,8 @@ Noble Metals                                      12,000
 Non-CS Crystals                                   12,000
 
 Jobs: 7 (planetary 7).
+
+Notes:
+- Some game rules are modelled but unverified; see the JSON warnings.
 
 Engine 2.0.0, SDE build 3682781_20261110.
