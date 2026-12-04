@@ -4,51 +4,117 @@
     "item_name": "Rifter"
   },
   "prompt": "What does it take to build a Rifter?",
-  "recorded": "2026-10-27",
+  "recorded": "2026-12-04",
   "trimmed": false,
   "response": {
     "tool": "get_production_chain",
-    "version": "sha-a38f21b",
+    "version": "sha-86d8edd",
     "result": {
-      "text": "Production chain for **Rifter** (1 run, ME 10):\n\nMaterial                                        Quantity\n--------------------------------------------------------\nTritanium                                         28,800\nPyerite                                            5,400\nMexallon                                           2,250\nIsogen                                               450\n\nTotal unique material types: 4\n\nNote: ME 10 fully-researched BPO; sub-component BPOs assumed at same ME. Rig 0 (~0% material savings).",
+      "text": "Production chain for **Rifter** (1 run, 1 unit; ME 10, TE 20):\nManufacturing: NPC station; reactions bought; planetary bought.\n\nBuy list:\nMaterial                                        Quantity\n--------------------------------------------------------\nTritanium                                         28,800\nPyerite                                            5,400\nMexallon                                           2,250\nIsogen                                               450\n\nReaction products bought: none.\n\nPlanetary commodities bought: none.\n\nJobs: 1 (manufacturing 1).\n\nNotes:\n- Some game rules are modelled but unverified; see the JSON warnings.\n\nEngine 2.0.0, SDE build 3682781_20261110.\n",
       "data": {
         "item": "Rifter",
         "type_id": 587,
         "kind": "blueprint",
         "runs": 1,
         "me_level": 10,
+        "te_level": 20,
+        "quantity": 1,
         "materials": [
           {
             "type_id": 34,
             "name": "Tritanium",
             "quantity": 28800,
             "average_price": null,
-            "value": null
+            "value": null,
+            "market_only": false,
+            "activity": null
           },
           {
             "type_id": 35,
             "name": "Pyerite",
             "quantity": 5400,
             "average_price": null,
-            "value": null
+            "value": null,
+            "market_only": false,
+            "activity": null
           },
           {
             "type_id": 36,
             "name": "Mexallon",
             "quantity": 2250,
             "average_price": null,
-            "value": null
+            "value": null,
+            "market_only": false,
+            "activity": null
           },
           {
             "type_id": 37,
             "name": "Isogen",
             "quantity": 450,
             "average_price": null,
-            "value": null
+            "value": null,
+            "market_only": false,
+            "activity": null
           }
         ],
         "steps": [],
-        "cost": null
+        "cost": null,
+        "facility": {
+          "structure": "NPC station",
+          "structure_type_id": 0,
+          "rigs": [],
+          "security": "",
+          "system": null
+        },
+        "reaction_facility": null,
+        "policies": {
+          "reactions": "buy",
+          "pi": "buy",
+          "policy": "build",
+          "invention": false
+        },
+        "jobs": [
+          {
+            "type_id": 587,
+            "name": "Rifter",
+            "activity": "manufacturing",
+            "blueprint_type_id": 691,
+            "runs": 1,
+            "me": 10,
+            "te": 20,
+            "seconds": 4800,
+            "fee": null
+          }
+        ],
+        "job_counts": {
+          "jobs": 1,
+          "manufacturing_runs": 1,
+          "reaction_runs": 0,
+          "schematic_cycles": 0,
+          "invention_attempts": 0
+        },
+        "surplus": [],
+        "assumptions": [],
+        "notes": [],
+        "warnings": [
+          {
+            "code": "rule_unverified",
+            "severity": "warn",
+            "type_id": null,
+            "detail": "material_tie: round(x, 2) in the material rule uses HalfUp"
+          },
+          {
+            "code": "rule_unverified",
+            "severity": "warn",
+            "type_id": null,
+            "detail": "time_rounding: job seconds round ceil"
+          }
+        ],
+        "engine": {
+          "version": "2.0.0",
+          "sde_build": "3682781_20261110",
+          "pack_sha256": "66e8f193fdd841a889171e46962624835df9494f4adc625ec9b8844de63b4ddc"
+        }
       }
     },
     "attribution": [
