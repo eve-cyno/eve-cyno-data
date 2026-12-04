@@ -3,6 +3,7 @@ package industry
 import (
 	"maps"
 	"slices"
+	"strings"
 )
 
 // Track derives one project's progress from its revision, its facts, the
@@ -21,12 +22,16 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	if len(in.Snapshots.WIP) > 0 {
 		warns.add("track_wip_ignored", 0, "", "snapshots.wip is not read by Track: the basis carries the revision's units and the live job rows give the rest")
 	}
-	plan, err := Plan(d, copyPlanInput(in.Input), basisSnapshots(in))
+	// The linked WIP comes with job matching (T4); until then the fallback
+	// and the drift plan read none.
+	plan, info, err := trackBasis(d, in, nil)
 	if err != nil {
 		return nil, err
 	}
-	for _, w := range plan.Warnings {
-		warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
+	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings} {
+		for _, w := range ws {
+			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
+		}
 	}
 	return &TrackResult{
 		EngineVersion: EngineVersion,
@@ -45,48 +50,6 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		StockAsOf:     in.StockAsOf,
 		JobsAsOf:      in.JobsAsOf,
 	}, nil
-}
-
-// basisSnapshots is the snapshot of the basis plan (option C): the live
-// blueprints, prices, indices, skills and slots, the revision's claims as the
-// stock and its carried units as WIP (done, nothing delivered). With no basis
-// (a revision written before 2.1.0) it is the live stock and no WIP; T3 owns
-// that fallback. Every map and slice is a copy, never the caller's (3.9).
-func basisSnapshots(in TrackInput) Snapshots {
-	s := in.Snapshots
-	snap := Snapshots{
-		Blueprints:     slices.Clone(s.Blueprints),
-		Prices:         copyPrices(s.Prices),
-		AdjustedPrices: maps.Clone(s.AdjustedPrices),
-		Indices:        copyNested(s.Indices),
-		Skills:         copySkillsMap(s.Skills),
-		Slots:          maps.Clone(s.Slots),
-	}
-	if in.Revision.Basis == nil {
-		snap.Stock = copyNested(s.Stock)
-		return snap
-	}
-	b := in.Revision.Basis
-	snap.Stock = nil
-	for _, c := range b.Claims {
-		if c.Quantity == 0 {
-			continue
-		}
-		if snap.Stock == nil {
-			snap.Stock = map[int64]map[int32]int64{}
-		}
-		if snap.Stock[c.Place] == nil {
-			snap.Stock[c.Place] = map[int32]int64{}
-		}
-		snap.Stock[c.Place][c.TypeID] = c.Quantity
-	}
-	for _, k := range sortedMapKeys(b.Carried) {
-		if snap.WIP == nil {
-			snap.WIP = map[string]WIPEntry{}
-		}
-		snap.WIP[k] = WIPEntry{Done: b.Carried[k]}
-	}
-	return snap
 }
 
 // copyNested copies a map of maps (stock, indices).
@@ -167,6 +130,7 @@ func copyPlanInput(in PlanInput) PlanInput {
 	}
 	in.AssignmentUnit = maps.Clone(in.AssignmentUnit)
 	in.AssistPins = slices.Clone(in.AssistPins)
+	in.Frozen = copyFrozen(in.Frozen)
 	return in
 }
 
@@ -263,6 +227,10 @@ func validateRevision(r TrackRevision) error {
 			return badf("revision.basis.carried: units out of range 0..%d", int64(maxDemand))
 		}
 	}
+	if err := validateFrozen(b.Frozen); err != nil {
+		// The message names the frozen field; put it under the basis.
+		return badf("revision.basis.%s", strings.TrimPrefix(err.Error(), ErrBadInput.Error()+": "))
+	}
 	return nil
 }
 
@@ -282,15 +250,15 @@ func validateFacts(fs []TrackFact) error {
 		if f.ID == "" {
 			return badf("facts[%d].id is empty", i)
 		}
-		if j, dup := ids[f.ID]; dup {
-			return badf("facts[%d].id repeats facts[%d].id", i, j)
-		}
-		ids[f.ID] = i
 		for _, v := range []string{f.ID, f.NodeKey, f.Step, f.Ref, f.Note} {
 			if len(v) > maxFactString {
 				return badf("facts[%d]: id, nodeKey, step, ref and note are at most %d bytes each", i, maxFactString)
 			}
 		}
+		if j, dup := ids[f.ID]; dup {
+			return badf("facts[%d].id repeats facts[%d].id", i, j)
+		}
+		ids[f.ID] = i
 		if !trackFactKinds[f.Kind] {
 			return badf("facts[%d].kind is not a known fact kind", i)
 		}
@@ -375,14 +343,18 @@ type TrackRevision struct {
 }
 
 // TrackBasis is the plan data that fixed the revision's job list: the stock
-// it claimed (PlanResult.StockTaken at the revision, bounded by demand, C12)
-// and the units it carried (PlanResult.Carried at the revision: every key of
+// it claimed (PlanResult.StockTaken at the revision, bounded by demand, C12),
+// the units it carried (PlanResult.Carried at the revision: every key of
 // the revision-time snapshots.wip, jobKey -> units taken, 0 for a key that
-// gave none, so the ordinals of the new jobs are kept). The plugin copies
-// both exactly as Plan returned them.
+// gave none, so the ordinals of the new jobs are kept) and the decisions it
+// took (PlanResult.Frozen of a revision planned with frozen {}, C13: the
+// attempts, run caps and owned blueprints, never the skill levels). The
+// plugin copies all three exactly as Plan returned them. Frozen nil replays
+// the decisions from the live skills and blueprints.
 type TrackBasis struct {
 	Claims  []StockClaim     `json:"claims"`
 	Carried map[string]int64 `json:"carried,omitempty"`
+	Frozen  *PlanFrozen      `json:"frozen,omitempty"`
 }
 
 // StockClaim is a quantity of one type at one place.

@@ -65,6 +65,12 @@ func TestTrackValidate(t *testing.T) {
 		{"carried bad key", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:01": 5} }},
 		{"carried zero ordinal", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:0": 5} }},
 		{"carried negative", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:1": -5} }},
+		{"frozen attempts not invention", func(in *TrackInput) {
+			in.Revision.Basis.Frozen = &PlanFrozen{Attempts: map[NodeKey]int64{{Type: 1001, Activity: 1}: 3}}
+		}},
+		{"frozen run cap zero", func(in *TrackInput) {
+			in.Revision.Basis.Frozen = &PlanFrozen{RunCaps: map[NodeKey][]int64{{Type: 1001, Activity: 1}: {0}}}
+		}},
 		{"fact negative at", func(in *TrackInput) { in.Facts[0].At = -1 }},
 		{"fact negative quantity", func(in *TrackInput) { in.Facts[1].Quantity = ptr(int64(-1)) }},
 		{"fact negative esiJobId", func(in *TrackInput) { in.Facts[0].ESIJobID = -1 }},
@@ -150,6 +156,17 @@ func TestTrackValidateNoEcho(t *testing.T) {
 	_, err = Track(d, in)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "SECRET")
+}
+
+// A bad revision.basis.frozen is named as the revision's, not the plan
+// input's: the stored input itself is valid.
+func TestTrackValidateBasisFrozen(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	in.Revision.Basis.Frozen = &PlanFrozen{Attempts: map[NodeKey]int64{{Type: 1001, Activity: 1}: 3}}
+	_, err := Track(d, in)
+	require.ErrorIs(t, err, ErrBadInput)
+	require.Contains(t, err.Error(), "revision.basis.frozen.attempts[1001:1]")
 }
 
 func TestTrackDeterministic(t *testing.T) {
@@ -285,14 +302,14 @@ func TestTrackBasisCopies(t *testing.T) {
 	requireNoShared(t, reflect.ValueOf(in.Input), reflect.ValueOf(gotIn), "input")
 	require.NotNil(t, gotIn.Reactions.Services, "an empty services list stays judged")
 
-	got := basisSnapshots(in)
+	got := basisSnapshots(in, nil)
 	want := in.Snapshots
 	want.Stock, want.WIP = claimsStock(in.Revision.Basis.Claims), nil
 	require.Equal(t, want, got)
 	requireNoShared(t, reflect.ValueOf(in.Snapshots), reflect.ValueOf(got), "snapshots")
 
 	in.Revision.Basis = nil
-	got = basisSnapshots(in)
+	got = basisSnapshots(in, nil)
 	require.Equal(t, in.Snapshots.Stock, got.Stock)
 	requireNoShared(t, reflect.ValueOf(in.Snapshots), reflect.ValueOf(got), "snapshots")
 }

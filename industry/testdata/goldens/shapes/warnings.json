@@ -1,9 +1,12 @@
 {
   "adjusted_price_missing": "blocking",
+  "basis_missing": "warn",
   "blueprint_assumed": "warn",
   "blueprint_runs_short": "warn",
   "capital_requires_35881": "blocking",
   "cheapest_unstable": "warn",
+  "claim_beyond_demand": "warn",
+  "claims_not_ticked": "warn",
   "confidence_unreachable": "blocking",
   "copy_recipe_missing": "warn",
   "demand_implausible": "blocking",

@@ -1,0 +1,177 @@
+package industry
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// basisInfo is what trackBasis learned besides the basis plan.
+type basisInfo struct {
+	// Missing is a revision with no basis (written before 2.1.0): the basis
+	// plan is the fallback on the live stock and the linked WIP.
+	Missing bool
+	// Live is the drift plan (10.3): the revision's input on the live stock
+	// and the linked WIP, with no frozen decisions and without the decisions
+	// the defaults took, so a node the user never chose follows the live data.
+	Live *PlanResult
+	// Warnings are the basis warnings: basis_missing, claims_not_ticked and
+	// claim_beyond_demand.
+	Warnings []PlanWarning
+}
+
+// trackBasis plans the revision's basis (Track plan, option C): the stored
+// input with the revision's frozen decisions, the claims as the only stock
+// and the carried units as done WIP, on the live blueprints, prices, indices,
+// skills and slots. linked is the WIP of the jobs the project linked; only
+// the fallback and the drift plan read it.
+func trackBasis(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult, basisInfo, error) {
+	var info basisInfo
+	warns := warnSet{}
+	pin := copyPlanInput(in.Input)
+	snap := basisSnapshots(in, linked)
+	if b := in.Revision.Basis; b != nil {
+		if b.Frozen != nil {
+			pin.Frozen = copyFrozen(b.Frozen)
+		}
+	} else {
+		info.Missing = true
+		warns.add("basis_missing", 0, "", "the revision has no basis (written before engine 2.1.0): its jobs are planned on the live stock and the linked jobs, so they can move")
+	}
+	plan, err := Plan(d, pin, snap)
+	if err != nil {
+		return nil, info, err
+	}
+	if b := in.Revision.Basis; b != nil {
+		claimWarnings(warns, in.Input.StockPlaces, b.Claims, plan.StockTaken)
+	}
+
+	lin := copyPlanInput(in.Input)
+	lin.Frozen = nil
+	for k, dc := range lin.Decisions {
+		if dc.DecidedBy == "default" {
+			delete(lin.Decisions, k)
+		}
+	}
+	live, err := Plan(d, lin, liveSnapshots(in, linked))
+	if err != nil {
+		return nil, info, err
+	}
+	info.Live = live
+	info.Warnings = warns.sorted()
+	return plan, info, nil
+}
+
+// claimWarnings checks the claims against the basis plan, whose stockTaken
+// is the fixed point of the claims (a plan takes at most what it needs): a
+// claim at a place outside StockPlaces is never read (claims_not_ticked); a
+// claim above what the plan took at its place is above the demand, or of a
+// type the plan does not need (claim_beyond_demand).
+func claimWarnings(warns warnSet, places []int64, claims, taken []StockClaim) {
+	type pt struct {
+		place int64
+		typ   int32
+	}
+	got := make(map[pt]int64, len(taken))
+	for _, c := range taken {
+		got[pt{c.Place, c.TypeID}] += c.Quantity
+	}
+	for _, c := range claims {
+		if c.Quantity == 0 {
+			continue
+		}
+		if !slices.Contains(places, c.Place) {
+			warns.add("claims_not_ticked", c.TypeID, "", fmt.Sprintf("a claim at place %d, which is not in stockPlaces, is not read", c.Place))
+			continue
+		}
+		if n := got[pt{c.Place, c.TypeID}]; c.Quantity > n {
+			warns.add("claim_beyond_demand", c.TypeID, "", fmt.Sprintf("the claim at place %d is %d units, the plan takes %d", c.Place, c.Quantity, n))
+		}
+	}
+}
+
+// liveSnapshots is the live snapshot of a Track call with the linked WIP:
+// the blueprints, prices, indices, skills, slots and stock, each a copy,
+// never the caller's (3.9).
+func liveSnapshots(in TrackInput, linked map[string]WIPEntry) Snapshots {
+	s := in.Snapshots
+	return Snapshots{
+		Stock:          copyNested(s.Stock),
+		WIP:            maps.Clone(linked),
+		Blueprints:     slices.Clone(s.Blueprints),
+		Prices:         copyPrices(s.Prices),
+		AdjustedPrices: maps.Clone(s.AdjustedPrices),
+		Indices:        copyNested(s.Indices),
+		Skills:         copySkillsMap(s.Skills),
+		Slots:          maps.Clone(s.Slots),
+	}
+}
+
+// basisSnapshots is the snapshot of the basis plan: the live one with the
+// revision's claims as the stock and its carried units as the WIP. With no
+// basis it is the live one, linked WIP included (the fallback).
+func basisSnapshots(in TrackInput, linked map[string]WIPEntry) Snapshots {
+	snap := liveSnapshots(in, linked)
+	if b := in.Revision.Basis; b != nil {
+		snap.Stock, snap.WIP = claimsSnapshot(b.Claims), carriedWIP(b.Carried)
+	}
+	return snap
+}
+
+// claimsSnapshot is the claims as stock; a zero claim is no stock.
+func claimsSnapshot(cs []StockClaim) map[int64]map[int32]int64 {
+	var out map[int64]map[int32]int64
+	for _, c := range cs {
+		if c.Quantity == 0 {
+			continue
+		}
+		if out == nil {
+			out = map[int64]map[int32]int64{}
+		}
+		if out[c.Place] == nil {
+			out[c.Place] = map[int32]int64{}
+		}
+		out[c.Place][c.TypeID] = c.Quantity
+	}
+	return out
+}
+
+// carriedWIP is the carried units as done WIP, nothing delivered; a key
+// with 0 units stays, so its ordinal is not reused.
+func carriedWIP(c map[string]int64) map[string]WIPEntry {
+	var out map[string]WIPEntry
+	for _, k := range sortedMapKeys(c) {
+		if out == nil {
+			out = map[string]WIPEntry{}
+		}
+		out[k] = WIPEntry{Done: c[k]}
+	}
+	return out
+}
+
+// copyFrozen copies a PlanFrozen, nested maps and slices included.
+func copyFrozen(f *PlanFrozen) *PlanFrozen {
+	if f == nil {
+		return nil
+	}
+	out := &PlanFrozen{Attempts: maps.Clone(f.Attempts)}
+	if f.RunCaps != nil {
+		out.RunCaps = make(map[NodeKey][]int64, len(f.RunCaps))
+		for _, k := range sortedNodeKeys(f.RunCaps) {
+			out.RunCaps[k] = slices.Clone(f.RunCaps[k])
+		}
+	}
+	if f.Blueprints != nil {
+		out.Blueprints = make(map[int32]FrozenOwned, len(f.Blueprints))
+		for _, bp := range sortedMapKeys(f.Blueprints) {
+			o := f.Blueprints[bp]
+			if o.Original != nil {
+				l := *o.Original
+				o.Original = &l
+			}
+			o.Copies = slices.Clone(o.Copies)
+			out.Blueprints[bp] = o
+		}
+	}
+	return out
+}

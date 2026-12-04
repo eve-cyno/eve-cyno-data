@@ -545,6 +545,15 @@ var warningSeverity = map[string]string{
 	// a Track call with snapshots.wip set: Track reads the basis's carried
 	// units and the live job rows, never the snapshot's WIP.
 	"track_wip_ignored": SeverityWarn,
+	// a Track revision with no basis (written before engine 2.1.0): the
+	// basis plan falls back to the live stock and the linked jobs.
+	"basis_missing": SeverityWarn,
+	// a basis claim at a place outside the input's stockPlaces: the basis
+	// plan does not read it.
+	"claims_not_ticked": SeverityWarn,
+	// a basis claim above what the basis plan takes at its place and type
+	// (a type the plan does not need takes nothing).
+	"claim_beyond_demand": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

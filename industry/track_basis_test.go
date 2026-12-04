@@ -1,0 +1,234 @@
+package industry
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// revisionOf is the Track call of a revision planned from in on snap with
+// frozen input: the basis is the plan's claims, carried units and decisions,
+// copied as Plan returned them. The live snapshot keeps snap.
+func revisionOf(t *testing.T, d *Data, in PlanInput, snap Snapshots) (*PlanResult, TrackInput) {
+	t.Helper()
+	in.Frozen = &PlanFrozen{}
+	r, err := Plan(d, in, snap)
+	require.NoError(t, err)
+	raw, err := json.Marshal(TrackBasis{Claims: r.StockTaken, Carried: r.Carried, Frozen: r.Frozen})
+	require.NoError(t, err)
+	var b TrackBasis
+	require.NoError(t, json.Unmarshal(raw, &b))
+	stored := in
+	stored.Frozen = nil
+	live := snap
+	live.WIP = nil
+	return r, TrackInput{Input: stored, Snapshots: live, Revision: TrackRevision{Rev: 1, Basis: &b}}
+}
+
+func codeCount(ws []PlanWarning) map[string]int {
+	out := map[string]int{}
+	for _, w := range ws {
+		out[w.Code]++
+	}
+	return out
+}
+
+func requireSameJobs(t *testing.T, want, got *PlanResult) {
+	t.Helper()
+	j1, n1 := frozenView(want)
+	j2, n2 := frozenView(got)
+	require.Equal(t, j1, j2, "the basis jobs are the revision's")
+	require.Equal(t, n1, n2, "the basis nodes are the revision's")
+}
+
+// The basis plan replays the revision: its claims, its carried units (a
+// zero-unit key and an invention key included, so the ordinals hold) and
+// its decisions give the revision's jobs.
+func TestTrackBasisRoundTrip(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1003, 200})
+	in.Invention = InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
+	in.StockPlaces = []int64{placeA}
+	snap := Snapshots{
+		Stock: map[int64]map[int32]int64{placeA: {3001: 700, 3002: 50, 3003: 50, 3004: 50, 3005: 50, 3006: 50}},
+		WIP:   map[string]WIPEntry{"1003:1:1": {Done: 0}, "2003:8:1": {Done: 3}},
+	}
+	r, tin := revisionOf(t, d, in, snap)
+	require.Contains(t, r.Carried, "1003:1:1")
+	require.Equal(t, int64(0), r.Carried["1003:1:1"])
+	require.Contains(t, r.Carried, "2003:8:1")
+	require.NotEmpty(t, r.StockTaken)
+
+	got, info, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.False(t, info.Missing)
+	requireSameJobs(t, r, got)
+	require.Equal(t, r.StockTaken, got.StockTaken)
+	require.Equal(t, r.Carried, got.Carried)
+	require.Equal(t, r.Frozen, got.Frozen)
+	for _, j := range got.Jobs {
+		if j.TypeID == 1003 && j.Activity == 1 {
+			require.NotEqual(t, "1003:1:1", j.ID, "a carried key's ordinal is not reused")
+		}
+	}
+	require.Empty(t, codeCount(info.Warnings), "a clean basis warns nothing")
+
+	tr, err := Track(d, tin)
+	require.NoError(t, err)
+	requireSameJobs(t, r, &tr.Plan)
+}
+
+// The live skills (here the revision input's own, refreshed by the plugin)
+// and the live stock do not move the basis: the frozen decisions hold.
+func TestTrackBasisLiveSkills(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 5000})
+	in.Split = SplitPolicy{ThirtyDays: true}
+	in.StockPlaces = []int64{placeA}
+	r, tin := revisionOf(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 1000)})
+	require.Len(t, jobsOf(r, 1001), 2)
+
+	tin.Input.Skills.Industry, tin.Input.Skills.AdvancedIndustry = 5, 5
+	tin.Snapshots.Stock = stockAt(placeA, 3001, 900_000)
+	got, _, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	requireSameJobs(t, r, got)
+
+	// Not vacuous: without the frozen decisions the same change moves it.
+	tin.Revision.Basis.Frozen = nil
+	moved, _, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.Len(t, jobsOf(moved, 1001), 1)
+}
+
+// An owned copy the revision used and that is gone now leaves the job ids
+// and runs where they were.
+func TestTrackBasisCopyRemoved(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 100})
+	in.StockPlaces = []int64{placeA}
+	snap := Snapshots{Blueprints: []BlueprintSnap{{Type: 2001, ME: 4, TE: 6, Runs: 30, IsCopy: true, Place: placeA}}}
+	r, tin := revisionOf(t, d, in, snap)
+	require.Contains(t, r.Frozen.Blueprints, int32(2001))
+
+	tin.Snapshots.Blueprints = nil
+	got, _, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	requireSameJobs(t, r, got)
+}
+
+// A revision written before 2.1.0 (basis null on the wire) falls back to the
+// live stock and the linked WIP, and warns basis_missing.
+func TestTrackBasisMissing(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := netInput("")
+	in.StockPlaces = []int64{placeA}
+	var rev TrackRevision
+	require.NoError(t, json.Unmarshal([]byte(`{"rev":1,"createdAt":0,"basis":null}`), &rev))
+	require.Nil(t, rev.Basis)
+	tin := TrackInput{Input: in, Snapshots: Snapshots{Stock: stockAt(placeA, 3001, 2000)}, Revision: rev}
+
+	got, info, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.True(t, info.Missing)
+	require.Equal(t, 1, codeCount(info.Warnings)["basis_missing"])
+	require.Equal(t, SeverityWarn, warningSeverity["basis_missing"])
+	want := planSnap(t, in, Snapshots{Stock: stockAt(placeA, 3001, 2000)})
+	requireSameJobs(t, want, got)
+
+	linked := map[string]WIPEntry{"1001:1:1": {Done: 100}}
+	got, _, err = trackBasis(d, tin, linked)
+	require.NoError(t, err)
+	want = planSnap(t, in, Snapshots{Stock: stockAt(placeA, 3001, 2000), WIP: linked})
+	requireSameJobs(t, want, got)
+	require.Equal(t, int64(100), got.Carried["1001:1:1"], "the linked WIP is read")
+
+	tr, err := Track(d, tin)
+	require.NoError(t, err)
+	require.Contains(t, codeCount(tr.Warnings), "basis_missing")
+}
+
+// A claim at a place outside StockPlaces warns claims_not_ticked; a claim of
+// a type the plan does not need, or above the need, warns
+// claim_beyond_demand. A claim the plan takes in full warns nothing.
+func TestTrackBasisClaimsBound(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := netInput("")
+	in.StockPlaces = []int64{placeA}
+	r, tin := revisionOf(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 1000)})
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: placeA, Quantity: 1000}}, r.StockTaken)
+	_, info, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.Empty(t, codeCount(info.Warnings))
+
+	need := int64(0)
+	for _, n := range r.Nodes {
+		if n.TypeID == 3001 {
+			need = n.Demand
+		}
+	}
+	require.Positive(t, need)
+	cases := []struct {
+		name   string
+		claims []StockClaim
+		want   map[string]int
+	}{
+		{"unticked place", []StockClaim{{TypeID: 3001, Place: placeA, Quantity: 1000}, {TypeID: 3001, Place: placeB, Quantity: 5}},
+			map[string]int{"claims_not_ticked": 1}},
+		{"type outside the plan", []StockClaim{{TypeID: 3001, Place: placeA, Quantity: 1000}, {TypeID: 3006, Place: placeA, Quantity: 5}},
+			map[string]int{"claim_beyond_demand": 1}},
+		{"above the need", []StockClaim{{TypeID: 3001, Place: placeA, Quantity: need + 1}},
+			map[string]int{"claim_beyond_demand": 1}},
+		{"exactly the need", []StockClaim{{TypeID: 3001, Place: placeA, Quantity: need}}, map[string]int{}},
+		{"a zero claim", []StockClaim{{TypeID: 3001, Place: placeA, Quantity: 1000}, {TypeID: 3006, Place: placeA, Quantity: 0}},
+			map[string]int{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tc := tin
+			b := *tin.Revision.Basis
+			b.Claims = c.claims
+			tc.Revision.Basis = &b
+			_, info, err := trackBasis(d, tc, nil)
+			require.NoError(t, err)
+			require.Equal(t, c.want, codeCount(info.Warnings))
+			for code := range c.want {
+				require.Equal(t, SeverityWarn, warningSeverity[code])
+			}
+			tr, err := Track(d, tc)
+			require.NoError(t, err)
+			for code := range c.want {
+				require.Contains(t, codeCount(tr.Warnings), code, "Track carries the claim warnings")
+			}
+		})
+	}
+}
+
+// The drift plan is the live one: live stock, the linked WIP, no frozen
+// decisions, and the decisions the defaults took dropped (a user's kept).
+func TestTrackBasisDriftPlan(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := netInput("")
+	in.StockPlaces = []int64{placeA}
+	k := NodeKey{Type: 1001, Activity: 1}
+	in.Decisions = map[NodeKey]NodeDecision{k: {Choice: ChoiceBuy, DecidedBy: "default"}}
+	_, tin := revisionOf(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 1000)})
+	tin.Snapshots.Stock = stockAt(placeA, 3001, 3000)
+
+	_, info, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.NotNil(t, info.Live)
+	require.Nil(t, info.Live.Frozen, "the drift plan holds no frozen decisions")
+	liveIn := in
+	liveIn.Decisions = nil
+	want := planSnap(t, liveIn, Snapshots{Stock: stockAt(placeA, 3001, 3000)})
+	requireSameJobs(t, want, info.Live)
+
+	tin.Input.Decisions = map[NodeKey]NodeDecision{k: {Choice: ChoiceBuy, DecidedBy: "user"}}
+	_, info, err = trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	liveIn.Decisions = tin.Input.Decisions
+	want = planSnap(t, liveIn, Snapshots{Stock: stockAt(placeA, 3001, 3000)})
+	requireSameJobs(t, want, info.Live)
+}
