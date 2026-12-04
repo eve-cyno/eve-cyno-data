@@ -1,0 +1,264 @@
+{
+ "engineVersion": "2.0.0",
+ "sdeBuild": "3682781_20261110",
+ "packSha256": "66e8f193fdd841a889171e46962624835df9494f4adc625ec9b8844de63b4ddc",
+ "rules": {
+  "tie": "HalfUp",
+  "timeRounding": "ceil",
+  "thirtyDay": "oneRunMoreThanFits",
+  "maxJobsPerNode": 100000,
+  "maxDemand": 1000000000000000
+ },
+ "targets": [
+  {
+   "typeId": 587,
+   "quantity": 1
+  }
+ ],
+ "nodes": [
+  {
+   "key": "587:1",
+   "activity": 1,
+   "typeId": 587,
+   "kind": "manufacturing",
+   "depth": 0,
+   "demand": 1,
+   "runs": 1,
+   "unitsPerRun": 1,
+   "produced": 1,
+   "surplus": 0,
+   "jobIds": [
+    "587:1:1"
+   ],
+   "me": 10,
+   "te": 20,
+   "buildCost": 38770750,
+   "buyCost": 90000000
+  },
+  {
+   "key": "34:0",
+   "activity": 0,
+   "typeId": 34,
+   "kind": "leaf",
+   "depth": 1,
+   "demand": 28800,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "buyCost": 11520000
+  },
+  {
+   "key": "35:0",
+   "activity": 0,
+   "typeId": 35,
+   "kind": "leaf",
+   "depth": 1,
+   "demand": 5400,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "buyCost": 5400000
+  },
+  {
+   "key": "36:0",
+   "activity": 0,
+   "typeId": 36,
+   "kind": "leaf",
+   "depth": 1,
+   "demand": 2250,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "buyCost": 13500000
+  },
+  {
+   "key": "37:0",
+   "activity": 0,
+   "typeId": 37,
+   "kind": "leaf",
+   "depth": 1,
+   "demand": 450,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "buyCost": 5400000
+  }
+ ],
+ "jobs": [
+  {
+   "id": "587:1:1",
+   "typeId": 587,
+   "activity": 1,
+   "blueprintTypeId": 691,
+   "runs": 1,
+   "me": 10,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 34,
+     "quantity": 28800
+    },
+    {
+     "typeId": 35,
+     "quantity": 5400
+    },
+    {
+     "typeId": 36,
+     "quantity": 2250
+    },
+    {
+     "typeId": 37,
+     "quantity": 450
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 587,
+     "quantity": 1
+    }
+   ],
+   "material": {
+    "me": 10,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 4800,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 4800,
+   "fee": {
+    "eiv": 31900000,
+    "index": 500,
+    "structureCost": 10000,
+    "rigCost": 10000,
+    "tax": 25,
+    "scc": 400,
+    "alpha": 0,
+    "total": 2950750
+   }
+  }
+ ],
+ "buyList": [
+  {
+   "typeId": 34,
+   "quantity": 28800,
+   "cost": 11520000
+  },
+  {
+   "typeId": 35,
+   "quantity": 5400,
+   "cost": 5400000
+  },
+  {
+   "typeId": 36,
+   "quantity": 2250,
+   "cost": 13500000
+  },
+  {
+   "typeId": 37,
+   "quantity": 450,
+   "cost": 5400000
+  }
+ ],
+ "surplus": [],
+ "haulList": [],
+ "totals": {
+  "jobs": 1,
+  "manufacturingRuns": 1,
+  "reactionRuns": 0,
+  "schematicCycles": 0,
+  "inventionAttempts": 0,
+  "incomplete": false,
+  "cost": {
+   "buy": 35820000,
+   "fees": 2950750,
+   "total": 38770750,
+   "perUnit": [
+    {
+     "typeId": 587,
+     "quantity": 1,
+     "cost": 38770750
+    }
+   ]
+  }
+ },
+ "warnings": [
+  {
+   "code": "price_top_of_book",
+   "typeId": 34,
+   "detail": "no order depth; every unit is priced at the best price",
+   "severity": "warn"
+  },
+  {
+   "code": "price_top_of_book",
+   "typeId": 35,
+   "detail": "no order depth; every unit is priced at the best price",
+   "severity": "warn"
+  },
+  {
+   "code": "price_top_of_book",
+   "typeId": 36,
+   "detail": "no order depth; every unit is priced at the best price",
+   "severity": "warn"
+  },
+  {
+   "code": "price_top_of_book",
+   "typeId": 37,
+   "detail": "no order depth; every unit is priced at the best price",
+   "severity": "warn"
+  },
+  {
+   "code": "rule_unverified",
+   "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+   "severity": "warn"
+  },
+  {
+   "code": "rule_unverified",
+   "detail": "time_rounding: job seconds round ceil",
+   "severity": "warn"
+  }
+ ],
+ "makespan": 4800,
+ "criticalPath": [
+  "587:1:1"
+ ],
+ "slotLoad": {
+  "manufacturing": [
+   {
+    "time": 0,
+    "running": 1
+   },
+   {
+    "time": 4800,
+    "running": 0
+   }
+  ]
+ },
+ "slotPeak": {
+  "manufacturing": 1
+ }
+}

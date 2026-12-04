@@ -1,0 +1,25 @@
+Production chain for **Robotics** (1 run, 3 units; planetary chain):
+Planetary: made from the schematics below.
+
+P3  Robotics                  3 per 1h      1 cycle   from 10 Mechanical Parts, 10 Consumer Electronics
+P2  Consumer Electronics      5 per 1h      2 cycles  from 40 Toxic Metals, 40 Chiral Structures
+P2  Mechanical Parts          5 per 1h      2 cycles  from 40 Reactive Metals, 40 Precious Metals
+P1  Chiral Structures         20 per 30m    4 cycles  from 3,000 Non-CS Crystals
+P1  Precious Metals           20 per 30m    4 cycles  from 3,000 Noble Metals
+P1  Reactive Metals           20 per 30m    4 cycles  from 3,000 Base Metals
+P1  Toxic Metals              20 per 30m    4 cycles  from 3,000 Heavy Metals
+
+Raw resources to buy:
+Material                                        Quantity
+--------------------------------------------------------
+Base Metals                                       12,000
+Heavy Metals                                      12,000
+Noble Metals                                      12,000
+Non-CS Crystals                                   12,000
+
+Jobs: 7 (planetary 7).
+
+Notes:
+- rule_unverified: material_tie: round(x, 2) in the material rule uses HalfUp
+
+Engine 2.0.0, SDE build 3682781_20261110.

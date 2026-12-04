@@ -1228,23 +1228,154 @@ type ProductionChain struct {
 	Item string `json:"item"`
 	// TypeID is the item's type ID.
 	TypeID int `json:"type_id"`
-	// Kind is "blueprint" (built from a manufacturing blueprint) or "planetary" (made from a
-	// planetary schematic).
+	// Kind is "blueprint" (built from a manufacturing blueprint), "reaction" (made by a reaction
+	// formula) or "planetary" (made from a planetary schematic).
 	Kind string `json:"kind"`
 	// Runs is the number of runs asked for: manufacturing runs of the blueprint, or cycles of
 	// the final schematic for a planetary chain.
 	Runs int `json:"runs"`
-	// MELevel is the material efficiency level of every blueprint in the chain (0-10); null
-	// for a planetary chain, which has none.
+	// MELevel is the material efficiency level asked for, or the default of 10 (0-10); null for a
+	// planetary or reaction chain, which have none. The level of each job is in Jobs. A T2 blueprint without a
+	// level from the caller is planned at ME 2 and TE 4 (see Assumptions).
 	MELevel *int `json:"me_level"`
-	// Materials are the leaf materials the whole chain consumes, most units first. The text
-	// lists the first 30.
+	// TELevel is the time efficiency level asked for, or the default of 20 (0-20); null for a
+	// planetary or reaction chain.
+	TELevel *int `json:"te_level"`
+	// Quantity is the number of units the plan makes: Runs times the units one run makes.
+	Quantity int `json:"quantity"`
+	// Materials are what the whole chain buys, most units first: the plan's buy list, not a list
+	// of leaves by group. Reaction products and planetary commodities are in it when the plan
+	// buys them (see ChainMaterial.Activity). The text lists the first 30 of each section.
 	Materials []ChainMaterial `json:"materials"`
 	// Steps are the production steps of a planetary chain, empty for a blueprint chain.
 	Steps []PlanetaryStep `json:"steps"`
 	// Cost is the build cost in ISK; null unless include_cost or system is set, and when the
 	// ESI price list could not be read.
 	Cost *ChainCost `json:"cost"`
+	// Facility is where the manufacturing runs: the structure, its rigs and the system. A null
+	// structure in it means an NPC station.
+	Facility *ChainFacility `json:"facility"`
+	// ReactionFacility is where reactions run; null when reactions are bought.
+	ReactionFacility *ChainFacility `json:"reaction_facility"`
+	// Policies are the build or buy choices the plan used.
+	Policies ChainPolicies `json:"policies"`
+	// Jobs are the jobs of the plan, first job first.
+	Jobs []ChainJob `json:"jobs"`
+	// JobCounts are the plan totals: jobs and runs by kind.
+	JobCounts ChainJobCounts `json:"job_counts"`
+	// Surplus are the units the plan makes beyond what it needs, because a job makes whole runs.
+	Surplus []ChainSurplus `json:"surplus"`
+	// Assumptions are the values the tool assumed because the caller gave none (for example the
+	// default ME and TE of T2 blueprints), one sentence each.
+	Assumptions []string `json:"assumptions"`
+	// Notes are lines about arguments that had no effect and about the answer itself.
+	Notes []string `json:"notes"`
+	// Warnings are the engine's warnings plus param_removed for a removed argument.
+	Warnings []ChainWarning `json:"warnings"`
+	// Engine names the engine version and the data build the numbers come from.
+	Engine ChainEngine `json:"engine"`
+}
+
+// ChainFacility is a facility of a ProductionChain as the request resolved it.
+type ChainFacility struct {
+	// Structure is the structure name ("NPC station" for none).
+	Structure string `json:"structure"`
+	// StructureTypeID is the structure's type ID; 0 for an NPC station.
+	StructureTypeID int `json:"structure_type_id"`
+	// Rigs are the fitted rigs.
+	Rigs []ChainRig `json:"rigs"`
+	// Security is "high", "low" or "null"; empty when no system was given.
+	Security string `json:"security"`
+	// System is the solar system name; null when none was given.
+	System *string `json:"system"`
+}
+
+// ChainRig is one rig of a ChainFacility.
+type ChainRig struct {
+	// TypeID is the rig's type ID.
+	TypeID int `json:"type_id"`
+	// Name is the rig name.
+	Name string `json:"name"`
+}
+
+// ChainPolicies are the build or buy choices of a ProductionChain.
+type ChainPolicies struct {
+	// Reactions is "buy" or "build".
+	Reactions string `json:"reactions"`
+	// PI is "buy" or "build" for planetary commodities.
+	PI string `json:"pi"`
+	// Policy is the default for every other item: "build", "buy" or "cheapest".
+	Policy string `json:"policy"`
+	// Invention is true when T2 blueprints are planned through invention.
+	Invention bool `json:"invention"`
+}
+
+// ChainJob is one job of a ProductionChain.
+type ChainJob struct {
+	// TypeID is the type ID of the item the job makes.
+	TypeID int `json:"type_id"`
+	// Name is the item name.
+	Name string `json:"name"`
+	// Activity is "manufacturing", "reaction", "invention", "copying", "research" or "planetary".
+	Activity string `json:"activity"`
+	// BlueprintTypeID is the blueprint or formula type ID; 0 for a planetary job.
+	BlueprintTypeID int `json:"blueprint_type_id"`
+	// Runs is the runs of the job, or the cycles of a planetary one.
+	Runs int `json:"runs"`
+	// ME is the material efficiency level the job runs at.
+	ME int `json:"me"`
+	// TE is the time efficiency level the job runs at.
+	TE int `json:"te"`
+	// Seconds is the job's length in seconds.
+	Seconds int `json:"seconds"`
+	// Fee is the job fee in ISK; null when no cost was asked for or no fee could be computed.
+	Fee *float64 `json:"fee"`
+}
+
+// ChainJobCounts are the totals over the jobs of a ProductionChain.
+type ChainJobCounts struct {
+	// Jobs is the number of jobs.
+	Jobs int `json:"jobs"`
+	// ManufacturingRuns is the manufacturing runs over all jobs.
+	ManufacturingRuns int `json:"manufacturing_runs"`
+	// ReactionRuns is the reaction runs over all jobs.
+	ReactionRuns int `json:"reaction_runs"`
+	// SchematicCycles is the planetary schematic cycles over all jobs.
+	SchematicCycles int `json:"schematic_cycles"`
+	// InventionAttempts is the invention attempts the plan needs.
+	InventionAttempts int `json:"invention_attempts"`
+}
+
+// ChainSurplus is a quantity the plan makes beyond its need.
+type ChainSurplus struct {
+	// TypeID is the item's type ID.
+	TypeID int `json:"type_id"`
+	// Name is the item name.
+	Name string `json:"name"`
+	// Quantity is the surplus in units.
+	Quantity int `json:"quantity"`
+}
+
+// ChainWarning is a warning of a ProductionChain.
+type ChainWarning struct {
+	// Code names the warning, for example market_only, index_missing or param_removed.
+	Code string `json:"code"`
+	// Severity is "info", "warn" or "blocking". A blocking warning means the total is not given.
+	Severity string `json:"severity"`
+	// TypeID is the type the warning is about; null when it is about the whole plan.
+	TypeID *int `json:"type_id"`
+	// Detail is the warning in English.
+	Detail string `json:"detail"`
+}
+
+// ChainEngine names the engine and the data a ProductionChain was computed from.
+type ChainEngine struct {
+	// Version is the industry engine version.
+	Version string `json:"version"`
+	// SDEBuild is the SDE build the engine's data comes from.
+	SDEBuild string `json:"sde_build"`
+	// PackSHA256 is the hash of the engine's data pack.
+	PackSHA256 string `json:"pack_sha256"`
 }
 
 // ChainMaterial is one leaf material of a ProductionChain.
@@ -1260,6 +1391,11 @@ type ChainMaterial struct {
 	AveragePrice *float64 `json:"average_price"`
 	// Value is Quantity times AveragePrice in ISK; null when AveragePrice is.
 	Value *float64 `json:"value"`
+	// MarketOnly is true when nothing in the SDE makes the item: it can only be bought.
+	MarketOnly bool `json:"market_only"`
+	// Activity is "reaction" or "planetary" when the bought item has such a producer; null
+	// otherwise.
+	Activity *string `json:"activity"`
 }
 
 // PlanetaryStep is one production step of a planetary chain.
@@ -1320,6 +1456,31 @@ type ChainCost struct {
 	// ProductAveragePrice is ESI's average price of one unit of the product, in ISK; null
 	// without include_cost, when ESI has none, and always for a planetary chain.
 	ProductAveragePrice *float64 `json:"product_average_price"`
+	// ReactionCostIndex is the reaction cost index of the facility's system; null when none is
+	// known or the plan has no reaction job.
+	ReactionCostIndex *float64 `json:"reaction_cost_index"`
+	// PerUnit is the cost of one unit of the product in ISK; null when the total is not given.
+	PerUnit *float64 `json:"per_unit"`
+	// FeeParts are the parts of JobFee summed over the jobs; null when no fee was computed.
+	FeeParts *ChainFeeParts `json:"fee_parts"`
+}
+
+// ChainFeeParts are the parts of the job fees of a ProductionChain, in ISK.
+type ChainFeeParts struct {
+	// EIV is the estimated item value, the base of the fee.
+	EIV float64 `json:"eiv"`
+	// Index is the cost index part.
+	Index float64 `json:"index"`
+	// StructureCost is the structure's cost bonus or surcharge on the index part.
+	StructureCost float64 `json:"structure_cost"`
+	// RigCost is the rig bonus on the index part.
+	RigCost float64 `json:"rig_cost"`
+	// Tax is the facility tax.
+	Tax float64 `json:"tax"`
+	// SCC is the SCC surcharge.
+	SCC float64 `json:"scc"`
+	// Alpha is the alpha clone tax.
+	Alpha float64 `json:"alpha"`
 }
 
 // LPOffers is the result of get_lp_offers: the loyalty point store of an NPC corporation.

@@ -3514,6 +3514,21 @@ components:
             - number
             - "null"
           description: ProductAveragePrice is ESI's average price of one unit of the product, in ISK; null without include_cost, when ESI has none, and always for a planetary chain.
+        reaction_cost_index:
+          type:
+            - number
+            - "null"
+          description: ReactionCostIndex is the reaction cost index of the facility's system; null when none is known or the plan has no reaction job.
+        per_unit:
+          type:
+            - number
+            - "null"
+          description: PerUnit is the cost of one unit of the product in ISK; null when the total is not given.
+        fee_parts:
+          description: FeeParts are the parts of JobFee summed over the jobs; null when no fee was computed.
+          oneOf:
+            - $ref: '#/components/schemas/ChainFeeParts'
+            - type: "null"
       required:
         - prices_as_of
         - materials_value
@@ -3528,6 +3543,151 @@ components:
         - unpriced_inputs
         - total
         - product_average_price
+        - reaction_cost_index
+        - per_unit
+        - fee_parts
+    ChainEngine:
+      type: object
+      properties:
+        version:
+          type: string
+          description: Version is the industry engine version.
+        sde_build:
+          type: string
+          description: SDEBuild is the SDE build the engine's data comes from.
+        pack_sha256:
+          type: string
+          description: PackSHA256 is the hash of the engine's data pack.
+      required:
+        - version
+        - sde_build
+        - pack_sha256
+    ChainFacility:
+      type: object
+      properties:
+        structure:
+          type: string
+          description: Structure is the structure name ("NPC station" for none).
+        structure_type_id:
+          type: integer
+          description: StructureTypeID is the structure's type ID; 0 for an NPC station.
+        rigs:
+          type: array
+          description: Rigs are the fitted rigs.
+          items:
+            $ref: '#/components/schemas/ChainRig'
+        security:
+          type: string
+          description: Security is "high", "low" or "null"; empty when no system was given.
+        system:
+          type:
+            - string
+            - "null"
+          description: System is the solar system name; null when none was given.
+      required:
+        - structure
+        - structure_type_id
+        - rigs
+        - security
+        - system
+    ChainFeeParts:
+      type: object
+      properties:
+        eiv:
+          type: number
+          description: EIV is the estimated item value, the base of the fee.
+        index:
+          type: number
+          description: Index is the cost index part.
+        structure_cost:
+          type: number
+          description: StructureCost is the structure's cost bonus or surcharge on the index part.
+        rig_cost:
+          type: number
+          description: RigCost is the rig bonus on the index part.
+        tax:
+          type: number
+          description: Tax is the facility tax.
+        scc:
+          type: number
+          description: SCC is the SCC surcharge.
+        alpha:
+          type: number
+          description: Alpha is the alpha clone tax.
+      required:
+        - eiv
+        - index
+        - structure_cost
+        - rig_cost
+        - tax
+        - scc
+        - alpha
+    ChainJob:
+      type: object
+      properties:
+        type_id:
+          type: integer
+          description: TypeID is the type ID of the item the job makes.
+        name:
+          type: string
+          description: Name is the item name.
+        activity:
+          type: string
+          description: Activity is "manufacturing", "reaction", "invention", "copying", "research" or "planetary".
+        blueprint_type_id:
+          type: integer
+          description: BlueprintTypeID is the blueprint or formula type ID; 0 for a planetary job.
+        runs:
+          type: integer
+          description: Runs is the runs of the job, or the cycles of a planetary one.
+        me:
+          type: integer
+          description: ME is the material efficiency level the job runs at.
+        te:
+          type: integer
+          description: TE is the time efficiency level the job runs at.
+        seconds:
+          type: integer
+          description: Seconds is the job's length in seconds.
+        fee:
+          type:
+            - number
+            - "null"
+          description: Fee is the job fee in ISK; null when no cost was asked for or no fee could be computed.
+      required:
+        - type_id
+        - name
+        - activity
+        - blueprint_type_id
+        - runs
+        - me
+        - te
+        - seconds
+        - fee
+    ChainJobCounts:
+      type: object
+      properties:
+        jobs:
+          type: integer
+          description: Jobs is the number of jobs.
+        manufacturing_runs:
+          type: integer
+          description: ManufacturingRuns is the manufacturing runs over all jobs.
+        reaction_runs:
+          type: integer
+          description: ReactionRuns is the reaction runs over all jobs.
+        schematic_cycles:
+          type: integer
+          description: SchematicCycles is the planetary schematic cycles over all jobs.
+        invention_attempts:
+          type: integer
+          description: InventionAttempts is the invention attempts the plan needs.
+      required:
+        - jobs
+        - manufacturing_runs
+        - reaction_runs
+        - schematic_cycles
+        - invention_attempts
     ChainMaterial:
       type: object
       properties:
@@ -3550,12 +3710,92 @@ components:
             - number
             - "null"
           description: Value is Quantity times AveragePrice in ISK; null when AveragePrice is.
+        market_only:
+          type: boolean
+          description: 'MarketOnly is true when nothing in the SDE makes the item: it can only be bought.'
+        activity:
+          type:
+            - string
+            - "null"
+          description: Activity is "reaction" or "planetary" when the bought item has such a producer; null otherwise.
       required:
         - type_id
         - name
         - quantity
         - average_price
         - value
+        - market_only
+        - activity
+    ChainPolicies:
+      type: object
+      properties:
+        reactions:
+          type: string
+          description: Reactions is "buy" or "build".
+        pi:
+          type: string
+          description: PI is "buy" or "build" for planetary commodities.
+        policy:
+          type: string
+          description: 'Policy is the default for every other item: "build", "buy" or "cheapest".'
+        invention:
+          type: boolean
+          description: Invention is true when T2 blueprints are planned through invention.
+      required:
+        - reactions
+        - pi
+        - policy
+        - invention
+    ChainRig:
+      type: object
+      properties:
+        type_id:
+          type: integer
+          description: TypeID is the rig's type ID.
+        name:
+          type: string
+          description: Name is the rig name.
+      required:
+        - type_id
+        - name
+    ChainSurplus:
+      type: object
+      properties:
+        type_id:
+          type: integer
+          description: TypeID is the item's type ID.
+        name:
+          type: string
+          description: Name is the item name.
+        quantity:
+          type: integer
+          description: Quantity is the surplus in units.
+      required:
+        - type_id
+        - name
+        - quantity
+    ChainWarning:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Code names the warning, for example market_only, index_missing or param_removed.
+        severity:
+          type: string
+          description: Severity is "info", "warn" or "blocking". A blocking warning means the total is not given.
+        type_id:
+          type:
+            - integer
+            - "null"
+          description: TypeID is the type the warning is about; null when it is about the whole plan.
+        detail:
+          type: string
+          description: Detail is the warning in English.
+      required:
+        - code
+        - severity
+        - type_id
+        - detail
     ClassCounts:
       type: object
       properties:
@@ -5768,7 +6008,7 @@ components:
           description: TypeID is the item's type ID.
         kind:
           type: string
-          description: Kind is "blueprint" (built from a manufacturing blueprint) or "planetary" (made from a planetary schematic).
+          description: Kind is "blueprint" (built from a manufacturing blueprint), "reaction" (made by a reaction formula) or "planetary" (made from a planetary schematic).
         runs:
           type: integer
           description: 'Runs is the number of runs asked for: manufacturing runs of the blueprint, or cycles of the final schematic for a planetary chain.'
@@ -5776,10 +6016,18 @@ components:
           type:
             - integer
             - "null"
-          description: MELevel is the material efficiency level of every blueprint in the chain (0-10); null for a planetary chain, which has none.
+          description: MELevel is the material efficiency level asked for, or the default of 10 (0-10); null for a planetary or reaction chain, which have none. The level of each job is in Jobs. A T2 blueprint without a level from the caller is planned at ME 2 and TE 4 (see Assumptions).
+        te_level:
+          type:
+            - integer
+            - "null"
+          description: TELevel is the time efficiency level asked for, or the default of 20 (0-20); null for a planetary or reaction chain.
+        quantity:
+          type: integer
+          description: 'Quantity is the number of units the plan makes: Runs times the units one run makes.'
         materials:
           type: array
-          description: Materials are the leaf materials the whole chain consumes, most units first. The text lists the first 30.
+          description: 'Materials are what the whole chain buys, most units first: the plan''s buy list, not a list of leaves by group. Reaction products and planetary commodities are in it when the plan buys them (see ChainMaterial.Activity). The text lists the first 30 of each section.'
           items:
             $ref: '#/components/schemas/ChainMaterial'
         steps:
@@ -5792,15 +6040,71 @@ components:
           oneOf:
             - $ref: '#/components/schemas/ChainCost'
             - type: "null"
+        facility:
+          description: 'Facility is where the manufacturing runs: the structure, its rigs and the system. A null structure in it means an NPC station.'
+          oneOf:
+            - $ref: '#/components/schemas/ChainFacility'
+            - type: "null"
+        reaction_facility:
+          description: ReactionFacility is where reactions run; null when reactions are bought.
+          oneOf:
+            - $ref: '#/components/schemas/ChainFacility'
+            - type: "null"
+        policies:
+          $ref: '#/components/schemas/ChainPolicies'
+          description: Policies are the build or buy choices the plan used.
+        jobs:
+          type: array
+          description: Jobs are the jobs of the plan, first job first.
+          items:
+            $ref: '#/components/schemas/ChainJob'
+        job_counts:
+          $ref: '#/components/schemas/ChainJobCounts'
+          description: 'JobCounts are the plan totals: jobs and runs by kind.'
+        surplus:
+          type: array
+          description: Surplus are the units the plan makes beyond what it needs, because a job makes whole runs.
+          items:
+            $ref: '#/components/schemas/ChainSurplus'
+        assumptions:
+          type: array
+          description: Assumptions are the values the tool assumed because the caller gave none (for example the default ME and TE of T2 blueprints), one sentence each.
+          items:
+            type: string
+        notes:
+          type: array
+          description: Notes are lines about arguments that had no effect and about the answer itself.
+          items:
+            type: string
+        warnings:
+          type: array
+          description: Warnings are the engine's warnings plus param_removed for a removed argument.
+          items:
+            $ref: '#/components/schemas/ChainWarning'
+        engine:
+          $ref: '#/components/schemas/ChainEngine'
+          description: Engine names the engine version and the data build the numbers come from.
       required:
         - item
         - type_id
         - kind
         - runs
         - me_level
+        - te_level
+        - quantity
         - materials
         - steps
         - cost
+        - facility
+        - reaction_facility
+        - policies
+        - jobs
+        - job_counts
+        - surplus
+        - assumptions
+        - notes
+        - warnings
+        - engine
     ProductionChainToolResponse:
       type: object
       properties:

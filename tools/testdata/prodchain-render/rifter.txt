@@ -1,0 +1,23 @@
+Production chain for **Rifter** (1 run, 1 unit; ME 10, TE 20):
+Manufacturing: NPC station; reactions bought; planetary bought.
+
+Buy list:
+Material                                        Quantity            Value (ISK)
+-------------------------------------------------------------------------------
+Tritanium                                         28,800             115,200.00
+Pyerite                                            5,400              54,000.00
+Mexallon                                           2,250             135,000.00
+Isogen                                               450              54,000.00
+
+Reaction products bought: none.
+
+Planetary commodities bought: none.
+
+Jobs: 1 (manufacturing 1).
+Job fees: 29,507.50 ISK (manufacturing index 5.00%, tax 0.25%, SCC 4%).
+Total: 387,707.50 ISK (per unit 387,707.50 ISK).
+
+Notes:
+- rule_unverified (2): material_tie: round(x, 2) in the material rule uses HalfUp
+
+Engine 2.0.0, SDE build 3682781_20261110.

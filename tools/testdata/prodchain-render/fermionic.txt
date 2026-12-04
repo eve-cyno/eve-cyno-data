@@ -1,0 +1,36 @@
+Production chain for **Fermionic Condensates** (2 runs, 400 units; reaction chain):
+Reactions: Tatara in 1DQ1-A (null sec), no rigs; planetary bought.
+
+Buy list:
+Material                                        Quantity
+--------------------------------------------------------
+Liquid Ozone                                         630
+Helium Isotopes                                      405
+Oxygen Isotopes                                      405
+Heavy Water                                          306
+Cadmium                                              200
+Caesium                                              100
+Dysprosium                                           100
+Mercury                                              100
+Neodymium                                            100
+Promethium                                           100
+Thulium                                              100
+Strontium Clathrates                                  36
+
+Reaction products bought: none.
+
+Planetary commodities bought:
+Material                                        Quantity
+--------------------------------------------------------
+Oxygen                                                40
+Coolant                                               18
+Enriched Uranium                                       8
+Mechanical Parts                                       8
+Robotics                                               2
+
+Jobs: 7 (manufacturing 2, reactions 5).
+
+Notes:
+- rule_unverified (2): material_tie: round(x, 2) in the material rule uses HalfUp
+
+Engine 2.0.0, SDE build 3682781_20261110.

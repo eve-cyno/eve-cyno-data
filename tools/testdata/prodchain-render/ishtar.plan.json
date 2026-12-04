@@ -1,0 +1,1667 @@
+{
+ "engineVersion": "2.0.0",
+ "sdeBuild": "3682781_20261110",
+ "packSha256": "66e8f193fdd841a889171e46962624835df9494f4adc625ec9b8844de63b4ddc",
+ "rules": {
+  "tie": "HalfUp",
+  "timeRounding": "ceil",
+  "thirtyDay": "oneRunMoreThanFits",
+  "maxJobsPerNode": 100000,
+  "maxDemand": 1000000000000000
+ },
+ "targets": [
+  {
+   "typeId": 12005,
+   "quantity": 2
+  }
+ ],
+ "nodes": [
+  {
+   "key": "12005:1",
+   "activity": 1,
+   "typeId": 12005,
+   "kind": "manufacturing",
+   "depth": 0,
+   "demand": 2,
+   "runs": 2,
+   "unitsPerRun": 1,
+   "produced": 2,
+   "surplus": 0,
+   "jobIds": [
+    "12005:1:1",
+    "12005:1:2"
+   ],
+   "me": 8,
+   "te": 4
+  },
+  {
+   "key": "626:1",
+   "activity": 1,
+   "typeId": 626,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 2,
+   "runs": 2,
+   "unitsPerRun": 1,
+   "produced": 2,
+   "surplus": 0,
+   "jobIds": [
+    "626:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "39:0",
+   "activity": 0,
+   "typeId": 39,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 644,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "40:0",
+   "activity": 0,
+   "typeId": 40,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 258,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "3828:0",
+   "activity": 0,
+   "typeId": 3828,
+   "kind": "leaf",
+   "depth": 1,
+   "demand": 276,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "3828:0"
+  },
+  {
+   "key": "11399:0",
+   "activity": 0,
+   "typeId": 11399,
+   "kind": "leaf",
+   "depth": 1,
+   "demand": 276,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "11478:1",
+   "activity": 1,
+   "typeId": 11478,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 34,
+   "runs": 1,
+   "unitsPerRun": 100,
+   "produced": 100,
+   "surplus": 66,
+   "jobIds": [
+    "11478:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "34:0",
+   "activity": 0,
+   "typeId": 34,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 994112,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "35:0",
+   "activity": 0,
+   "typeId": 35,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 331609,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "36:0",
+   "activity": 0,
+   "typeId": 36,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 66445,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "37:0",
+   "activity": 0,
+   "typeId": 37,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 18476,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "38:0",
+   "activity": 0,
+   "typeId": 38,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 2794,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": []
+  },
+  {
+   "key": "11531:1",
+   "activity": 1,
+   "typeId": 11531,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 138,
+   "runs": 138,
+   "unitsPerRun": 1,
+   "produced": 138,
+   "surplus": 0,
+   "jobIds": [
+    "11531:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "11535:1",
+   "activity": 1,
+   "typeId": 11535,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 734,
+   "runs": 734,
+   "unitsPerRun": 1,
+   "produced": 734,
+   "surplus": 0,
+   "jobIds": [
+    "11535:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "11541:1",
+   "activity": 1,
+   "typeId": 11541,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 2484,
+   "runs": 2484,
+   "unitsPerRun": 1,
+   "produced": 2484,
+   "surplus": 0,
+   "jobIds": [
+    "11541:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "11545:1",
+   "activity": 1,
+   "typeId": 11545,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 10350,
+   "runs": 10350,
+   "unitsPerRun": 1,
+   "produced": 10350,
+   "surplus": 0,
+   "jobIds": [
+    "11545:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "11547:1",
+   "activity": 1,
+   "typeId": 11547,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 70,
+   "runs": 70,
+   "unitsPerRun": 1,
+   "produced": 70,
+   "surplus": 0,
+   "jobIds": [
+    "11547:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "11553:1",
+   "activity": 1,
+   "typeId": 11553,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 828,
+   "runs": 828,
+   "unitsPerRun": 1,
+   "produced": 828,
+   "surplus": 0,
+   "jobIds": [
+    "11553:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "11556:1",
+   "activity": 1,
+   "typeId": 11556,
+   "kind": "manufacturing",
+   "depth": 1,
+   "demand": 828,
+   "runs": 828,
+   "unitsPerRun": 1,
+   "produced": 828,
+   "surplus": 0,
+   "jobIds": [
+    "11556:1:1"
+   ],
+   "me": 8,
+   "te": 20
+  },
+  {
+   "key": "16670:0",
+   "activity": 0,
+   "typeId": 16670,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 512233,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "16670:11"
+  },
+  {
+   "key": "16678:0",
+   "activity": 0,
+   "typeId": 16678,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 111598,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "16678:11"
+  },
+  {
+   "key": "16679:0",
+   "activity": 0,
+   "typeId": 16679,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 8380,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "16679:11"
+  },
+  {
+   "key": "16680:0",
+   "activity": 0,
+   "typeId": 16680,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 14093,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "16680:11"
+  },
+  {
+   "key": "16681:0",
+   "activity": 0,
+   "typeId": 16681,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 6133,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "16681:11"
+  },
+  {
+   "key": "16682:0",
+   "activity": 0,
+   "typeId": 16682,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 1351,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "16682:11"
+  },
+  {
+   "key": "16683:0",
+   "activity": 0,
+   "typeId": 16683,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 966,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "16683:11"
+  },
+  {
+   "key": "17317:0",
+   "activity": 0,
+   "typeId": 17317,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 129,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "17317:11"
+  },
+  {
+   "key": "33359:0",
+   "activity": 0,
+   "typeId": 33359,
+   "kind": "leaf",
+   "depth": 2,
+   "demand": 6095,
+   "runs": 0,
+   "unitsPerRun": 0,
+   "produced": 0,
+   "surplus": 0,
+   "jobIds": [],
+   "rebuildKey": "33359:11"
+  }
+ ],
+ "jobs": [
+  {
+   "id": "12005:1:1",
+   "typeId": 12005,
+   "activity": 1,
+   "blueprintTypeId": 12006,
+   "runs": 1,
+   "me": 8,
+   "te": 4,
+   "inputs": [
+    {
+     "typeId": 626,
+     "quantity": 1
+    },
+    {
+     "typeId": 3828,
+     "quantity": 138
+    },
+    {
+     "typeId": 11399,
+     "quantity": 138
+    },
+    {
+     "typeId": 11478,
+     "quantity": 17
+    },
+    {
+     "typeId": 11531,
+     "quantity": 69
+    },
+    {
+     "typeId": 11535,
+     "quantity": 367
+    },
+    {
+     "typeId": 11541,
+     "quantity": 1242
+    },
+    {
+     "typeId": 11545,
+     "quantity": 5175
+    },
+    {
+     "typeId": 11547,
+     "quantity": 35
+    },
+    {
+     "typeId": 11553,
+     "quantity": 414
+    },
+    {
+     "typeId": 11556,
+     "quantity": 414
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 12005,
+     "quantity": 1
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 4,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 230400,
+   "facility": "manufacturing",
+   "needs": [
+    {
+     "node": "626:1",
+     "through": 0
+    },
+    {
+     "node": "11478:1",
+     "through": 0
+    },
+    {
+     "node": "11531:1",
+     "through": 0
+    },
+    {
+     "node": "11535:1",
+     "through": 0
+    },
+    {
+     "node": "11541:1",
+     "through": 0
+    },
+    {
+     "node": "11545:1",
+     "through": 0
+    },
+    {
+     "node": "11547:1",
+     "through": 0
+    },
+    {
+     "node": "11553:1",
+     "through": 0
+    },
+    {
+     "node": "11556:1",
+     "through": 0
+    }
+   ],
+   "start": 207000,
+   "end": 437400
+  },
+  {
+   "id": "12005:1:2",
+   "typeId": 12005,
+   "activity": 1,
+   "blueprintTypeId": 12006,
+   "runs": 1,
+   "me": 8,
+   "te": 4,
+   "inputs": [
+    {
+     "typeId": 626,
+     "quantity": 1
+    },
+    {
+     "typeId": 3828,
+     "quantity": 138
+    },
+    {
+     "typeId": 11399,
+     "quantity": 138
+    },
+    {
+     "typeId": 11478,
+     "quantity": 17
+    },
+    {
+     "typeId": 11531,
+     "quantity": 69
+    },
+    {
+     "typeId": 11535,
+     "quantity": 367
+    },
+    {
+     "typeId": 11541,
+     "quantity": 1242
+    },
+    {
+     "typeId": 11545,
+     "quantity": 5175
+    },
+    {
+     "typeId": 11547,
+     "quantity": 35
+    },
+    {
+     "typeId": 11553,
+     "quantity": 414
+    },
+    {
+     "typeId": 11556,
+     "quantity": 414
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 12005,
+     "quantity": 1
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 4,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 230400,
+   "facility": "manufacturing",
+   "needs": [
+    {
+     "node": "626:1",
+     "through": 0
+    },
+    {
+     "node": "11478:1",
+     "through": 0
+    },
+    {
+     "node": "11531:1",
+     "through": 0
+    },
+    {
+     "node": "11535:1",
+     "through": 0
+    },
+    {
+     "node": "11541:1",
+     "through": 0
+    },
+    {
+     "node": "11545:1",
+     "through": 0
+    },
+    {
+     "node": "11547:1",
+     "through": 0
+    },
+    {
+     "node": "11553:1",
+     "through": 0
+    },
+    {
+     "node": "11556:1",
+     "through": 0
+    }
+   ],
+   "start": 207000,
+   "end": 437400
+  },
+  {
+   "id": "626:1:1",
+   "typeId": 626,
+   "activity": 1,
+   "blueprintTypeId": 971,
+   "runs": 2,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 34,
+     "quantity": 993600
+    },
+    {
+     "typeId": 35,
+     "quantity": 331200
+    },
+    {
+     "typeId": 36,
+     "quantity": 66240
+    },
+    {
+     "typeId": 37,
+     "quantity": 18400
+    },
+    {
+     "typeId": 38,
+     "quantity": 2760
+    },
+    {
+     "typeId": 39,
+     "quantity": 644
+    },
+    {
+     "typeId": 40,
+     "quantity": 258
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 626,
+     "quantity": 2
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 19200,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 19200
+  },
+  {
+   "id": "11478:1:1",
+   "typeId": 11478,
+   "activity": 1,
+   "blueprintTypeId": 11890,
+   "runs": 1,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 34,
+     "quantity": 512
+    },
+    {
+     "typeId": 35,
+     "quantity": 409
+    },
+    {
+     "typeId": 36,
+     "quantity": 205
+    },
+    {
+     "typeId": 37,
+     "quantity": 76
+    },
+    {
+     "typeId": 38,
+     "quantity": 34
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11478,
+     "quantity": 100
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 2000,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 2000
+  },
+  {
+   "id": "11531:1:1",
+   "typeId": 11531,
+   "activity": 1,
+   "blueprintTypeId": 17329,
+   "runs": 138,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 16670,
+     "quantity": 1651
+    },
+    {
+     "typeId": 16680,
+     "quantity": 381
+    },
+    {
+     "typeId": 16683,
+     "quantity": 138
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11531,
+     "quantity": 138
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 16560,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 16560
+  },
+  {
+   "id": "11535:1:1",
+   "typeId": 11535,
+   "activity": 1,
+   "blueprintTypeId": 17345,
+   "runs": 734,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 16670,
+     "quantity": 14857
+    },
+    {
+     "typeId": 16681,
+     "quantity": 734
+    },
+    {
+     "typeId": 16682,
+     "quantity": 1351
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11535,
+     "quantity": 734
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 88080,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 88080
+  },
+  {
+   "id": "11541:1:1",
+   "typeId": 11541,
+   "activity": 1,
+   "blueprintTypeId": 17357,
+   "runs": 2484,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 16670,
+     "quantity": 38850
+    },
+    {
+     "typeId": 16680,
+     "quantity": 13712
+    },
+    {
+     "typeId": 16681,
+     "quantity": 4571
+    },
+    {
+     "typeId": 33359,
+     "quantity": 4571
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11541,
+     "quantity": 2484
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 149040,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 149040
+  },
+  {
+   "id": "11545:1:1",
+   "typeId": 11545,
+   "activity": 1,
+   "blueprintTypeId": 17323,
+   "runs": 10350,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 16670,
+     "quantity": 418968
+    },
+    {
+     "typeId": 16678,
+     "quantity": 104742
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11545,
+     "quantity": 10350
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 207000,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 207000
+  },
+  {
+   "id": "11547:1:1",
+   "typeId": 11547,
+   "activity": 1,
+   "blueprintTypeId": 17331,
+   "runs": 70,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 16670,
+     "quantity": 580
+    },
+    {
+     "typeId": 17317,
+     "quantity": 129
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11547,
+     "quantity": 70
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 16800,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 16800
+  },
+  {
+   "id": "11553:1:1",
+   "typeId": 11553,
+   "activity": 1,
+   "blueprintTypeId": 17337,
+   "runs": 828,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 16670,
+     "quantity": 20568
+    },
+    {
+     "typeId": 16679,
+     "quantity": 8380
+    },
+    {
+     "typeId": 16681,
+     "quantity": 828
+    },
+    {
+     "typeId": 33359,
+     "quantity": 1524
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11553,
+     "quantity": 828
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 99360,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 99360
+  },
+  {
+   "id": "11556:1:1",
+   "typeId": 11556,
+   "activity": 1,
+   "blueprintTypeId": 17341,
+   "runs": 828,
+   "me": 8,
+   "te": 20,
+   "inputs": [
+    {
+     "typeId": 16670,
+     "quantity": 16759
+    },
+    {
+     "typeId": 16678,
+     "quantity": 6856
+    },
+    {
+     "typeId": 16683,
+     "quantity": 828
+    }
+   ],
+   "outputs": [
+    {
+     "typeId": 11556,
+     "quantity": 828
+    }
+   ],
+   "material": {
+    "me": 8,
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "time": {
+    "te": 20,
+    "skillsE4": [
+     10000,
+     10000
+    ],
+    "structureE4": 10000,
+    "securityE4": 10000,
+    "rigs": [],
+    "rigOverlap": "multiply",
+    "rigFactorsE10": []
+   },
+   "seconds": 99360,
+   "facility": "manufacturing",
+   "needs": [],
+   "start": 0,
+   "end": 99360
+  }
+ ],
+ "buyList": [
+  {
+   "typeId": 34,
+   "quantity": 994112
+  },
+  {
+   "typeId": 35,
+   "quantity": 331609
+  },
+  {
+   "typeId": 36,
+   "quantity": 66445
+  },
+  {
+   "typeId": 37,
+   "quantity": 18476
+  },
+  {
+   "typeId": 38,
+   "quantity": 2794
+  },
+  {
+   "typeId": 39,
+   "quantity": 644
+  },
+  {
+   "typeId": 40,
+   "quantity": 258
+  },
+  {
+   "typeId": 3828,
+   "quantity": 276
+  },
+  {
+   "typeId": 11399,
+   "quantity": 276
+  },
+  {
+   "typeId": 16670,
+   "quantity": 512233
+  },
+  {
+   "typeId": 16678,
+   "quantity": 111598
+  },
+  {
+   "typeId": 16679,
+   "quantity": 8380
+  },
+  {
+   "typeId": 16680,
+   "quantity": 14093
+  },
+  {
+   "typeId": 16681,
+   "quantity": 6133
+  },
+  {
+   "typeId": 16682,
+   "quantity": 1351
+  },
+  {
+   "typeId": 16683,
+   "quantity": 966
+  },
+  {
+   "typeId": 17317,
+   "quantity": 129
+  },
+  {
+   "typeId": 33359,
+   "quantity": 6095
+  }
+ ],
+ "surplus": [
+  {
+   "typeId": 11478,
+   "quantity": 66
+  }
+ ],
+ "haulList": [],
+ "totals": {
+  "jobs": 11,
+  "manufacturingRuns": 15437,
+  "reactionRuns": 0,
+  "schematicCycles": 0,
+  "inventionAttempts": 0,
+  "incomplete": false
+ },
+ "warnings": [
+  {
+   "code": "rule_unverified",
+   "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+   "severity": "warn"
+  },
+  {
+   "code": "rule_unverified",
+   "detail": "research_table: research time is base time x (table[to] - table[from]) / table[1], table [105 250 595 1414 3360 8000 19000 45255 107700 256000]; source: UNVERIFIED: EVE University wiki / EVE Ref published table, not in the SDE",
+   "severity": "warn"
+  },
+  {
+   "code": "rule_unverified",
+   "detail": "time_rounding: job seconds round ceil",
+   "severity": "warn"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 11531,
+   "node": "11531:1",
+   "detail": "the blueprint's required skills with attribute 1982 (11441) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 11535,
+   "node": "11535:1",
+   "detail": "the blueprint's required skills with attribute 1982 (11453) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 11541,
+   "node": "11541:1",
+   "detail": "the blueprint's required skills with attribute 1982 (11453) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 11545,
+   "node": "11545:1",
+   "detail": "the blueprint's required skills with attribute 1982 (11529) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 11547,
+   "node": "11547:1",
+   "detail": "the blueprint's required skills with attribute 1982 (11433) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 11553,
+   "node": "11553:1",
+   "detail": "the blueprint's required skills with attribute 1982 (11448) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 11556,
+   "node": "11556:1",
+   "detail": "the blueprint's required skills with attribute 1982 (11443) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  },
+  {
+   "code": "time_skills_unset",
+   "typeId": 12005,
+   "node": "12005:1",
+   "detail": "the blueprint's required skills with attribute 1982 (3397, 11450, 11452) have no level in skills.levels; their time term is left out",
+   "severity": "info"
+  }
+ ],
+ "suggestions": [
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 971,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 8429800,
+   "materialSaved": [
+    {
+     "typeId": 34,
+     "quantity": 21600
+    },
+    {
+     "typeId": 35,
+     "quantity": 7200
+    },
+    {
+     "typeId": 36,
+     "quantity": 1440
+    },
+    {
+     "typeId": 37,
+     "quantity": 400
+    },
+    {
+     "typeId": 38,
+     "quantity": 60
+    },
+    {
+     "typeId": 39,
+     "quantity": 14
+    },
+    {
+     "typeId": 40,
+     "quantity": 6
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 11890,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 4214900,
+   "materialSaved": [
+    {
+     "typeId": 34,
+     "quantity": 11
+    },
+    {
+     "typeId": 35,
+     "quantity": 9
+    },
+    {
+     "typeId": 36,
+     "quantity": 5
+    },
+    {
+     "typeId": 37,
+     "quantity": 2
+    },
+    {
+     "typeId": 38,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 12006,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 168596000,
+   "materialSaved": [
+    {
+     "typeId": 3828,
+     "quantity": 6
+    },
+    {
+     "typeId": 11399,
+     "quantity": 6
+    },
+    {
+     "typeId": 11531,
+     "quantity": 2
+    },
+    {
+     "typeId": 11535,
+     "quantity": 16
+    },
+    {
+     "typeId": 11541,
+     "quantity": 54
+    },
+    {
+     "typeId": 11545,
+     "quantity": 224
+    },
+    {
+     "typeId": 11553,
+     "quantity": 18
+    },
+    {
+     "typeId": 11556,
+     "quantity": 18
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 17323,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 210745,
+   "materialSaved": [
+    {
+     "typeId": 16670,
+     "quantity": 9108
+    },
+    {
+     "typeId": 16678,
+     "quantity": 2277
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 17329,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 210745,
+   "materialSaved": [
+    {
+     "typeId": 16670,
+     "quantity": 36
+    },
+    {
+     "typeId": 16680,
+     "quantity": 8
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 17331,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 210745,
+   "materialSaved": [
+    {
+     "typeId": 16670,
+     "quantity": 13
+    },
+    {
+     "typeId": 17317,
+     "quantity": 3
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 17337,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 210745,
+   "materialSaved": [
+    {
+     "typeId": 16670,
+     "quantity": 447
+    },
+    {
+     "typeId": 16679,
+     "quantity": 182
+    },
+    {
+     "typeId": 33359,
+     "quantity": 33
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 17341,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 210745,
+   "materialSaved": [
+    {
+     "typeId": 16670,
+     "quantity": 364
+    },
+    {
+     "typeId": 16678,
+     "quantity": 149
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 17345,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 210745,
+   "materialSaved": [
+    {
+     "typeId": 16670,
+     "quantity": 323
+    },
+    {
+     "typeId": 16682,
+     "quantity": 29
+    }
+   ]
+  },
+  {
+   "kind": "me_research",
+   "blueprintTypeId": 17357,
+   "activity": 4,
+   "source": "assumed",
+   "fromLevel": 8,
+   "toLevel": 10,
+   "seconds": 210745,
+   "materialSaved": [
+    {
+     "typeId": 16670,
+     "quantity": 844
+    },
+    {
+     "typeId": 16680,
+     "quantity": 298
+    },
+    {
+     "typeId": 16681,
+     "quantity": 99
+    },
+    {
+     "typeId": 33359,
+     "quantity": 99
+    }
+   ]
+  }
+ ],
+ "makespan": 437400,
+ "criticalPath": [
+  "11545:1:1",
+  "12005:1:1"
+ ],
+ "slotLoad": {
+  "manufacturing": [
+   {
+    "time": 0,
+    "running": 9
+   },
+   {
+    "time": 2000,
+    "running": 8
+   },
+   {
+    "time": 16560,
+    "running": 7
+   },
+   {
+    "time": 16800,
+    "running": 6
+   },
+   {
+    "time": 19200,
+    "running": 5
+   },
+   {
+    "time": 88080,
+    "running": 4
+   },
+   {
+    "time": 99360,
+    "running": 2
+   },
+   {
+    "time": 149040,
+    "running": 1
+   },
+   {
+    "time": 207000,
+    "running": 2
+   },
+   {
+    "time": 437400,
+    "running": 0
+   }
+  ]
+ },
+ "slotPeak": {
+  "manufacturing": 9
+ }
+}

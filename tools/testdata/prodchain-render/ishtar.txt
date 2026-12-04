@@ -1,0 +1,41 @@
+Production chain for **Ishtar** (2 runs, 2 units; ME 8, TE 20):
+Manufacturing: NPC station; reactions bought; planetary bought.
+
+Buy list:
+Material                                        Quantity
+--------------------------------------------------------
+Tritanium                                        994,112
+Pyerite                                          331,609
+Mexallon                                          66,445
+Isogen                                            18,476
+Nocxium                                            2,794
+Zydrine                                              644
+Morphite                                             276
+Megacyte                                             258
+
+Reaction products bought:
+Material                                        Quantity
+--------------------------------------------------------
+Crystalline Carbonide                            512,233
+Sylramic Fibers                                  111,598
+Phenolic Composites                               14,093
+Fullerides                                         8,380
+Nanotransistors                                    6,133
+Photonic Metamaterials                             6,095
+Hypersynaptic Fibers                               1,351
+Ferrogel                                             966
+Fermionic Condensates                                129
+
+Planetary commodities bought:
+Material                                        Quantity
+--------------------------------------------------------
+Construction Blocks                                  276
+
+Jobs: 11 (manufacturing 11); 1 extra job from the maximum runs per job.
+
+T2 blueprints are planned at TE 4 because te_level was not given (a typical invented copy).
+
+Notes:
+- rule_unverified (3): material_tie: round(x, 2) in the material rule uses HalfUp
+
+Engine 2.0.0, SDE build 3682781_20261110.

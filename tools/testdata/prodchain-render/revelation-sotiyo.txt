@@ -1,0 +1,73 @@
+Production chain for **Revelation** (1 run, 1 unit; ME 10, TE 20):
+Manufacturing: Sotiyo in 1DQ1-A (null sec), no rigs; reactions built at Tatara in 1DQ1-A (null sec), no rigs; planetary bought.
+
+Buy list:
+Material                                        Quantity
+--------------------------------------------------------
+Pyerite                                        6,844,482
+Tritanium                                      2,082,505
+Mexallon                                       1,922,815
+Isogen                                           525,478
+Nocxium                                           56,397
+Atmospheric Gases                                 56,100
+Hydrocarbons                                      56,100
+Zydrine                                           26,870
+Liquid Ozone                                      19,961
+Evaporite Deposits                                18,100
+Silicates                                         18,100
+Megacyte                                          13,535
+Heavy Water                                        9,696
+Oxygen Isotopes                                    7,218
+Hydrogen Isotopes                                  6,817
+Helium Isotopes                                    6,416
+Nitrogen Isotopes                                  5,213
+Fullerite-C70                                      4,200
+Fullerite-C28                                      4,100
+Fullerite-C50                                      4,000
+Fullerite-C60                                      4,000
+Fullerite-C84                                      3,800
+Fullerite-C72                                      3,500
+Fullerite-C32                                      1,400
+Morphite                                           1,337
+Lime Mykoserocin                                   1,240
+Malachite Mykoserocin                              1,240
+Strontium Clathrates                               1,142
+Fullerite-C320                                       500
+Fullerite-C540                                       500
+and 24 more
+
+Reaction products bought: none.
+
+Planetary commodities bought:
+Material                                        Quantity
+--------------------------------------------------------
+Chiral Structures                                  2,852
+Water                                              2,852
+Oxygen                                             1,256
+Test Cultures                                        531
+Nanites                                              528
+Coolant                                              516
+Viral Agent                                          428
+Supertensile Plastics                                425
+Gel-Matrix Biopaste                                  268
+Synthetic Synapses                                   268
+Enriched Uranium                                     231
+Mechanical Parts                                     231
+Biocells                                             103
+Hermetic Membranes                                    90
+Miniature Electronics                                 67
+Robotics                                              64
+Wetware Mainframe                                     32
+Self-Harmonizing Power Core                           28
+Integrity Response Drones                             22
+Organic Mortar Applicators                            18
+Broadcast Node                                         8
+Recursive Computing Module                             4
+
+Jobs: 64 (manufacturing 31, reactions 33).
+
+Notes:
+- market_only (7): no SDE source; buy on the market [Meta-Molecular Combiner, LM-Composite Molecular Condenser, AG-Composite Molecular Condenser, CV-Composite Molecular Condenser, AV-Composite Molecular Condenser, and 2 more]
+- rule_unverified (2): material_tie: round(x, 2) in the material rule uses HalfUp
+
+Engine 2.0.0, SDE build 3682781_20261110.
