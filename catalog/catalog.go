@@ -360,7 +360,7 @@ func summaryTable() map[string]string {
 		"get_hull_facts":               "A hull's fitting envelope: slots, hardpoints, drone bay, bonuses and weapon restrictions.",
 		"validate_fitting":             "Check an EFT fit against its slots, CPU and powergrid.",
 		"compute_fit_stats":            "DPS, EHP, speed, align time and capacitor of an EFT fit, from the Gofa engine.",
-		"get_production_chain":         "Industry plan of an item: the buy list, jobs and job times for ships, modules, components, reaction products and planetary commodities; with system or include_cost, the ISK cost.",
+		"get_production_chain":         "Industry plan of an item: buy list, jobs and times; with system or include_cost, the ISK cost.",
 		"get_jumps_between":            "Jump count and route between two solar systems.",
 		"get_jump_distances":           "Jump counts from one solar system to up to 200 others in one call.",
 		"plan_jump_route":              "Jump-drive routes for any jump-capable hull or an Ansiblex chain: hops, light-years, gate jumps and fuel.",
