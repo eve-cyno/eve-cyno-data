@@ -342,6 +342,13 @@ type resolved struct {
 	Invention     industry.InventionInput
 	// Notes are lines for the answer text about arguments that had no effect.
 	Notes []string
+
+	// Set by resolveProductionItem (prodchain_plan.go).
+	TypeID   int32
+	ItemName string
+	// InventionSkills are the skill ids behind Invention's Science1, Science2 and Encryption, from
+	// the SDE invention recipe of the target; zero when invention is off or the SDE names none.
+	InventionSkills [3]int32
 }
 
 // securityBand is the security band of a system id with its raw security status: the displayed
@@ -522,8 +529,8 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 		}
 	}
 
-	// Invention: the three skill levels default to 5 (plan 2.3); P2-4 refines them from skills.levels
-	// once it knows the invention recipe's skills.
+	// Invention: the three skill levels default to 5 (plan 2.3); resolveProductionItem refines them
+	// from skills.levels once it knows the invention recipe's skills.
 	if r.Invention {
 		out.Invention = industry.InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 		if r.Decryptor != "" {
