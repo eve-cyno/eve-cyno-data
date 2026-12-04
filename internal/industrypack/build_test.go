@@ -1,4 +1,4 @@
-package main
+package industrypack
 
 import (
 	"bytes"
@@ -106,7 +106,8 @@ func fixtureSDE(t *testing.T) string {
 
 func TestRunWritesWorldReadable(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "pack.json.gz")
-	require.NoError(t, run(fixtureSDE(t), out, true, "test-build"))
+	_, err := Run(fixtureSDE(t), out, true, "test-build")
+	require.NoError(t, err)
 	fi, err := os.Stat(out)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o644), fi.Mode().Perm())
@@ -115,8 +116,10 @@ func TestRunWritesWorldReadable(t *testing.T) {
 func TestBuildDeterministic(t *testing.T) {
 	sde := fixtureSDE(t)
 	a, b := filepath.Join(t.TempDir(), "a.gz"), filepath.Join(t.TempDir(), "b.gz")
-	require.NoError(t, run(sde, a, true, "test-build"))
-	require.NoError(t, run(sde, b, true, "test-build"))
+	_, err := Run(sde, a, true, "test-build")
+	require.NoError(t, err)
+	_, err = Run(sde, b, true, "test-build")
+	require.NoError(t, err)
 	ba, err := os.ReadFile(a)
 	require.NoError(t, err)
 	bb, err := os.ReadFile(b)
@@ -141,7 +144,8 @@ func TestBuildJSONShaStable(t *testing.T) {
 
 func TestBuildFixtureCounts(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "pack.json.gz")
-	require.NoError(t, run(fixtureSDE(t), out, true, "test-build"))
+	_, err := Run(fixtureSDE(t), out, true, "test-build")
+	require.NoError(t, err)
 	raw, err := os.ReadFile(out)
 	require.NoError(t, err)
 	zr, err := gzip.NewReader(bytes.NewReader(raw))
@@ -261,7 +265,8 @@ const pinnedFixtureSHA = "72ddda87fd59f3d7f7264465ee44f9747b44f83d0faeec98536d50
 
 func TestRunOutputShaPinned(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "pack.json.gz")
-	require.NoError(t, run(fixtureSDE(t), out, true, "test-build"))
+	_, err := Run(fixtureSDE(t), out, true, "test-build")
+	require.NoError(t, err)
 	b, err := os.ReadFile(out)
 	require.NoError(t, err)
 	require.Equal(t, pinnedFixtureSHA, fmt.Sprintf("%x", sha256.Sum256(b)))

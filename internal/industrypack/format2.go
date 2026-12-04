@@ -1,4 +1,4 @@
-package main
+package industrypack
 
 import (
 	"database/sql"

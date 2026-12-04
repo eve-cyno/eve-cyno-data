@@ -1,6 +1,6 @@
 //go:build industrypack
 
-package main
+package industrypack
 
 import (
 	"crypto/sha256"
