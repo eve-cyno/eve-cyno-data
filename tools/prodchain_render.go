@@ -431,7 +431,7 @@ kindLoop:
 			s := in.SystemName
 			cost.System = &s
 		}
-		if v, ok := in.Indices[1]; ok {
+		if v, ok := in.Indices[1]; ok && counts["manufacturing"] > 0 {
 			ci := float64(v) / 10000
 			cost.CostIndex = &ci
 			if !req.CostIndexSet && !in.IndexAsOf.IsZero() {
@@ -676,11 +676,13 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 			label    string
 		}{{1, "manufacturing", "manufacturing"}, {11, "reaction", "reaction"}, {8, "invention", "invention"},
 			{5, "copying", "copy"}, {4, "research", "research"}} {
-			v, ok := in.Indices[ix.activity]
-			if !ok && ix.activity == 4 { // research jobs are 3 (time) or 4 (material)
-				v, ok = in.Indices[3]
+			if ix.activity == 4 {
+				if b := researchIndexBit(in.Plan.Jobs, in.Indices); b != "" {
+					bits = append(bits, b)
+				}
+				continue
 			}
-			if ok && counts[ix.kind] > 0 {
+			if v, ok := in.Indices[ix.activity]; ok && counts[ix.kind] > 0 {
 				bits = append(bits, fmt.Sprintf("%s index %.2f%%", ix.label, float64(v)/100))
 			}
 		}
@@ -787,4 +789,27 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 
 	out = append(out, "", fmt.Sprintf("Engine %s, SDE build %s.", chain.Engine.Version, chain.Engine.SDEBuild))
 	return strings.Join(out, "\n") + "\n"
+}
+
+// researchIndexBit is the fee line's research part: research jobs are material (4) or time (3), each
+// with its own index. Both are shown, labelled, when both kinds have jobs and the indices differ.
+func researchIndexBit(jobs []industry.PlanJob, idx map[int8]int64) string {
+	var mat, tm bool
+	for _, j := range jobs {
+		mat = mat || j.Activity == 4
+		tm = tm || j.Activity == 3
+	}
+	mv, mok := idx[4]
+	tv, tok := idx[3]
+	mok, tok = mok && mat, tok && tm
+	pct := func(v int64) string { return fmt.Sprintf("%.2f%%", float64(v)/100) }
+	switch {
+	case mok && tok && mv != tv:
+		return fmt.Sprintf("research index %s (material), %s (time)", pct(mv), pct(tv))
+	case mok:
+		return "research index " + pct(mv)
+	case tok:
+		return "research index " + pct(tv)
+	}
+	return ""
 }

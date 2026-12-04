@@ -3594,7 +3594,7 @@ components:
           type:
             - number
             - "null"
-          description: CostIndex is the manufacturing cost index used (the system's, or system_cost_index); null when none is known.
+          description: 'CostIndex is the manufacturing cost index used (the system''s, or system_cost_index); null when the chain has no manufacturing job (a reaction-only chain: see ReactionCostIndex) or when none is known.'
         cost_index_as_of:
           type:
             - string

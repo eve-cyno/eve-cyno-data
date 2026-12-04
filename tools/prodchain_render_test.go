@@ -504,3 +504,61 @@ func TestChainFeeLineIndexPerActivity(t *testing.T) {
 	assert.Contains(t, text, "manufacturing index 5.00%")
 	assert.NotContains(t, text, "reaction index")
 }
+
+// A reaction-only chain carries no manufacturing index in the typed answer; its reaction index is
+// in reaction_cost_index. A chain with manufacturing jobs still carries both.
+func TestChainCostIndexFollowsActivitiesWithJobs(t *testing.T) {
+	args := map[string]any{"item_name": "Fermionic Condensates", "system": "1DQ1-A", "system_cost_index": 0.05, "reactions": "build",
+		"reaction_facility": map[string]any{"structure": "Tatara"}}
+	_, chain, plan, ri := pricedRender(t, args, true)
+	require.NotNil(t, chain.Cost)
+	require.NotNil(t, chain.Cost.CostIndex)
+	require.NotNil(t, chain.Cost.ReactionCostIndex)
+
+	onlyReactions := *plan
+	onlyReactions.Jobs = nil
+	for _, j := range plan.Jobs {
+		if j.Activity == 11 {
+			onlyReactions.Jobs = append(onlyReactions.Jobs, j)
+		}
+	}
+	ri.Plan = &onlyReactions
+	_, chain = renderProductionChain(ri)
+	require.NotNil(t, chain.Cost)
+	assert.Nil(t, chain.Cost.CostIndex, "no manufacturing job: no manufacturing index")
+	assert.Nil(t, chain.Cost.CostIndexAsOf)
+	require.NotNil(t, chain.Cost.ReactionCostIndex)
+	assert.InDelta(t, 0.05, *chain.Cost.ReactionCostIndex, 1e-9)
+}
+
+// Research jobs of both kinds (3 time, 4 material) with different indices: the fee line shows both.
+func TestChainFeeLineResearchBothIndices(t *testing.T) {
+	_, _, plan, ri := pricedRender(t, map[string]any{"item_name": "Rifter", "system": "1DQ1-A", "system_cost_index": 0.05}, false)
+	withResearch := func(acts ...int8) string {
+		p := *plan
+		p.Jobs = append([]industry.PlanJob(nil), plan.Jobs...)
+		for _, a := range acts {
+			j := plan.Jobs[0]
+			j.Activity = a
+			p.Jobs = append(p.Jobs, j)
+		}
+		ri.Plan = &p
+		ri.Indices = map[int8]int64{1: 500, 3: 300, 4: 700}
+		text, _ := renderProductionChain(ri)
+		return text
+	}
+	both := withResearch(3, 4)
+	assert.Contains(t, both, "research index 7.00% (material), 3.00% (time)")
+	assert.Contains(t, withResearch(4), "research index 7.00%")
+	assert.NotContains(t, withResearch(4), "(time)")
+	assert.Contains(t, withResearch(3), "research index 3.00%")
+	assert.NotContains(t, withResearch(3), "(material)")
+	ri.Indices = map[int8]int64{1: 500, 3: 300, 4: 300}
+	p := *plan
+	p.Jobs = append(append([]industry.PlanJob(nil), plan.Jobs...), plan.Jobs[0], plan.Jobs[0])
+	p.Jobs[len(p.Jobs)-2].Activity, p.Jobs[len(p.Jobs)-1].Activity = 3, 4
+	ri.Plan = &p
+	text, _ := renderProductionChain(ri)
+	assert.Contains(t, text, "research index 3.00%")
+	assert.NotContains(t, text, "(time)")
+}

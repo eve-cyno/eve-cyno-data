@@ -1433,7 +1433,8 @@ type ChainCost struct {
 	// System is the solar system whose cost index was read; null when none was asked for.
 	System *string `json:"system"`
 	// CostIndex is the manufacturing cost index used (the system's, or system_cost_index);
-	// null when none is known.
+	// null when the chain has no manufacturing job (a reaction-only chain: see ReactionCostIndex)
+	// or when none is known.
 	CostIndex *float64 `json:"cost_index"`
 	// CostIndexAsOf is the date (YYYY-MM-DD, UTC) of ESI's cost index list; null for an
 	// explicit system_cost_index or when none was read.
