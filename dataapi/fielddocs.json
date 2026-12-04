@@ -786,6 +786,7 @@
   "tools.chainRenderInput.PricesAsOf": "PricesAsOf and IndexAsOf are the dates of the ESI price list and cost index list; the zero time is none (IndexAsOf is ignored for an explicit system_cost_index).",
   "tools.chainRenderInput.ProductAvg": "ProductAvg is ESI's average price of one unit of the product, nil when it has none.",
   "tools.chainRenderInput.Removed": "Removed are the arguments the tool no longer reads; each becomes a param_removed warning.",
+  "tools.chainRenderInput.Stale": "Stale is the industry_data_stale warning text, empty when the pack matches the SDE build.",
   "tools.chainRenderInput.SystemName": "SystemName is the solar system name, empty when none was given.",
   "tools.chainRenderInput.WithCost": "WithCost is true when the plan was priced (include_cost); it turns the cost block and the value column on.",
   "tools.gateCampsLayout.Below": "gates of the scope that had kills, in states that were not asked",
