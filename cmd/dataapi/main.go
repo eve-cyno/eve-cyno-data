@@ -664,6 +664,7 @@ func run(log *slog.Logger) error {
 	}
 	defer deps.Close()
 	log.Info("core deps ready", "sde", cfg.SDEPath, "corpus", !onlySDE)
+	startIndustryDataFromSDE(cfg.SDEPath, log)
 	if onlySDE {
 		log.Warn("SDE-only mode: fit search is unavailable (503)", "env", "DATAAPI_SDE_ONLY")
 	}
