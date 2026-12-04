@@ -25,6 +25,8 @@ type chainRenderInput struct {
 	Plan *industry.PlanResult
 	// Removed are the arguments the tool no longer reads; each becomes a param_removed warning.
 	Removed []removedParam
+	// Stale is the industry_data_stale warning text, empty when the pack matches the SDE build.
+	Stale string
 	// Indices are the cost indices the plan was priced with, activity id to E4.
 	Indices map[int8]int64
 	// PricesAsOf and IndexAsOf are the dates of the ESI price list and cost index list; the zero
@@ -310,6 +312,9 @@ kindLoop:
 	// Warnings: removed parameters first, then the engine's.
 	for _, rp := range in.Removed {
 		chain.Warnings = append(chain.Warnings, ChainWarning{Code: "param_removed", Severity: industry.SeverityWarn, Detail: rp.Message})
+	}
+	if in.Stale != "" {
+		chain.Warnings = append(chain.Warnings, ChainWarning{Code: "industry_data_stale", Severity: industry.SeverityWarn, Detail: in.Stale})
 	}
 	blocking := ""
 	for _, w := range plan.Warnings {

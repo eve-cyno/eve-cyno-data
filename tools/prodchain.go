@@ -95,6 +95,9 @@ func getProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[str
 		PricesAsOf: pricesAsOf, IndexAsOf: indexAsOf, SystemName: systemName,
 		WithCost: req.IncludeCost,
 	}
+	if packBuild, current, stale := industryDataStale(d); stale {
+		ri.Stale = fmt.Sprintf("The industry data was built from SDE build %s, but the SDE is now build %s; recipes and blueprints may differ until the data is rebuilt.", packBuild, current)
+	}
 	if snap != nil {
 		if avg, ok := snap.Average[int(res.TypeID)]; ok {
 			ri.ProductAvg = &avg
