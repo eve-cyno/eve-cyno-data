@@ -670,11 +670,19 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 	}
 	if fee != nil && pc != nil {
 		var bits []string
-		if v, ok := in.Indices[1]; ok {
-			bits = append(bits, fmt.Sprintf("manufacturing index %.2f%%", float64(v)/100))
-		}
-		if v, ok := in.Indices[11]; ok && counts["reaction"] > 0 {
-			bits = append(bits, fmt.Sprintf("reaction index %.2f%%", float64(v)/100))
+		for _, ix := range []struct {
+			activity int8
+			kind     string
+			label    string
+		}{{1, "manufacturing", "manufacturing"}, {11, "reaction", "reaction"}, {8, "invention", "invention"},
+			{5, "copying", "copy"}, {4, "research", "research"}} {
+			v, ok := in.Indices[ix.activity]
+			if !ok && ix.activity == 4 { // research jobs are 3 (time) or 4 (material)
+				v, ok = in.Indices[3]
+			}
+			if ok && counts[ix.kind] > 0 {
+				bits = append(bits, fmt.Sprintf("%s index %.2f%%", ix.label, float64(v)/100))
+			}
 		}
 		bits = append(bits, fmt.Sprintf("tax %.2f%%", fee.taxPct), fmt.Sprintf("SCC %.2f%%", fee.sccPct))
 		if fee.alphaPct > 0 {

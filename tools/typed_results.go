@@ -1477,7 +1477,8 @@ type ChainFeeParts struct {
 	Index float64 `json:"index"`
 	// StructureCost is the structure's cost bonus or surcharge on the index part.
 	StructureCost float64 `json:"structure_cost"`
-	// RigCost is the rig bonus on the index part.
+	// RigCost is the rig bonus on the index part. It also carries each job's rounding remainder
+	// (about 0.02 ISK per job), so it can be slightly negative at an NPC station with no rigs.
 	RigCost float64 `json:"rig_cost"`
 	// Tax is the facility tax.
 	Tax float64 `json:"tax"`

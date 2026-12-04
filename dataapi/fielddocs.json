@@ -312,7 +312,7 @@
   "tools.ChainFeeParts.Alpha": "Alpha is the alpha clone tax.",
   "tools.ChainFeeParts.EIV": "EIV is the estimated item value, the base of the fee.",
   "tools.ChainFeeParts.Index": "Index is the cost index part.",
-  "tools.ChainFeeParts.RigCost": "RigCost is the rig bonus on the index part.",
+  "tools.ChainFeeParts.RigCost": "RigCost is the rig bonus on the index part. It also carries each job's rounding remainder (about 0.02 ISK per job), so it can be slightly negative at an NPC station with no rigs.",
   "tools.ChainFeeParts.SCC": "SCC is the SCC surcharge.",
   "tools.ChainFeeParts.StructureCost": "StructureCost is the structure's cost bonus or surcharge on the index part.",
   "tools.ChainFeeParts.Tax": "Tax is the facility tax.",

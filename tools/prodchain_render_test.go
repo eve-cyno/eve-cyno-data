@@ -471,3 +471,36 @@ func TestChainPlanetaryHasNoFacility(t *testing.T) {
 	assert.Contains(t, text, "no facility")
 	assert.NotContains(t, text, "NPC station")
 }
+
+// The fee line names the index of every activity that has jobs, and no other: a reaction-only
+// chain never prints a manufacturing index.
+func TestChainFeeLineIndexPerActivity(t *testing.T) {
+	args := map[string]any{"item_name": "Fermionic Condensates", "system": "1DQ1-A", "system_cost_index": 0.05, "reactions": "build",
+		"reaction_facility": map[string]any{"structure": "Tatara"}}
+	text, _, plan, ri := pricedRender(t, args, false)
+	// The real chain builds its fuel blocks, so both activities have jobs.
+	assert.Contains(t, text, "manufacturing index 5.00%")
+	assert.Contains(t, text, "reaction index 5.00%")
+
+	onlyReactions := *plan
+	onlyReactions.Jobs = nil
+	for _, j := range plan.Jobs {
+		if j.Activity == 11 {
+			onlyReactions.Jobs = append(onlyReactions.Jobs, j)
+		}
+	}
+	require.NotEmpty(t, onlyReactions.Jobs)
+	require.Less(t, len(onlyReactions.Jobs), len(plan.Jobs))
+	ri.Plan = &onlyReactions
+	text, chain := renderProductionChain(ri)
+	for _, j := range chain.Jobs {
+		require.Equal(t, "reaction", j.Activity)
+	}
+	assert.Contains(t, text, "Job fees in 1DQ1-A")
+	assert.Contains(t, text, "reaction index 5.00%")
+	assert.NotContains(t, text, "manufacturing index")
+
+	text, _, _, _ = pricedRender(t, map[string]any{"item_name": "Rifter", "system": "1DQ1-A", "system_cost_index": 0.05}, false)
+	assert.Contains(t, text, "manufacturing index 5.00%")
+	assert.NotContains(t, text, "reaction index")
+}

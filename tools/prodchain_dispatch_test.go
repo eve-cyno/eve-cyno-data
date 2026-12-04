@@ -144,6 +144,20 @@ func TestProductionChainDispatchCostInJita(t *testing.T) {
 	assert.Equal(t, []string{"/industry/systems", "/markets/prices"}, sortedPaths(fake.requests()))
 }
 
+// A system alone, without include_cost: the fee line is in the text, there is no cost block and
+// no value column.
+func TestProductionChainDispatchSystemAloneShowsFeeLine(t *testing.T) {
+	useIndustryPack(t)
+	c, _ := newFakeESIClient(t, industryHandler(industryPricesBody, industrySystemsBody, http.StatusOK))
+	res, err := chainCall(t, &Deps{SDE: testSDE(t), Client: c}, map[string]any{"item_name": "Rifter", "system": "Jita"})
+	require.NoError(t, err)
+	chain := res.Data.(*ProductionChain)
+	assert.Nil(t, chain.Cost)
+	assert.Contains(t, res.Text, "Job fees in Jita")
+	assert.NotContains(t, res.Text, "Value (ISK)")
+	assert.NotContains(t, res.Text, "Total:")
+}
+
 // An explicit system_cost_index reads no /industry/systems.
 func TestProductionChainDispatchExplicitIndexReadsNoSystems(t *testing.T) {
 	useIndustryPack(t)

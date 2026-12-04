@@ -3721,7 +3721,7 @@ components:
           description: StructureCost is the structure's cost bonus or surcharge on the index part.
         rig_cost:
           type: number
-          description: RigCost is the rig bonus on the index part.
+          description: RigCost is the rig bonus on the index part. It also carries each job's rounding remainder (about 0.02 ISK per job), so it can be slightly negative at an NPC station with no rigs.
         tax:
           type: number
           description: Tax is the facility tax.
