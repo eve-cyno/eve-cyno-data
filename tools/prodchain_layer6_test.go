@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"eve-cyno.dev/go/data/sde"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 )
@@ -122,7 +123,7 @@ func l6LoadRecipe(t *testing.T, db *sql.DB, bp, activity int) l6Recipe {
 // price) summed over the jobs.
 func l6Oracle(t *testing.T, db *sql.DB, adjusted map[int]int, jobs []ChainJob, meOverride int) (map[int]int, int64) {
 	t.Helper()
-	demand, made := map[int]int{}, map[int]int{}
+	demand, made, perRunOf := map[int]int{}, map[int]int{}, map[int]int{}
 	var eiv int64
 	for _, j := range jobs {
 		act := map[string]int{"manufacturing": 1, "reaction": 11}[j.Activity]
@@ -143,7 +144,27 @@ func l6Oracle(t *testing.T, db *sql.DB, adjusted map[int]int, jobs []ChainJob, m
 			eiv += int64(base) * int64(j.Runs) * int64(adjusted[m])
 		}
 		made[rc.product] += j.Runs * rc.perRun
+		perRunOf[rc.product] = rc.perRun
+		if act == 1 || act == 11 {
+			var limit int
+			require.NoError(t, db.QueryRow("SELECT CAST(maxProductionLimit AS INTEGER) FROM industryBlueprints WHERE typeID = ?", j.BlueprintTypeID).Scan(&limit))
+			assert.LessOrEqual(t, j.Runs, limit, "job of blueprint %d runs over the maximum production limit", j.BlueprintTypeID)
+		}
 	}
+	// R2 is a split and rounding of the same demand, never over-production: a built type is made in
+	// full (nothing is left to buy) and by less than one run too much (the runs are the requested ones).
+	// The target itself is the one made type nobody consumes.
+	unconsumed := 0
+	for typ, m := range made {
+		d := demand[typ]
+		if d == 0 {
+			unconsumed++
+			continue
+		}
+		assert.GreaterOrEqual(t, m, d, "type %d is built short of its demand", typ)
+		assert.Less(t, m-d, perRunOf[typ], "type %d is over-produced: made %d for a demand of %d (one run is %d)", typ, m, d, perRunOf[typ])
+	}
+	assert.LessOrEqual(t, unconsumed, 1, "more than one made type that nothing consumes")
 	buy := map[int]int{}
 	for m, d := range demand {
 		if d-made[m] > 0 {
@@ -255,6 +276,22 @@ func l6Money(v *float64) string {
 	return fmt.Sprintf("%.2f", *v)
 }
 
+// l6MoneyPair prints an old and a new amount; when the hundredths read the same it prints four
+// decimals, so a difference the table lists is a difference the reader can see.
+func l6MoneyPair(o, n *float64) (string, string) {
+	if o != nil && n != nil && l6Money(o) == l6Money(n) {
+		return fmt.Sprintf("%.4f", *o), fmt.Sprintf("%.4f", *n)
+	}
+	return l6Money(o), l6Money(n)
+}
+
+func l6SameStrings(a, b []string) bool {
+	x, y := append([]string{}, a...), append([]string{}, b...)
+	sort.Strings(x)
+	sort.Strings(y)
+	return strings.Join(x, "\x00") == strings.Join(y, "\x00")
+}
+
 // l6Case is one comparison: the recorded legacy answer, and the call the new tool gets.
 type l6Case struct {
 	id      string
@@ -300,7 +337,7 @@ func TestProductionChainLayer6(t *testing.T) {
 		unclassified = append(unclassified, c+": "+fmt.Sprintf(format, a...))
 	}
 	summary := map[string]string{}
-	var notes []string
+	newByCase := map[string]map[int]int{}
 
 	for _, c := range cases {
 		leg := loadLegacyL6(t, c.file)
@@ -309,7 +346,7 @@ func TestProductionChainLayer6(t *testing.T) {
 			args = leg.Call
 			// JSON numbers come back as float64; the tool accepts them
 		}
-		nw, text := layer6Run(t, args)
+		nw, _ := layer6Run(t, args)
 		require.NotNil(t, nw, c.id)
 		old := leg.Result
 		add := func(field, o, n, code, why string) { rows = append(rows, l6Row{c.id, field, o, n, code, why}) }
@@ -320,7 +357,6 @@ func TestProductionChainLayer6(t *testing.T) {
 				fail(c.id, "I6: blocking warning %s", w.Code)
 			}
 		}
-		_ = text
 
 		if old == nil { // L5: the old tool had no answer
 			buy, _ := l6Oracle(t, db, adjusted, nw.Jobs, -1)
@@ -339,6 +375,44 @@ func TestProductionChainLayer6(t *testing.T) {
 		names := l6Names(nw.Materials)
 		for k, v := range l6Names(old.Materials) {
 			names[k] = v
+		}
+
+		// top-level fields, in every answer (the planetary case included)
+		if nw.Kind != old.Kind || nw.Runs != old.Runs || nw.TypeID != old.TypeID || nw.Item != old.Item {
+			fail(c.id, "kind, runs, type or item changed")
+		}
+		if (nw.MELevel == nil) != (old.MELevel == nil) {
+			fail(c.id, "me_level is set on one side only")
+		} else if old.Kind == "planetary" && old.MELevel != nil && *old.MELevel != *nw.MELevel {
+			fail(c.id, "me_level changed in a planetary chain")
+		}
+		// per row: the price, and value = quantity x price, on both sides
+		oldPrice := map[int]*float64{}
+		for _, m := range old.Materials {
+			oldPrice[m.TypeID] = m.AveragePrice
+			if (m.Value == nil) != (m.AveragePrice == nil) || (m.Value != nil && math.Abs(*m.Value-float64(m.Quantity)**m.AveragePrice) > 0.005) {
+				fail(c.id, "old row %s: value is not quantity x average_price", m.Name)
+			}
+		}
+		for _, m := range nw.Materials {
+			if (m.Value == nil) != (m.AveragePrice == nil) || (m.Value != nil && math.Abs(*m.Value-float64(m.Quantity)**m.AveragePrice) > 0.005) {
+				fail(c.id, "new row %s: value is not quantity x average_price", m.Name)
+			}
+			if op, ok := oldPrice[m.TypeID]; ok && l6Money(op) != l6Money(m.AveragePrice) {
+				fail(c.id, "row %s: average_price %s -> %s", m.Name, l6Money(op), l6Money(m.AveragePrice))
+			}
+		}
+		// a cost block only where the old answer had one; the unpriced lists are the same
+		if old.Cost == nil && nw.Cost != nil {
+			fail(c.id, "the new answer has a cost block the old one had not")
+		}
+		if old.Cost != nil && nw.Cost != nil {
+			if !l6SameStrings(old.Cost.Unpriced, nw.Cost.Unpriced) {
+				fail(c.id, "cost.unpriced changed: %v -> %v", old.Cost.Unpriced, nw.Cost.Unpriced)
+			}
+			if !l6SameStrings(old.Cost.UnpricedInputs, nw.Cost.UnpricedInputs) {
+				fail(c.id, "cost.unpriced_inputs changed: %v -> %v", old.Cost.UnpricedInputs, nw.Cost.UnpricedInputs)
+			}
 		}
 
 		if old.Kind == "planetary" { // I4
@@ -470,8 +544,13 @@ func TestProductionChainLayer6(t *testing.T) {
 				why = append(why, map[string]string{"R1": whyR1, "R2": whyR2, "R7": whyR7}[code])
 			}
 			w := strings.Join(why, "; ")
-			if o2 := n - o; c.fictRig == 0 && extraJobs >= 0 && o2 > extraJobs && contains(codes, "R2") && !contains(codes, "R7") {
-				w += fmt.Sprintf(" [more than plan I2's one unit per extra job (%d extra jobs): +%d]", extraJobs, o2)
+			// I2: with no over-production (the oracle proves it) a row grows only by the rounding of its
+			// parents, which raises the children's demand and rounds again: a cascade of at most ~10/9
+			// per row at ME 10, plus the unit each extra job can add on its own.
+			if contains(codes, "R2") && !contains(codes, "R7") {
+				if limit := (b[id]*10+8)/9 + extraJobs; n > limit {
+					fail(c.id, "I2: %s %d -> %d grew past the rounding cascade bound %d", names[id], b[id], n, limit)
+				}
 			}
 			add("material "+names[id], fmt.Sprint(o), fmt.Sprint(n), strings.Join(codes, "+"), w)
 		}
@@ -492,11 +571,22 @@ func TestProductionChainLayer6(t *testing.T) {
 				}
 			}
 		}
-
-		// top-level fields
-		if nw.Kind != old.Kind || nw.Runs != old.Runs || nw.TypeID != old.TypeID || nw.Item != old.Item {
-			fail(c.id, "kind, runs, type or item changed")
+		newByCase[c.id] = newQ
+		if c.id == "L4-me10" {
+			l4 := newByCase["L4"]
+			require.NotNil(t, l4, "L4 runs before L4-me10")
+			for id, q := range newQ {
+				if l4[id] < q {
+					fail(c.id, "I3: %s is %d at the default ME 2, below %d at ME 10", names[id], l4[id], q)
+				}
+			}
+			for id, q := range l4 {
+				if _, ok := newQ[id]; !ok && q > 0 {
+					fail(c.id, "I3: %s is bought at the default ME 2 only", names[id])
+				}
+			}
 		}
+
 		if nw.MELevel == nil || *nw.MELevel != oldME {
 			if nw.MELevel != nil && *nw.MELevel == 2 && len(nw.Assumptions) > 0 {
 				add("me_level", fmt.Sprint(oldME), "2", "R7", whyR7)
@@ -564,15 +654,17 @@ func TestProductionChainLayer6(t *testing.T) {
 					fail(c.id, "I5: the fee is not rate x EIV within the rounding (old %.4f, new %.4f)", resOld, resNew)
 				}
 				if *oc.JobFee != *nc.JobFee {
-					code, why := "R2+R9", whyEIV+fmt.Sprintf("; fee = (index + tax + SCC) x EIV, rounding left over: old %.4f ISK, new %.2f ISK over %d jobs (%s)", resOld, resNew, nc.Jobs, whyR9)
+					code, why := "R2+R9", whyEIV+fmt.Sprintf("; fee = (index + tax + SCC) x EIV, rounding left over: old %.4f ISK, new %.4f ISK over %d jobs (%s)", resOld, resNew, nc.Jobs, whyR9)
 					if *oc.EstimatedItemValue == *nc.EstimatedItemValue {
-						code, why = "R9", fmt.Sprintf("%s (old %.4f ISK, new %.2f ISK over %d jobs)", whyR9, resOld, resNew, nc.Jobs)
+						code, why = "R9", fmt.Sprintf("%s (old %.4f ISK, new %.4f ISK over %d jobs)", whyR9, resOld, resNew, nc.Jobs)
 					}
-					add("cost.job_fee", l6Money(oc.JobFee), l6Money(nc.JobFee), code, why)
+					fo, fn := l6MoneyPair(oc.JobFee, nc.JobFee)
+					add("cost.job_fee", fo, fn, code, why)
 				}
 				if oc.Total != nil && *oc.Total != *nc.Total {
 					code := l6Union(feeCode(rows, c.id, "cost.materials_value"), feeCode(rows, c.id, "cost.job_fee"))
-					add("cost.total", l6Money(oc.Total), l6Money(nc.Total), code, "materials_value plus job_fee")
+					to, tn := l6MoneyPair(oc.Total, nc.Total)
+					add("cost.total", to, tn, code, "materials_value plus job_fee")
 				}
 				if (oc.ProductAveragePrice == nil) != (nc.ProductAveragePrice == nil) || (oc.ProductAveragePrice != nil && *oc.ProductAveragePrice != *nc.ProductAveragePrice) {
 					fail(c.id, "product_average_price changed")
@@ -612,7 +704,6 @@ func TestProductionChainLayer6(t *testing.T) {
 	for _, r := range rows {
 		sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %s | %s |\n", r.Case, r.Field, r.Old, r.New, r.Code, r.Why))
 	}
-	_ = notes
 	require.Empty(t, unclassified, "unclassified differences")
 
 	if *updateRender {
