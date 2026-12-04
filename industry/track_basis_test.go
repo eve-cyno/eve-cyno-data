@@ -116,6 +116,71 @@ func TestTrackBasisCopyRemoved(t *testing.T) {
 	got, _, err := trackBasis(d, tin, nil)
 	require.NoError(t, err)
 	requireSameJobs(t, r, got)
+	tr, err := Track(d, tin)
+	require.NoError(t, err)
+	requireSameJobs(t, r, &tr.Plan)
+
+	// Not vacuous: without the frozen decisions the removed copy moves it.
+	tin.Revision.Basis.Frozen = nil
+	moved, _, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	j1, n1 := frozenView(r)
+	jm, nm := frozenView(moved)
+	require.False(t, equalViews(j1, n1, jm, nm), "the removed copy moves the basis without frozen")
+	tr, err = Track(d, tin)
+	require.NoError(t, err)
+	jt, nt := frozenView(&tr.Plan)
+	require.False(t, equalViews(j1, n1, jt, nt), "the removed copy moves the Track plan without frozen")
+}
+
+// A Frozen in the stored input is never replayed: with a basis without
+// frozen and in the basis_missing fallback the basis plan is the one with no
+// frozen input (no frozen output, the live ownership read).
+func TestTrackBasisIgnoresInputFrozen(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 100})
+	in.StockPlaces = []int64{placeA}
+	snap := Snapshots{Blueprints: []BlueprintSnap{{Type: 2001, ME: 4, TE: 6, Runs: 30, IsCopy: true, Place: placeA}}}
+	_, tin := revisionOf(t, d, in, snap)
+	tin.Revision.Basis.Frozen = nil
+	clean, _, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.Nil(t, clean.Frozen)
+
+	// A stray frozen that owns nothing would drop the live copy if replayed.
+	tin.Input.Frozen = &PlanFrozen{Blueprints: map[int32]FrozenOwned{}, RunCaps: map[NodeKey][]int64{{Type: 1001, Activity: 1}: {1}}}
+	got, _, err := trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.Nil(t, got.Frozen, "the stored input's frozen is not replayed")
+	requireSameJobs(t, clean, got)
+
+	tin.Revision.Basis = nil
+	want, info, err := trackBasis(d, TrackInput{Input: in, Snapshots: tin.Snapshots, Revision: tin.Revision}, nil)
+	require.NoError(t, err)
+	require.True(t, info.Missing)
+	got, _, err = trackBasis(d, tin, nil)
+	require.NoError(t, err)
+	require.Nil(t, got.Frozen, "the fallback does not replay the stored input's frozen")
+	requireSameJobs(t, want, got)
+}
+
+// More copies than the frozen bound are owned, the plan uses one: Plan's
+// frozen output holds that one and passes the Track basis validation, so a
+// large blueprint snapshot round-trips into a revision.
+func TestTrackBasisManyOwnedCopies(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 10})
+	in.StockPlaces = []int64{placeA}
+	bps := make([]BlueprintSnap, 0, maxFrozenCopies+1)
+	for range maxFrozenCopies + 1 {
+		bps = append(bps, BlueprintSnap{Type: 2001, ME: 10, TE: 20, Runs: 300, IsCopy: true, Place: placeA})
+	}
+	r, tin := revisionOf(t, d, in, Snapshots{Blueprints: bps})
+	require.Equal(t, map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 10, ME: 10, TE: 20}}}}, r.Frozen.Blueprints)
+	require.NoError(t, validateTrack(tin))
+	tr, err := Track(d, tin)
+	require.NoError(t, err)
+	requireSameJobs(t, r, &tr.Plan)
 }
 
 // A revision written before 2.1.0 (basis null on the wire) falls back to the

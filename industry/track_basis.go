@@ -29,11 +29,13 @@ func trackBasis(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult
 	var info basisInfo
 	warns := warnSet{}
 	pin := copyPlanInput(in.Input)
+	// The frozen decisions come from the basis only (TrackBasis): a Frozen
+	// the caller left in the stored input is never replayed, neither with a
+	// basis without frozen nor in the basis_missing fallback.
+	pin.Frozen = nil
 	snap := basisSnapshots(in, linked)
 	if b := in.Revision.Basis; b != nil {
-		if b.Frozen != nil {
-			pin.Frozen = copyFrozen(b.Frozen)
-		}
+		pin.Frozen = copyFrozen(b.Frozen)
 	} else {
 		info.Missing = true
 		warns.add("basis_missing", 0, "", "the revision has no basis (written before engine 2.1.0): its jobs are planned on the live stock and the linked jobs, so they can move")

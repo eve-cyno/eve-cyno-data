@@ -174,9 +174,12 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 	var base runSeg
 	if gn.Kind == KindReaction {
 		base = runSeg{runs: runsTotal}
-	} else if o := p.ownedOf(bp); o != nil && o.bpo != nil {
+	} else if o := p.owned[bp]; o != nil && o.bpo != nil {
 		me, te := p.levels(bp, o.bpo.ME, o.bpo.TE)
 		base, owned = runSeg{runs: runsTotal, me: me, te: te}, true
+		if runsTotal > 0 {
+			p.frozenOriginal(bp, o.bpo)
+		}
 	} else {
 		left := runsTotal
 		if o != nil {
@@ -187,6 +190,7 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 				me, te := p.levels(bp, c.ME, c.TE)
 				segs = append(segs, runSeg{runs: min64(left, c.Runs), me: me, te: te})
 				left -= segs[len(segs)-1].runs
+				p.frozenCopy(bp, c, segs[len(segs)-1].runs)
 			}
 		}
 		if k, ok := p.invByBP[bp]; ok {
@@ -607,9 +611,10 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if dem <= 0 {
 		return nil
 	}
-	if o := p.ownedOf(gn.TypeID); o != nil && o.bpo != nil {
+	if o := p.owned[gn.TypeID]; o != nil && o.bpo != nil {
 		me, te := p.levels(gn.TypeID, o.bpo.ME, o.bpo.TE)
 		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "owned", ME: me, TE: te}
+		p.frozenOriginal(gn.TypeID, o.bpo)
 	} else {
 		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "assumed"}
 		p.warns.addNode("blueprint_assumed", gn.TypeID, gn.Key(), "",

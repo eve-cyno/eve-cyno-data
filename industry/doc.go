@@ -348,13 +348,22 @@
 // and blueprint snapshots would re-derive (C13: skills are never stored, the
 // decisions are): attempts {"<typeId>:8": attempts}, runCaps
 // {"<typeId>:1|11": [run cap per blueprint segment]} and blueprints
-// {"<blueprintTypeId>": {original {me, te}, copies [{runs, me, te}]}}. Absent
-// input changes nothing and gives no output; a present one (even {}) is used
-// key by key, the rest derived, and every decision taken is returned, all
-// three maps on the wire. A non-nil frozen.blueprints is the whole ownership
-// in place of snapshots.blueprints. A re-plan with frozen, stock = stockTaken
-// and wip = carried makes the same job ids, runs and inputs whatever the live
-// skills and blueprints are.
+// {"<blueprintTypeId>": {original {me, te}} or {copies [{runs, me, te}]}}.
+// Absent input changes nothing and gives no output; a present one (even {})
+// is used key by key, the rest derived, and every decision taken is returned,
+// all three maps on the wire. A non-nil frozen.blueprints is the whole ownership
+// in place of snapshots.blueprints, and holds only what the plan used (C12,
+// C13): the original's levels when a job uses it, else one entry per copy
+// the plan assigns to jobs with the runs it takes from it (not the runs the
+// copy has left); a blueprint or copy the plan does not use has no entry. An
+// entry naming nothing, or an original and copies, is rejected. A re-plan
+// with frozen, stock = stockTaken and wip = carried makes the same job ids,
+// runs and inputs whatever the live skills and blueprints are.
+// An absent map inside frozen derives that decision; an absent blueprints key
+// reads the live snapshots.blueprints, so a caller storing frozen (the Track
+// plugin, revision.basis.frozen) keeps every map on the wire as Plan returned
+// it, empty ones included. Track replays revision.basis.frozen only, never a
+// frozen of the stored input.
 // makespan is the end of the last job, or the latest readyAt of the WIP units
 // the plan takes when that is later, also where a target takes them directly
 // with no job; delivered units have no readyAt.

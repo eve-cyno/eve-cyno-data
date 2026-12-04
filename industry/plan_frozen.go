@@ -28,9 +28,13 @@ import (
 //     the node derives its caps.
 //   - Blueprints, when non-nil, is the whole ownership the plan reads in
 //     place of Snapshots.Blueprints: a blueprint it does not name is not
-//     owned. The levels are the raw ones of the snapshot; PlanInput.
-//     Blueprints still overrides them. The output names only the owned
-//     blueprints the plan read.
+//     owned. It holds only what the plan used (C12: bounded by the plan's
+//     demand, C13: levels, never item ids, places or the runs a copy has
+//     left): per blueprint type, the original's levels when a job uses it,
+//     or one entry per owned copy the plan assigns to jobs with the runs it
+//     takes from that copy. A blueprint or a copy the plan does not use has
+//     no entry. The levels are the raw ones of the snapshot; PlanInput.
+//     Blueprints still overrides them.
 //
 // Every map is on the wire in the output, also when empty.
 type PlanFrozen struct {
@@ -39,8 +43,9 @@ type PlanFrozen struct {
 	Blueprints map[int32]FrozenOwned `json:"blueprints"`
 }
 
-// FrozenOwned is what the user owned of one blueprint: the best original
-// (nil for none) and the copies with runs left, in snapshot order.
+// FrozenOwned is what the plan used of one owned blueprint: the original
+// (nil when no job uses one) or the copies it assigns to jobs, in snapshot
+// order; never both, since an owned original makes every run of its node.
 type FrozenOwned struct {
 	Original *FrozenLevels `json:"original,omitempty"`
 	Copies   []FrozenCopy  `json:"copies,omitempty"`
@@ -52,7 +57,9 @@ type FrozenLevels struct {
 	TE int64 `json:"te"`
 }
 
-// FrozenCopy is one owned copy: the runs it had left, and its levels.
+// FrozenCopy is one owned copy the plan uses: the runs the plan takes from
+// it (at most the runs of the jobs it covers, not the runs it has left), and
+// its levels.
 type FrozenCopy struct {
 	Runs int64 `json:"runs"`
 	ME   int64 `json:"me"`
@@ -100,6 +107,12 @@ func validateFrozen(fz *PlanFrozen) error {
 			return badf("frozen.blueprints: blueprint type id %d is not valid", bp)
 		}
 		o := fz.Blueprints[bp]
+		if o.Original == nil && len(o.Copies) == 0 {
+			return badf("frozen.blueprints[%d] names no original and no copy", bp)
+		}
+		if o.Original != nil && len(o.Copies) > 0 {
+			return badf("frozen.blueprints[%d] names an original and copies; a plan uses one or the other", bp)
+		}
 		if o.Original != nil {
 			if err := frozenLevels(fmt.Sprintf("frozen.blueprints[%d].original", bp), o.Original.ME, o.Original.TE); err != nil {
 				return err
@@ -148,24 +161,27 @@ func ownedFrozen(bps map[int32]FrozenOwned) map[int32]*ownedBP {
 	return out
 }
 
-// ownedOf is what the user owns of blueprint bp (nil for nothing). With
-// frozen input it records an owned blueprint the plan read in the frozen
-// output.
-func (p *planner) ownedOf(bp int32) *ownedBP {
-	o := p.owned[bp]
-	if p.fz != nil && o != nil && (o.bpo != nil || len(o.copies) > 0) {
-		if _, ok := p.fz.Blueprints[bp]; !ok {
-			var fo FrozenOwned
-			if o.bpo != nil {
-				fo.Original = &FrozenLevels{ME: o.bpo.ME, TE: o.bpo.TE}
-			}
-			for _, c := range o.copies {
-				fo.Copies = append(fo.Copies, FrozenCopy{Runs: c.Runs, ME: c.ME, TE: c.TE})
-			}
-			p.fz.Blueprints[bp] = fo
-		}
+// frozenOriginal records in the frozen output that a job of the plan uses
+// the owned original of blueprint bp, at its raw levels.
+func (p *planner) frozenOriginal(bp int32, b *BlueprintSnap) {
+	if p.fz == nil {
+		return
 	}
-	return o
+	fo := p.fz.Blueprints[bp]
+	fo.Original = &FrozenLevels{ME: b.ME, TE: b.TE}
+	p.fz.Blueprints[bp] = fo
+}
+
+// frozenCopy records in the frozen output that the plan takes runs runs
+// from the owned copy c of blueprint bp (at most the runs it has left, never
+// what it keeps), at its raw levels.
+func (p *planner) frozenCopy(bp int32, c BlueprintSnap, runs int64) {
+	if p.fz == nil || runs <= 0 {
+		return
+	}
+	fo := p.fz.Blueprints[bp]
+	fo.Copies = append(fo.Copies, FrozenCopy{Runs: runs, ME: c.ME, TE: c.TE})
+	p.fz.Blueprints[bp] = fo
 }
 
 // frozenCaps is the frozen run caps of a node with n segments, or nil.

@@ -350,7 +350,11 @@ type TrackRevision struct {
 // took (PlanResult.Frozen of a revision planned with frozen {}, C13: the
 // attempts, run caps and owned blueprints, never the skill levels). The
 // plugin copies all three exactly as Plan returned them. Frozen nil replays
-// the decisions from the live skills and blueprints.
+// the decisions from the live skills and blueprints; a Frozen the stored
+// input carries is never used. Inside Frozen an absent map means "derive":
+// an absent blueprints key reads the live blueprint snapshots, so the plugin
+// must keep the maps on the wire as Plan returned them, empty ones included
+// (an empty blueprints map means "owned nothing").
 type TrackBasis struct {
 	Claims  []StockClaim     `json:"claims"`
 	Carried map[string]int64 `json:"carried,omitempty"`

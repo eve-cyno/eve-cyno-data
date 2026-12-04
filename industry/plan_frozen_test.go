@@ -151,6 +151,39 @@ func TestFrozenOwnedCopyRemoved(t *testing.T) {
 	require.Equal(t, map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 10, ME: 10, TE: 20}}}}, r.Frozen.Blueprints)
 }
 
+// C12/C13: frozen.blueprints holds only what the plan used, bounded by its
+// demand. Of a copy with 300 runs left the plan takes 10, and the entry
+// says 10; the second copy of the same blueprint, the copy of a blueprint
+// no node uses and the unused originals get no entry. The basis plan from
+// that entry alone gives the same job ids.
+func TestFrozenBlueprintsOnlyUsed(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 10})
+	in.StockPlaces = []int64{placeA}
+	snap := Snapshots{Blueprints: []BlueprintSnap{
+		ownedCopy(2001, 300, 10, 20),
+		ownedCopy(2001, 50, 5, 6),
+		ownedCopy(2002, 100, 3, 4),
+		{Type: 2002, ME: 8, TE: 16, Place: placeA},
+		{Type: 2003, ME: 1, TE: 2, Place: placeA},
+	}}
+	r, r2 := requireFrozenReproduces(t, d, in, snap, func(_ *PlanInput, s *Snapshots) {
+		s.Blueprints = nil
+	})
+	want := map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 10, ME: 10, TE: 20}}}}
+	require.Equal(t, want, r.Frozen.Blueprints)
+	require.Equal(t, want, r2.Frozen.Blueprints)
+	require.NotEmpty(t, jobsOf(r2, 1001))
+
+	// An owned original makes every run, so the copies of its blueprint are
+	// not used and only the original's levels are kept.
+	snap.Blueprints = append(snap.Blueprints, BlueprintSnap{Type: 2001, ME: 7, TE: 14, Place: placeA})
+	r, _ = requireFrozenReproduces(t, d, in, snap, func(_ *PlanInput, s *Snapshots) {
+		s.Blueprints = nil
+	})
+	require.Equal(t, map[int32]FrozenOwned{2001: {Original: &FrozenLevels{ME: 7, TE: 14}}}, r.Frozen.Blueprints)
+}
+
 // E3: an owned Tech II copy meets the demand, so nothing is invented; with
 // the copy gone the live plan invents, the frozen one does not.
 func TestFrozenOwnedT2CopyRemoved(t *testing.T) {
@@ -235,18 +268,21 @@ func TestFrozenValidation(t *testing.T) {
 	k1 := NodeKey{Type: 1001, Activity: 1}
 	k8 := NodeKey{Type: 2003, Activity: 8}
 	for name, fz := range map[string]PlanFrozen{
-		"attempts negative":      {Attempts: map[NodeKey]int64{k8: -1}},
-		"attempts too high":      {Attempts: map[NodeKey]int64{k8: maxDemand + 1}},
-		"attempts not invention": {Attempts: map[NodeKey]int64{k1: 3}},
-		"run cap zero":           {RunCaps: map[NodeKey][]int64{k1: {0}}},
-		"run cap empty":          {RunCaps: map[NodeKey][]int64{k1: {}}},
-		"run cap not built":      {RunCaps: map[NodeKey][]int64{k8: {3}}},
-		"copy runs zero":         {Blueprints: map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 0}}}}},
-		"copy me":                {Blueprints: map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 1, ME: 11}}}}},
-		"copy te":                {Blueprints: map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 1, TE: -1}}}}},
-		"original me":            {Blueprints: map[int32]FrozenOwned{2001: {Original: &FrozenLevels{ME: -1}}}},
-		"original te":            {Blueprints: map[int32]FrozenOwned{2001: {Original: &FrozenLevels{TE: 21}}}},
-		"blueprint id":           {Blueprints: map[int32]FrozenOwned{0: {}}},
+		"attempts negative":       {Attempts: map[NodeKey]int64{k8: -1}},
+		"attempts too high":       {Attempts: map[NodeKey]int64{k8: maxDemand + 1}},
+		"attempts not invention":  {Attempts: map[NodeKey]int64{k1: 3}},
+		"run cap zero":            {RunCaps: map[NodeKey][]int64{k1: {0}}},
+		"run cap empty":           {RunCaps: map[NodeKey][]int64{k1: {}}},
+		"run cap not built":       {RunCaps: map[NodeKey][]int64{k8: {3}}},
+		"copy runs zero":          {Blueprints: map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 0}}}}},
+		"copy me":                 {Blueprints: map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 1, ME: 11}}}}},
+		"copy te":                 {Blueprints: map[int32]FrozenOwned{2001: {Copies: []FrozenCopy{{Runs: 1, TE: -1}}}}},
+		"original me":             {Blueprints: map[int32]FrozenOwned{2001: {Original: &FrozenLevels{ME: -1}}}},
+		"original te":             {Blueprints: map[int32]FrozenOwned{2001: {Original: &FrozenLevels{TE: 21}}}},
+		"blueprint id":            {Blueprints: map[int32]FrozenOwned{0: {}}},
+		"blueprint names nothing": {Blueprints: map[int32]FrozenOwned{2001: {}}},
+		"original and copies": {Blueprints: map[int32]FrozenOwned{2001: {
+			Original: &FrozenLevels{}, Copies: []FrozenCopy{{Runs: 1}}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := miniInput(Target{1001, 10})

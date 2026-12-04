@@ -76,6 +76,40 @@ func realOwnedCopy(d *industry.Data, target int32) []industry.BlueprintSnap {
 	return nil
 }
 
+// realLargeCopies owns two 300-run copies of the manufacturing blueprint of
+// target, or returns nil when a reaction makes it.
+func realLargeCopies(d *industry.Data, target int32) []industry.BlueprintSnap {
+	c := realOwnedCopy(d, target)
+	if c == nil {
+		return nil
+	}
+	c[0].Runs = 300
+	c2 := c[0]
+	c2.ME, c2.TE = 4, 8
+	return append(c, c2)
+}
+
+// requireOnlyUsedCopies checks that frozen.blueprints holds only the copies
+// of the target's blueprint the plan takes runs from, each with the runs
+// taken: together the node's runs (at most the 600 owned), the second copy
+// only when the first does not cover them.
+func requireOnlyUsedCopies(t *testing.T, r *industry.PlanResult, copies []industry.BlueprintSnap, target int32) {
+	t.Helper()
+	bp := copies[0].Type
+	var runs int64
+	for _, n := range r.Nodes {
+		if n.TypeID == target && n.Activity == 1 {
+			runs = n.Runs
+		}
+	}
+	require.Positive(t, runs)
+	want := []industry.FrozenCopy{{Runs: min(runs, 300), ME: copies[0].ME, TE: copies[0].TE}}
+	if runs > 300 {
+		want = append(want, industry.FrozenCopy{Runs: min(runs-300, 300), ME: copies[1].ME, TE: copies[1].TE})
+	}
+	require.Equal(t, map[int32]industry.FrozenOwned{bp: {Copies: want}}, r.Frozen.Blueprints)
+}
+
 // The frozen-decisions property on the five layer-7 requests (ruling C13):
 // a plan made with frozen input, replayed from its decisions (after a JSON
 // round trip), its claims as stock and its carried WIP, keeps its jobs and
@@ -99,6 +133,7 @@ func TestFrozenReal(t *testing.T) {
 		in.StockPlaces = []int64{realPlaceA, realPlaceB}
 		snap := industry.Snapshots{Stock: realSyntheticStock(base)}
 		owned := realOwnedCopy(d, c.in.Targets[0].TypeID)
+		large := realLargeCopies(d, c.in.Targets[0].TypeID)
 		for _, m := range []struct {
 			name   string
 			copies []industry.BlueprintSnap
@@ -106,8 +141,9 @@ func TestFrozenReal(t *testing.T) {
 		}{
 			{"skills", nil, lowSkills},
 			{"copy_removed", owned, noCopies},
+			{"copies_partly_used", large, noCopies},
 		} {
-			if m.name == "copy_removed" && owned == nil {
+			if m.name != "skills" && m.copies == nil {
 				continue
 			}
 			t.Run(c.name+"/"+m.name, func(t *testing.T) {
@@ -118,6 +154,9 @@ func TestFrozenReal(t *testing.T) {
 				r, err := industry.Plan(d, fin, s)
 				require.NoError(t, err)
 				require.NotNil(t, r.Frozen)
+				if m.name == "copies_partly_used" {
+					requireOnlyUsedCopies(t, r, m.copies, c.in.Targets[0].TypeID)
+				}
 
 				raw, err := json.Marshal(r.Frozen)
 				require.NoError(t, err)
@@ -155,4 +194,5 @@ func TestFrozenReal(t *testing.T) {
 	}
 	require.Positive(t, moved["skills"], "lower skills move at least one live plan (not vacuous)")
 	require.Positive(t, moved["copy_removed"], "a removed copy moves at least one live plan (not vacuous)")
+	require.Positive(t, moved["copies_partly_used"], "removed large copies move at least one live plan (not vacuous)")
 }

@@ -289,6 +289,14 @@ func TestTrackBasisCopies(t *testing.T) {
 	pi.Reserve = &ReserveInput{Priority: 1}
 	pi.AssignmentUnit = map[string]AssignmentUnit{"1001:1": {Member: "m"}}
 	pi.AssistPins = json.RawMessage(`{}`)
+	pi.Frozen = &PlanFrozen{
+		Attempts: map[NodeKey]int64{{Type: 2003, Activity: 8}: 3},
+		RunCaps:  map[NodeKey][]int64{{Type: 1001, Activity: 1}: {5, 7}},
+		Blueprints: map[int32]FrozenOwned{
+			2001: {Copies: []FrozenCopy{{Runs: 10, ME: 1, TE: 2}}},
+			2002: {Original: &FrozenLevels{ME: 3, TE: 4}},
+		},
+	}
 	sn := &in.Snapshots
 	sn.Blueprints = []BlueprintSnap{{Type: 2001, Place: placeA}}
 	sn.Prices = map[int32]PriceEntry{3001: {Unit: 5, Ladder: []PriceStep{{Price: 5, Qty: 1}}}}
