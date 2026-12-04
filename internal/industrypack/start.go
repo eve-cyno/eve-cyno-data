@@ -82,7 +82,8 @@ type follower struct {
 	done     chan struct{}
 
 	// startupFailed is set when the startup build failed and no pack exists: check then rebuilds
-	// (after the same retryAfter back-off) instead of waiting for a pack that never comes.
+	// instead of waiting for a pack that never comes. The startup failure does not set failedAt, so
+	// the first retry runs at the next check tick; only a failed retry starts the retryAfter back-off.
 	startupFailed atomic.Bool
 }
 
@@ -104,7 +105,8 @@ func (w failWatch) Fail(err error) {
 // answer. With the embedded pack the same holds: it cannot follow a new SDE, so a differing label
 // replaces it with a pack built from the SDE. Before the first pack exists (the startup build
 // is still running) there is nothing to compare and check does nothing. When the startup build
-// failed and no pack is embedded, check retries the build (same back-off) until one succeeds.
+// failed and no pack is embedded, check retries the build until one succeeds: the first retry runs
+// at the next check tick, and each failed retry waits retryAfter before the next.
 func (f *follower) check() {
 	current := f.label(f.sdePath)
 	have := f.sink.Build()

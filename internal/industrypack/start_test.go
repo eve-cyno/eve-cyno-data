@@ -248,8 +248,9 @@ func TestFollowerSurvivesAPanicAndWaitsForAPack(t *testing.T) {
 	require.Empty(t, sink.Stale())
 }
 
-// The startup build failed and no pack is embedded: the follower retries after the back-off (not
-// before) instead of waiting for a pack that never comes, and the retry publishes the pack.
+// The startup build failed and no pack is embedded: the follower retries at the next check instead
+// of waiting for a pack that never comes. A failed retry starts the back-off (no retry before it
+// ends), and the retry after it publishes the pack.
 func TestFollowerRetriesAFailedStartupBuild(t *testing.T) {
 	sink := newFakeIndustrySink()
 	label := &labelBox{v: "200"}
