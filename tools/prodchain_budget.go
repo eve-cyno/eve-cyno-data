@@ -1,6 +1,11 @@
 package tools
 
-import "eve-cyno.dev/go/data/industry"
+import (
+	"fmt"
+	"strings"
+
+	"eve-cyno.dev/go/data/industry"
+)
 
 // jobCostBase is the weight of one job beside its input lines in the request cost: a job allocates its
 // record, its dependency row and its schedule entry whatever it consumes.
@@ -22,8 +27,8 @@ type productionEstimate struct{ Jobs, Cost int64 }
 // {maxProductionLimit true}) and, for a node whose blueprint is invented, the runs of one invented
 // copy; a reaction node bought by a decision, and everything below a bought node, adds nothing; with
 // policy buy only the target is built. With invention on, an invented node adds its invention jobs
-// (attempts at the lower of the expected and the confidence count, split by the copy limit) and as
-// many copy jobs, and their inputs add demand. Under a two-pass plan (the buy or cheapest policy, or a
+// (the expected attempts, or the confidence count when one is asked for, split by the copy limit)
+// and as many copy jobs, and their inputs add demand. Under a two-pass plan (the buy or cheapest policy, or a
 // bought reaction) the cost also counts pass 1, which builds the whole chain: that, not the final job
 // count, is what the memory follows.
 func estimateProductionJobs(d *industry.Data, in industry.PlanInput, g *industry.Graph) productionEstimate {
@@ -120,13 +125,18 @@ func estimateBuild(d *industry.Data, in industry.PlanInput, g *industry.Graph, f
 		if m := n.Producer.MaxRuns; in.Split.MaxProductionLimit && m > 0 && m < per {
 			per = m
 		}
+		jobs := (runs + per - 1) / per
 		if inv, ok := invented[n.Producer.BlueprintID]; ok && n.Kind == industry.KindManufacturing {
 			invRuns[n.Producer.BlueprintID] += runs
-			if c := inv.Producer.OutQty + dec.Runs; c > 0 && c < per {
-				per = c
+			if c := inv.Producer.OutQty + dec.Runs; c > 0 {
+				// The engine cuts the runs into invented copies first, then each copy by the cap
+				// (industry segJobs): a copy of 11 runs under a cap of 10 is two jobs.
+				if c < per {
+					per = c
+				}
+				jobs = (runs/c)*((c+per-1)/per) + (runs%c+per-1)/per
 			}
 		}
-		jobs := (runs + per - 1) / per
 		est.Jobs += jobs
 		est.Cost += jobs * (jobCostBase + int64(len(n.Producer.Inputs)))
 		for _, q := range n.Producer.Inputs {
@@ -166,13 +176,21 @@ func inventionJobs(d *industry.Data, in industry.PlanInput, dec industry.Decrypt
 	if cr.MaxRuns > 0 {
 		invJobs = (attempts + cr.MaxRuns - 1) / cr.MaxRuns
 	}
-	est := productionEstimate{Jobs: invJobs, Cost: invJobs * (jobCostBase + int64(len(pr.Inputs)) + 1)}
+	// An invention job lists the inventor's inputs, the inventor itself when it has no copy activity
+	// (a Tech III relic, consumed by each attempt) and the decryptor (industry inventionJobs).
+	lines := int64(len(pr.Inputs))
 	for _, q := range pr.Inputs {
 		addDemand(q.Type, attempts, q.N)
 	}
+	if !hasCopy {
+		lines++
+		addDemand(pr.BlueprintID, attempts, 1)
+	}
 	if in.Invention.DecryptorTypeID != 0 {
+		lines++
 		addDemand(in.Invention.DecryptorTypeID, attempts, 1)
 	}
+	est := productionEstimate{Jobs: invJobs, Cost: invJobs * (jobCostBase + lines)}
 	if hasCopy {
 		est.Jobs += invJobs
 		est.Cost += invJobs * (jobCostBase + int64(len(cr.Mats)))
@@ -195,8 +213,23 @@ func planCost(plan *industry.PlanResult) (jobs, cost int64) {
 // upper bound, so a plan over the budget means the estimate is wrong; the same limits apply (a plan
 // exactly at the limit passes, as for the estimate).
 func checkPlanJobs(plan *industry.PlanResult) error {
-	if n, cost := planCost(plan); n > maxProductionJobs || cost > maxProductionCost {
-		return badRequest("too many jobs for this request; lower runs (the plan has %d jobs, estimated cost %d, limit %d).", n, cost, maxProductionCost)
+	n, cost := planCost(plan)
+	return overBudget(productionEstimate{Jobs: n, Cost: cost}, "planned")
+}
+
+// overBudget is the bad_request for figures over the budget, or nil: it names each limit they are
+// over (the job count, the cost or both), so the answer says which one to bring down. source says
+// where the figures come from: "estimated" before the plan, "planned" after it.
+func overBudget(e productionEstimate, source string) error {
+	var over []string
+	if e.Jobs > maxProductionJobs {
+		over = append(over, fmt.Sprintf("%s %d jobs, job limit %d", source, e.Jobs, maxProductionJobs))
 	}
-	return nil
+	if e.Cost > maxProductionCost {
+		over = append(over, fmt.Sprintf("%s cost %d, cost limit %d", source, e.Cost, maxProductionCost))
+	}
+	if len(over) == 0 {
+		return nil
+	}
+	return badRequest("too many jobs for this request; lower runs (%s).", strings.Join(over, "; "))
 }

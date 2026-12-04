@@ -14,23 +14,51 @@ import (
 )
 
 // An Avatar at runs 100 plans 14,778 jobs (43 MB, 2.4 MB of JSON) and at runs 10,000 it killed a
-// 2 GB process: the job budget refuses both before industry.Plan runs, with a small allocation.
+// 2 GB process: the job budget refuses both before industry.Plan runs, with a small allocation. The
+// refusal names the limit the request is over: at runs 100 the job count only, at 10,000 both.
 func TestProductionChainJobBudgetRefusesBeforePlan(t *testing.T) {
 	useIndustryPack(t)
 	deps := &Deps{SDE: testSDE(t)}
-	for _, runs := range []int{100, 10_000} {
+	for _, c := range []struct {
+		runs     int
+		overCost bool
+	}{{100, false}, {10_000, true}} {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
-		res, err := chainCall(t, deps, map[string]any{"item_name": "Avatar", "runs": runs})
+		res, err := chainCall(t, deps, map[string]any{"item_name": "Avatar", "runs": c.runs})
 		runtime.ReadMemStats(&after)
 		require.NoError(t, err)
-		assert.Nil(t, res.Data, "runs %d: a refusal has no typed data", runs)
-		assert.Contains(t, res.Text, "too many jobs for this request; lower runs", "runs %d", runs)
-		assert.Contains(t, res.Text, "estimated cost", "runs %d", runs)
-		assert.Contains(t, res.Text, "limit", "runs %d", runs)
-		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(100<<20), "runs %d allocated too much", runs)
+		assert.Nil(t, res.Data, "runs %d: a refusal has no typed data", c.runs)
+		assert.Contains(t, res.Text, "too many jobs for this request; lower runs", "runs %d", c.runs)
+		assert.Regexp(t, `estimated \d+ jobs, job limit 5000`, res.Text, "runs %d", c.runs)
+		if c.overCost {
+			assert.Regexp(t, `estimated cost \d+, cost limit 1200000`, res.Text, "runs %d", c.runs)
+		} else {
+			assert.NotContains(t, res.Text, "cost", "runs %d names only the job limit", c.runs)
+		}
+		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(100<<20), "runs %d allocated too much", c.runs)
 	}
+}
+
+// The guard on the plan names the limit the plan is over, as the estimate's refusal does.
+func TestCheckPlanJobsNamesTheLimit(t *testing.T) {
+	jobs := func(n, inputs int) *industry.PlanResult {
+		p := &industry.PlanResult{Jobs: make([]industry.PlanJob, n)}
+		for i := range p.Jobs {
+			p.Jobs[i].Inputs = make([]industry.PlanQty, inputs)
+		}
+		return p
+	}
+	require.NoError(t, checkPlanJobs(jobs(maxProductionJobs, 0)))
+
+	err := checkPlanJobs(jobs(maxProductionJobs+1, 0))
+	require.Error(t, err)
+	assert.Equal(t, "too many jobs for this request; lower runs (planned 5001 jobs, job limit 5000).", err.Error())
+
+	err = checkPlanJobs(jobs(1000, maxProductionCost/1000))
+	require.Error(t, err)
+	assert.Equal(t, "too many jobs for this request; lower runs (planned cost 1208000, cost limit 1200000).", err.Error())
 }
 
 // A normal request, and the Revelation times ten the layer-6 cases use, stay under the budget.
@@ -52,20 +80,36 @@ func TestProductionChainJobBudgetAllowsNormalRequests(t *testing.T) {
 
 // The estimate is an upper bound of the plan's job count (ME 0 materials, no stock) and its cost
 // is an upper bound of the plan's own cost; with invention the invention and copy jobs count too.
+// The Excavator with an Accelerant Decryptor makes invented copies of 11 runs from a blueprint whose
+// maxProductionLimit is 10, so each copy takes two jobs (10 + 1), as the engine cuts it. A Tech III
+// hull is reverse-engineered from a relic, which has no copy activity: each invention job lists the
+// relic and the decryptor beside its datacores.
 func TestEstimateProductionJobsIsUpperBound(t *testing.T) {
 	d := packForRequestTest(t)
 	s := testSDE(t)
+	built := map[string]any{"invention": true, "decryptor": "Accelerant Decryptor", "reactions": "build",
+		"reaction_facility": map[string]any{"structure": "Tatara"}, "pi": "build"}
+	builtME0 := map[string]any{"me_level": 0}
+	for k, v := range built {
+		builtME0[k] = v
+	}
 	for _, c := range []struct {
 		item      string
 		runs      int
 		invention bool
+		extra     map[string]any
 	}{
-		{"Rifter", 1, false}, {"Revelation", 10, false}, {"Avatar", 1, false}, {"Avatar", 5, false},
-		{"Ishtar", 2000, true}, {"Paladin", 700, true},
+		{"Rifter", 1, false, nil}, {"Revelation", 10, false, nil}, {"Avatar", 1, false, nil}, {"Avatar", 5, false, nil},
+		{"Ishtar", 2000, true, nil}, {"Paladin", 700, true, nil},
+		{"'Excavator' Ice Harvesting Drone", 3096, true, built},
+		{"Confessor", 1204, true, builtME0}, {"Legion", 1125, true, builtME0},
 	} {
 		args := map[string]any{"item_name": c.item, "runs": c.runs}
 		if c.invention {
 			args["invention"] = true
+		}
+		for k, v := range c.extra {
+			args[k] = v
 		}
 		req, _, err := parseProductionRequest(args)
 		require.NoError(t, err)
