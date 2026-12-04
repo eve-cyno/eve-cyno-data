@@ -100,7 +100,7 @@ func resolveProductionItem(s *sde.SDE, d *industry.Data, res *resolved) error {
 
 // resolveInventionSkills finds the invention recipe of the target's blueprint (else the first
 // one in the chain), reads its three skills from the SDE (the pack does not carry them), and
-// takes each level from skills.levels when named there, else 5. The skill whose name ends in
+// takes each level from skills.levels when named there, else 5 (0 for a slot the recipe leaves empty). The skill whose name ends in
 // "Encryption Methods" (by id set) is the encryption skill; science 1 and 2 are the first two other
 // skills of group 270 in SDE order. The engine takes one InventionInput per plan, so in a chain
 // with several invention steps the levels come from the target's recipe and apply to all.
@@ -139,7 +139,10 @@ func resolveInventionSkills(s *sde.SDE, d *industry.Data, res *resolved, target 
 		}
 	}
 	level := func(id int32) int64 {
-		if v, ok := res.Skills.Levels[id]; ok && id != 0 {
+		if id == 0 {
+			return 0 // the recipe has no skill in this slot
+		}
+		if v, ok := res.Skills.Levels[id]; ok {
 			return v
 		}
 		return inventionSkillLevel

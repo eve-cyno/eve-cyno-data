@@ -245,8 +245,6 @@ func TestBuildPlanInputT2Default(t *testing.T) {
 	}
 }
 
-// A Standup T2 blueprint lists Outpost Construction (group 268) before its science skills; it
-// must not take a science slot.
 // A seeded T2 blueprint (an NPC corporation sells it) is not invented, so it gets no assumed
 // ME 2 / TE 4. The SDE has exactly one: Medium Industrial Core II.
 func TestBuildPlanInputT2DefaultSkipsSeeded(t *testing.T) {
@@ -279,6 +277,8 @@ func TestT2AssumedFields(t *testing.T) {
 	}
 }
 
+// A Standup T2 blueprint lists Outpost Construction (group 268) before its science skills; it
+// must not take a science slot.
 func TestBuildPlanInputInventionSkillsStandup(t *testing.T) {
 	s, d := testSDE(t), packForRequestTest(t)
 	op := typeIDByName(t, s, "Outpost Construction")
@@ -459,4 +459,22 @@ func TestProductionPlanRifter(t *testing.T) {
 		got[b.TypeID] = b.Quantity
 	}
 	assert.Equal(t, map[int32]int64{34: 28800, 35: 5400, 36: 2250, 37: 450}, got)
+}
+
+// A recipe with fewer than three invention skills leaves a slot empty (id 0); that slot has level 0,
+// not the default 5.
+func TestBuildPlanInputInventionMissingSlotLevelZero(t *testing.T) {
+	s, d := testSDE(t), packForRequestTest(t)
+	res, in := mustPlanInput(t, s, d, map[string]any{"item_name": "Occult S", "invention": true})
+	levels := []int64{in.Invention.Science1, in.Invention.Science2, in.Invention.Encryption}
+	empty := 0
+	for i, id := range res.InventionSkills {
+		if id == 0 {
+			empty++
+			assert.Zero(t, levels[i], "slot %d has no skill", i)
+		} else {
+			assert.Equal(t, int64(5), levels[i], "slot %d", i)
+		}
+	}
+	assert.Positive(t, empty, "the recipe has an empty skill slot")
 }
