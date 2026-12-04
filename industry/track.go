@@ -1,0 +1,473 @@
+package industry
+
+// Track derives one project's progress from its revision, its facts, the
+// live ESI job rows and the live stock (spec 10). Pure: no clock, no I/O.
+//
+// Engine 2.1.0 draft (Track plan, option C): the revision's job list is fixed
+// by re-planning its input against a frozen basis (the stock the revision
+// claimed and the units it carried), then the live jobs, stock and facts are
+// laid over it. Errors are bad_request for a malformed input and never echo a
+// caller string; an unknown fact ref, jobKey or ESI activity is not an error.
+func Track(d *Data, in TrackInput) (*TrackResult, error) {
+	if err := validateTrack(in); err != nil {
+		return nil, err
+	}
+	warns := warnSet{}
+	if len(in.Snapshots.WIP) > 0 {
+		warns.add("track_wip_ignored", 0, "", "snapshots.wip is not read by Track: the basis carries the revision's units and the live job rows give the rest")
+	}
+	plan, err := Plan(d, in.Input, basisSnapshots(in))
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range plan.Warnings {
+		warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
+	}
+	return &TrackResult{
+		EngineVersion: EngineVersion,
+		Rev:           in.Revision.Rev,
+		Plan:          *plan,
+		Jobs:          []TrackJobState{},
+		Steps:         []TrackStep{},
+		Next:          []TrackNext{},
+		Record:        []TrackRecord{},
+		Ask:           []TrackAsk{},
+		InsideJobs:    []TrackInside{},
+		Drift:         []TrackDrift{},
+		ClaimsOpen:    []StockClaim{},
+		Schedule:      TrackSchedule{CriticalPath: []string{}},
+		Warnings:      warns.sorted(),
+		StockAsOf:     in.StockAsOf,
+		JobsAsOf:      in.JobsAsOf,
+	}, nil
+}
+
+// basisSnapshots is the snapshot of the basis plan (option C): the live
+// blueprints, prices, indices, skills and slots, the revision's claims as the
+// stock and its carried units as WIP (done, nothing delivered). With no basis
+// (a revision written before 2.1.0) it is the live stock and no WIP; T3 owns
+// that fallback. Stock and WIP are fresh maps, never the caller's.
+func basisSnapshots(in TrackInput) Snapshots {
+	snap := in.Snapshots
+	snap.WIP = nil
+	if in.Revision.Basis == nil {
+		snap.Stock = copyStock(in.Snapshots.Stock)
+		return snap
+	}
+	b := in.Revision.Basis
+	snap.Stock = nil
+	for _, c := range b.Claims {
+		if c.Quantity == 0 {
+			continue
+		}
+		if snap.Stock == nil {
+			snap.Stock = map[int64]map[int32]int64{}
+		}
+		if snap.Stock[c.Place] == nil {
+			snap.Stock[c.Place] = map[int32]int64{}
+		}
+		snap.Stock[c.Place][c.TypeID] = c.Quantity
+	}
+	for _, k := range sortedMapKeys(b.Carried) {
+		if snap.WIP == nil {
+			snap.WIP = map[string]WIPEntry{}
+		}
+		snap.WIP[k] = WIPEntry{Done: b.Carried[k]}
+	}
+	return snap
+}
+
+func copyStock(s map[int64]map[int32]int64) map[int64]map[int32]int64 {
+	if s == nil {
+		return nil
+	}
+	out := make(map[int64]map[int32]int64, len(s))
+	for _, pl := range sortedMapKeys(s) {
+		m := make(map[int32]int64, len(s[pl]))
+		for _, t := range sortedMapKeys(s[pl]) {
+			m[t] = s[pl][t]
+		}
+		out[pl] = m
+	}
+	return out
+}
+
+// The bounds of one Track call. A project has at most a few thousand jobs;
+// a fact log past ten thousand entries or a claim list past twenty thousand
+// lines is no project anyone tracks.
+const (
+	maxTrackFacts  = 10_000
+	maxTrackJobs   = 5_000
+	maxTrackClaims = 20_000
+)
+
+// trackFactKinds are the fact kinds of spec 7.2.
+var trackFactKinds = map[string]bool{
+	"job_linked": true, "job_unlinked": true, "step_done_manual": true,
+	"step_skipped": true, "delivered_seen": true, "correction": true,
+}
+
+// validateTrack checks the shape of a Track call. Like validate, an error
+// names the field path and the rule, never the value of a string field.
+func validateTrack(in TrackInput) error {
+	if in.Now < 0 {
+		return badf("now must be >= 0")
+	}
+	if in.StockAsOf < 0 {
+		return badf("stockAsOf must be >= 0")
+	}
+	if in.JobsAsOf < 0 {
+		return badf("jobsAsOf must be >= 0")
+	}
+	if err := validateRevision(in.Revision); err != nil {
+		return err
+	}
+	if err := validateFacts(in.Facts); err != nil {
+		return err
+	}
+	if err := validateTrackJobs(in.Jobs); err != nil {
+		return err
+	}
+	for _, id := range in.LinkedElsewhere {
+		if id < 0 {
+			return badf("linkedElsewhere: a job id must be >= 0")
+		}
+	}
+	for _, pl := range sortedMapKeys(in.ReservedElsewhere) {
+		for _, typ := range sortedMapKeys(in.ReservedElsewhere[pl]) {
+			if n := in.ReservedElsewhere[pl][typ]; n < 0 || n > maxDemand {
+				return badf("reservedElsewhere[%d][%d] out of range 0..%d", pl, typ, int64(maxDemand))
+			}
+		}
+	}
+	return nil
+}
+
+func validateRevision(r TrackRevision) error {
+	if r.Rev < 0 {
+		return badf("revision.rev must be >= 0")
+	}
+	if r.CreatedAt < 0 {
+		return badf("revision.createdAt must be >= 0")
+	}
+	if r.Basis == nil {
+		return nil
+	}
+	b := r.Basis
+	if len(b.Claims) > maxTrackClaims {
+		return badf("revision.basis.claims has more than %d lines", maxTrackClaims)
+	}
+	type pt struct {
+		place int64
+		typ   int32
+	}
+	seen := make(map[pt]int, len(b.Claims))
+	for i, c := range b.Claims {
+		if c.Quantity < 0 || c.Quantity > maxDemand {
+			return badf("revision.basis.claims[%d].quantity out of range 0..%d", i, int64(maxDemand))
+		}
+		if j, dup := seen[pt{c.Place, c.TypeID}]; dup {
+			return badf("revision.basis.claims[%d] repeats the place and type of claims[%d]", i, j)
+		}
+		seen[pt{c.Place, c.TypeID}] = i
+	}
+	if len(b.Carried) > maxTrackJobs {
+		return badf("revision.basis.carried has more than %d jobs", maxTrackJobs)
+	}
+	for _, k := range sortedMapKeys(b.Carried) {
+		if !validJobKey(k) {
+			return badf("revision.basis.carried: a key is not a job key <typeId>:<activity>:<ordinal>")
+		}
+		if n := b.Carried[k]; n < 0 || n > maxDemand {
+			return badf("revision.basis.carried: units out of range 0..%d", int64(maxDemand))
+		}
+	}
+	return nil
+}
+
+// validJobKey is a canonical job key with an ordinal in 1..maxWIPOrdinal, as
+// validateSnap asks of a WIP key.
+func validJobKey(s string) bool {
+	_, _, ord, ok := wipKey(s)
+	return ok && ord >= 1 && ord <= maxWIPOrdinal
+}
+
+func validateFacts(fs []TrackFact) error {
+	if len(fs) > maxTrackFacts {
+		return badf("facts has more than %d entries", maxTrackFacts)
+	}
+	ids := make(map[string]int, len(fs))
+	for i, f := range fs {
+		if f.ID == "" {
+			return badf("facts[%d].id is empty", i)
+		}
+		if j, dup := ids[f.ID]; dup {
+			return badf("facts[%d].id repeats facts[%d].id", i, j)
+		}
+		ids[f.ID] = i
+		if !trackFactKinds[f.Kind] {
+			return badf("facts[%d].kind is not a known fact kind", i)
+		}
+		if f.At < 0 {
+			return badf("facts[%d].at must be >= 0", i)
+		}
+		if f.Quantity != nil && (*f.Quantity < 0 || *f.Quantity > maxDemand) {
+			return badf("facts[%d].quantity out of range 0..%d", i, int64(maxDemand))
+		}
+		if f.ESIJobID < 0 {
+			return badf("facts[%d].esiJobId must be >= 0", i)
+		}
+		if f.JobKey != "" && !validJobKey(f.JobKey) {
+			return badf("facts[%d].jobKey is not a job key <typeId>:<activity>:<ordinal>", i)
+		}
+	}
+	return nil
+}
+
+func validateTrackJobs(js []TrackJob) error {
+	if len(js) > maxTrackJobs {
+		return badf("jobs has more than %d rows", maxTrackJobs)
+	}
+	ids := make(map[int64]int, len(js))
+	for i, j := range js {
+		if j.JobID < 0 {
+			return badf("jobs[%d].jobId must be >= 0", i)
+		}
+		if k, dup := ids[j.JobID]; dup {
+			return badf("jobs[%d].jobId repeats jobs[%d].jobId", i, k)
+		}
+		ids[j.JobID] = i
+		for _, f := range []struct {
+			name string
+			v    *int64
+		}{
+			{"runs", j.Runs}, {"licensedRuns", j.LicensedRuns}, {"successfulRuns", j.SuccessfulRuns},
+			{"startAt", j.StartAt}, {"endAt", j.EndAt}, {"completedAt", j.CompletedAt},
+			{"facilityId", j.FacilityID}, {"placeId", j.PlaceID}, {"me", j.ME},
+		} {
+			if f.v != nil && *f.v < 0 {
+				return badf("jobs[%d].%s must be >= 0", i, f.name)
+			}
+		}
+		if j.InstallerID < 0 {
+			return badf("jobs[%d].installerId must be >= 0", i)
+		}
+	}
+	return nil
+}
+
+// TrackInput is one Track call. Times ending in At and Now are Unix
+// milliseconds, like ESI and the Assets rows (M3).
+type TrackInput struct {
+	Input PlanInput `json:"input"` // the revision's input, as stored
+	// Snapshots is live: the free stock after the plugin's reservation step
+	// (10.4), blueprints, prices, indices, skills and slots. WIP is not read
+	// (track_wip_ignored).
+	Snapshots Snapshots     `json:"snapshots"`
+	Revision  TrackRevision `json:"revision"`
+	Facts     []TrackFact   `json:"facts,omitempty"`
+	Jobs      []TrackJob    `json:"jobs,omitempty"` // assets.industry.jobs rows (M3), any order
+	Now       int64         `json:"now"`
+	StockAsOf int64         `json:"stockAsOf"` // 0 = unknown, read as older than every job
+	JobsAsOf  int64         `json:"jobsAsOf"`  // carried into the result
+	// Places maps a facility or structure id to where it is (C2).
+	Places map[int64]TrackPlace `json:"places,omitempty"`
+	// LinkedElsewhere are the ESI job ids other projects linked.
+	LinkedElsewhere []int64 `json:"linkedElsewhere,omitempty"`
+	// ReservedElsewhere maps place -> type -> units other projects reserved
+	// (10.4); read only for a blocked reason.
+	ReservedElsewhere map[int64]map[int32]int64 `json:"reservedElsewhere,omitempty"`
+	Options           TrackOptions              `json:"options"`
+}
+
+// TrackRevision is the stored revision's frame. CreatedAt (ms) is the
+// matching floor. Basis nil is a revision written before 2.1.0. JobsHash is
+// accepted for the rejected 1.4 fallback (ruling C12) and not read.
+type TrackRevision struct {
+	Rev       int64       `json:"rev"`
+	CreatedAt int64       `json:"createdAt"`
+	Basis     *TrackBasis `json:"basis,omitempty"`
+	JobsHash  string      `json:"jobsHash,omitempty"`
+}
+
+// TrackBasis is the plan data that fixed the revision's job list: the stock
+// it claimed (PlanResult.StockTaken at the revision, bounded by demand, C12)
+// and the units carried from the previous revision (jobKey -> units, from
+// PlanResult.CoveredJobs).
+type TrackBasis struct {
+	Claims  []StockClaim     `json:"claims"`
+	Carried map[string]int64 `json:"carried,omitempty"`
+}
+
+// StockClaim is a quantity of one type at one place.
+type StockClaim struct {
+	TypeID   int32 `json:"typeId"`
+	Place    int64 `json:"place"`
+	Quantity int64 `json:"quantity"`
+}
+
+// TrackFact is the spec 7.2 fact. Step names a buy or haul step, which has no
+// jobKey: "buy:<typeId>" or "haul:<typeId>:<from>:<to>". NodeKey is read only
+// for a step_skipped of a whole node; Ref only by a correction (the corrected
+// fact's id); Note is carried and never read.
+type TrackFact struct {
+	ID       string `json:"id"`
+	At       int64  `json:"at"`
+	Kind     string `json:"kind"` // job_linked | job_unlinked | step_done_manual | step_skipped | delivered_seen | correction
+	JobKey   string `json:"jobKey,omitempty"`
+	NodeKey  string `json:"nodeKey,omitempty"`
+	Step     string `json:"step,omitempty"`
+	Quantity *int64 `json:"quantity,omitempty"`
+	ESIJobID int64  `json:"esiJobId,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	Note     string `json:"note,omitempty"`
+}
+
+// TrackJob is one assets.industry.jobs row (M3 as built). A nil field never
+// matches automatically. Activity is the ESI activity id (ActivityFromESI).
+// LicensedRuns and SuccessfulRuns exist for invention (activity 8) only.
+// InstallerID and ME are optional: they are not in assets.industry 1.0.0, so
+// M7 cannot fill them without an Assets change.
+type TrackJob struct {
+	JobID                       int64  `json:"jobId"`
+	Activity                    int32  `json:"activity"`
+	BlueprintTypeID             *int32 `json:"blueprintTypeId,omitempty"`
+	ProductTypeID               *int32 `json:"productTypeId,omitempty"`
+	Runs                        *int64 `json:"runs,omitempty"`
+	LicensedRuns                *int64 `json:"licensedRuns,omitempty"`
+	SuccessfulRuns              *int64 `json:"successfulRuns,omitempty"`
+	Status                      string `json:"status"` // active | paused | ready | delivered | cancelled | reverted
+	StartAt                     *int64 `json:"startAt,omitempty"`
+	EndAt                       *int64 `json:"endAt,omitempty"`
+	CompletedAt                 *int64 `json:"completedAt,omitempty"`
+	FacilityID                  *int64 `json:"facilityId,omitempty"`
+	PlaceID                     *int64 `json:"placeId,omitempty"` // the output location (M3)
+	Holder                      string `json:"holder"`            // character | corporation
+	OwnerKey                    string `json:"ownerKey"`          // carried, never read
+	InstalledByCountedCharacter bool   `json:"installedByCountedCharacter"`
+	InstallerID                 int64  `json:"installerId,omitempty"`
+	ME                          *int64 `json:"me,omitempty"`
+}
+
+// TrackPlace is where a facility is; StructureTypeID 0 is an NPC station.
+type TrackPlace struct {
+	SystemID        int64 `json:"systemId"`
+	StructureTypeID int32 `json:"structureTypeId"`
+}
+
+// TrackOptions: OtherWIP counts unmatched running jobs in the drift plan
+// (10.3 step 3), off by default.
+type TrackOptions struct {
+	OtherWIP bool `json:"otherWip,omitempty"`
+}
+
+// TrackResult is the derived view of one project. Every list is on the wire,
+// empty when there is nothing.
+type TrackResult struct {
+	EngineVersion string          `json:"engineVersion"`
+	Rev           int64           `json:"rev"`
+	Plan          PlanResult      `json:"plan"`       // the basis plan; its jobs are the fixed list
+	Jobs          []TrackJobState `json:"jobs"`       // one per basis job, in Plan.Jobs order
+	Steps         []TrackStep     `json:"steps"`      // buy then haul steps
+	Next          []TrackNext     `json:"next"`       // the ordered list of 10.5
+	Record        []TrackRecord   `json:"record"`     // facts the caller should record
+	Ask           []TrackAsk      `json:"ask"`        // "Is this your job?"
+	InsideJobs    []TrackInside   `json:"insideJobs"` // unmatched running jobs, input estimate
+	Drift         []TrackDrift    `json:"drift"`      // node-level difference to the live plan
+	// ClaimsOpen are the basis claims less the inputs this project's linked
+	// started jobs took (floor 0), sorted by place then type (ruling C12): the
+	// stock the project still reserves.
+	ClaimsOpen []StockClaim  `json:"claimsOpen"`
+	Schedule   TrackSchedule `json:"schedule"`
+	Warnings   []PlanWarning `json:"warnings"` // the basis plan's, then Track's, one sort
+	StockAsOf  int64         `json:"stockAsOf"`
+	JobsAsOf   int64         `json:"jobsAsOf"`
+}
+
+// TrackJobState is the state of one basis job.
+type TrackJobState struct {
+	ID       string    `json:"id"`    // PlanJob.ID
+	State    string    `json:"state"` // planned | blocked | materials_ready | running | ready | delivered | cancelled
+	Paused   bool      `json:"paused,omitempty"`
+	ESIJobID int64     `json:"esiJobId,omitempty"`
+	LinkedBy string    `json:"linkedBy,omitempty"` // fact | match
+	Reason   string    `json:"reason,omitempty"`
+	Action   string    `json:"action,omitempty"`
+	Slack    int64     `json:"slack"` // seconds
+	Critical bool      `json:"critical,omitempty"`
+	Short    []PlanQty `json:"short,omitempty"` // inputs missing at the facility
+	EndAt    int64     `json:"endAt,omitempty"` // ms, from the matched row
+}
+
+// TrackStep is one buy or haul step. Step is its fact key.
+type TrackStep struct {
+	Kind     string `json:"kind"` // buy | haul
+	Step     string `json:"step"`
+	TypeID   int32  `json:"typeId"`
+	Quantity int64  `json:"quantity"`
+	From     int64  `json:"from,omitempty"`
+	To       int64  `json:"to,omitempty"`
+	State    string `json:"state"`          // planned | done | skipped
+	Hint     string `json:"hint,omitempty"` // looks_done | partly (buy only)
+}
+
+// TrackNext is one entry of the next-steps list. Fee is hundredths of ISK.
+type TrackNext struct {
+	Kind        string       `json:"kind"` // deliver | start | haul | buy | blocked
+	JobIDs      []string     `json:"jobIds,omitempty"`
+	Node        string       `json:"node,omitempty"`
+	TypeID      int32        `json:"typeId"`
+	Quantity    int64        `json:"quantity,omitempty"`
+	Runs        int64        `json:"runs,omitempty"`    // per job
+	Seconds     int64        `json:"seconds,omitempty"` // per job
+	Fee         *int64       `json:"fee,omitempty"`     // per job
+	Facility    string       `json:"facility,omitempty"`
+	CharacterID int64        `json:"characterId,omitempty"`
+	Member      string       `json:"member,omitempty"`
+	From        int64        `json:"from,omitempty"`
+	To          int64        `json:"to,omitempty"`
+	MaterialsAt []StockClaim `json:"materialsAt,omitempty"`
+	ESIJobIDs   []int64      `json:"esiJobIds,omitempty"`
+	Reason      string       `json:"reason,omitempty"`
+	Action      string       `json:"action,omitempty"`
+	Critical    bool         `json:"critical,omitempty"`
+	Slack       int64        `json:"slack"`
+}
+
+// TrackRecord is a fact the caller should record; the engine never invents
+// one. At is Now.
+type TrackRecord struct {
+	Kind     string `json:"kind"` // job_linked | delivered_seen
+	JobKey   string `json:"jobKey"`
+	ESIJobID int64  `json:"esiJobId"`
+	At       int64  `json:"at"`
+}
+
+// TrackAsk is an "Is this your job?" question; Candidates ascend.
+type TrackAsk struct {
+	JobKey     string  `json:"jobKey"`
+	Reason     string  `json:"reason"` // several | other_runs | facility_unknown
+	Candidates []int64 `json:"candidates"`
+}
+
+// TrackInside is an unmatched running job and its estimated inputs.
+type TrackInside struct {
+	ESIJobID int64     `json:"esiJobId"`
+	Inputs   []PlanQty `json:"inputs"`
+	Estimate bool      `json:"estimate"`
+}
+
+// TrackDrift is a node whose remaining runs or choice differ in the live plan.
+type TrackDrift struct {
+	Node      string `json:"node"`
+	BasisRuns int64  `json:"basisRuns"`
+	LiveRuns  int64  `json:"liveRuns"`
+	Choice    string `json:"choice,omitempty"`
+}
+
+// TrackSchedule is the live schedule: Makespan in seconds from Now and the
+// critical path's job ids.
+type TrackSchedule struct {
+	Makespan     int64    `json:"makespan"`
+	CriticalPath []string `json:"criticalPath"`
+}

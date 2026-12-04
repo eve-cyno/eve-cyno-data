@@ -45,5 +45,6 @@
   "supercap_requires_sotiyo": "blocking",
   "tax_capped": "warn",
   "thirty_day_unbounded": "warn",
-  "time_skills_unset": "info"
+  "time_skills_unset": "info",
+  "track_wip_ignored": "warn"
 }

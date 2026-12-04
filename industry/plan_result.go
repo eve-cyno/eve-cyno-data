@@ -520,6 +520,9 @@ var warningSeverity = map[string]string{
 	"fee_rule_unverified": SeverityWarn,
 	"tax_capped":          SeverityWarn,
 	"cheapest_unstable":   SeverityWarn,
+	// a Track call with snapshots.wip set: Track reads the basis's carried
+	// units and the live job rows, never the snapshot's WIP.
+	"track_wip_ignored": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {
