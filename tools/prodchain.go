@@ -20,7 +20,28 @@ import (
 // (ESI /industry/systems) only with a system and no explicit system_cost_index. A rejected argument
 // and an unready industry pack answer as text with no typed data. A back-off of ESI is an error
 // (upstream_busy); any other ESI failure leaves the half out and the plan says what is missing.
+//
+// The whole call holds one of the planner's slots (prodChainLimit). A call that gets no slot within
+// the wait answers prodChainBusyText as text, the way a rejected argument answers; one whose
+// context ends while it waits returns the context's error.
 func getProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[string]any) (string, *ProductionChain, error) {
+	l := prodChainLimit
+	ok, err := l.acquire(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	if !ok {
+		return prodChainBusyText, nil, nil
+	}
+	defer l.release()
+	if l.held != nil {
+		l.held(l.inFlight.Load())
+	}
+	return planProductionChain(ctx, c, s, args)
+}
+
+// planProductionChain is getProductionChain with a planner slot held.
+func planProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[string]any) (string, *ProductionChain, error) {
 	d, err := industryData()
 	if err != nil {
 		return industryDataMessage(err), nil, nil
