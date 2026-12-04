@@ -328,6 +328,11 @@ func validate(in PlanInput) error {
 		}
 		slices.Sort(acts) // the error names the lowest bad activity, run to run
 		for _, act := range acts {
+			switch act {
+			case 1, 3, 4, 5, 8, 11:
+			default:
+				return badf("%s.activityTaxE4 key %d is not an activity (1,3,4,5,8,11)", f.n, act)
+			}
 			v := f.f.ActivityTaxE4[act]
 			if v < 0 || v > 10000 {
 				return badf("%s.activityTaxE4[%d] %d out of range 0..10000", f.n, act, v)

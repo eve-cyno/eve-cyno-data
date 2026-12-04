@@ -224,3 +224,16 @@ func TestActivityTaxE4ErrorNamesLowestActivity(t *testing.T) {
 		require.Contains(t, err.Error(), "activityTaxE4[3]")
 	}
 }
+
+// Only the activities 1,3,4,5,8,11 are keys of activityTaxE4.
+func TestActivityTaxE4KeyMustBeActivity(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = Facility{ActivityTaxE4: map[int8]int64{9: 500}}
+	_, err := Plan(costPack(t, 100), in, Snapshots{})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "activityTaxE4 key 9 is not an activity (1,3,4,5,8,11)")
+
+	in.Manufacturing = Facility{ActivityTaxE4: map[int8]int64{1: 500, 11: 100}}
+	_, err = Plan(costPack(t, 100), in, Snapshots{})
+	require.NoError(t, err)
+}

@@ -119,8 +119,8 @@ type PlanSuggestion struct {
 }
 
 // PlanRigTerm is one rig a job's block lists: its type id and its own bonus
-// for the block's kind (hundredths of a percent, before the security
-// multiplier).
+// for the block's kind (percent times 1e4, so -20000 is -2 %, before the
+// security multiplier).
 type PlanRigTerm struct {
 	TypeID  int32 `json:"typeId"`
 	BonusE4 int64 `json:"bonusE4"`

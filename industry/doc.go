@@ -226,7 +226,9 @@
 // Facility.services lists the service module type ids online in the
 // structure. Absent (null) means not judged and no service rule runs; present,
 // even empty, means judged, and a job whose module is missing is blocked with
-// service_missing naming the module (the game refuses the job):
+// service_missing naming the module (the game refuses the job). Only decoding
+// tells nil from []: a Go re-encode of Facility uses omitempty and turns []
+// into absent, so a client must not round-trip the field.
 //
 //   - manufacturing of a supercapital (the Titan and Supercarrier groups): 35877
 //     Supercapital Shipyard;
@@ -256,6 +258,8 @@
 // request (rig_factor_nonpositive); on the cost rigs of a job it stops that
 // job's fee only. Overlapping rigs warn rig_overlap.
 //
+// A rig's bonusE4 is the percent times 1e4 (-20000 is -2 %).
+//
 // PlanJob.material is {me, structureE4, securityE4, rigs [{typeId, bonusE4}],
 // rigOverlap, rigFactorsE10}; PlanJob.time is {te, skillsE4, structureE4,
 // securityE4, rigs, rigOverlap, rigFactorsE10}. rigFactorsE10 are the factors
@@ -270,7 +274,9 @@
 // plans in exactly two passes. Pass 1 builds every node it can and prices the
 // plan bottom-up; a cheapest node then buys when its buyCost is strictly
 // below its buildCost (a tie builds; a node with no buyCost builds; one with
-// only a buyCost buys). Pass 2 plans again with every choice fixed and its
+// only a buyCost buys; a cheapest node whose buildCost is nil because an input
+// is blocked or under-costed stays blocked and is built, reporting the real
+// block, it does not buy). Pass 2 plans again with every choice fixed and its
 // values are the ones reported; it is not repeated. When the pass-2 values
 // would flip a pass-1 choice the choice stays and the plan warns
 // cheapest_unstable (warn). A node that buys or builds for lack of one value
@@ -361,6 +367,9 @@
 // ESI reports reactions as activity 9; the engine and the SDE use 11.
 // ActivityFromESI maps an ESI id to the engine id (9 to 11; 1, 3, 4, 5, 7 and
 // 8 to themselves; any other is not known) and is the only place that knows 9.
+//
+// int64 fields may exceed 2^53 (haul or line quantities are capped at MaxInt64
+// with int64_overflow): a JS or TS client must parse them as bigint or string.
 //
 // # Warnings
 //
