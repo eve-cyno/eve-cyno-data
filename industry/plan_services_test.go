@@ -213,3 +213,14 @@ func TestFacilityTermsOpReactorRuleMatchesPlan(t *testing.T) {
 	require.Equal(t, want, got)
 	require.True(t, res.Rows[0].CanBuild)
 }
+
+// Two bad activities: the error always names the lowest one.
+func TestActivityTaxE4ErrorNamesLowestActivity(t *testing.T) {
+	for i := 0; i < 30; i++ {
+		in := miniInput(Target{1001, 1})
+		in.Manufacturing = Facility{ActivityTaxE4: map[int8]int64{11: 10001, 3: -1, 8: 20000, 1: 500}}
+		_, err := Plan(costPack(t, 100), in, Snapshots{})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "activityTaxE4[3]")
+	}
+}

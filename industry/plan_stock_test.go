@@ -3,6 +3,7 @@ package industry
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -580,4 +581,21 @@ func TestJobLimitAcrossOwnedCopies(t *testing.T) {
 	r = planSnap(t, in, Snapshots{Blueprints: bps[:maxJobsPerNode]})
 	require.Len(t, jobsOf(r, 1001), maxJobsPerNode)
 	require.False(t, r.Totals.Incomplete)
+}
+
+// A haul line whose quantity saturates at MaxInt64 warns int64_overflow and
+// marks the totals incomplete, as a dropped volume does.
+func TestHaulQuantityOverflowWarns(t *testing.T) {
+	p := &planner{d: &Data{}, warns: warnSet{}, res: &PlanResult{}}
+	h := &hauler{p: p, at: map[int32]int{}, lines: map[haulKey]int64{}}
+	h.addLine(3001, 1, 2, math.MaxInt64)
+	require.Empty(t, p.warns.sorted())
+	h.addLine(3001, 1, 2, 5)
+	require.Equal(t, int64(math.MaxInt64), h.lines[haulKey{3001, 1, 2}])
+	ws := p.warns.sorted()
+	require.Len(t, ws, 1)
+	require.Equal(t, "int64_overflow", ws[0].Code)
+	require.Equal(t, SeverityBlocking, ws[0].Severity)
+	require.Equal(t, int32(3001), ws[0].TypeID)
+	require.True(t, p.res.Totals.Incomplete)
 }

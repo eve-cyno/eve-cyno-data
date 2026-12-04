@@ -592,6 +592,8 @@ func (h *hauler) addLine(typ int32, from, to, n int64) {
 		h.lines[k] = q
 	} else {
 		h.lines[k] = math.MaxInt64
+		h.p.warns.add("int64_overflow", typ, "", "the quantity of a haul line leaves int64; it is capped at the int64 maximum")
+		h.p.res.Totals.Incomplete = true
 	}
 }
 

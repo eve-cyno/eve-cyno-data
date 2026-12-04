@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -319,7 +320,13 @@ func validate(in PlanInput) error {
 		if f.f.TaxE4 < 0 || f.f.TaxE4 > 10000 {
 			return badf("%s.taxE4 %d out of range 0..10000", f.n, f.f.TaxE4)
 		}
-		for act, v := range f.f.ActivityTaxE4 {
+		acts := make([]int8, 0, len(f.f.ActivityTaxE4))
+		for act := range f.f.ActivityTaxE4 {
+			acts = append(acts, act)
+		}
+		slices.Sort(acts) // the error names the lowest bad activity, run to run
+		for _, act := range acts {
+			v := f.f.ActivityTaxE4[act]
 			if v < 0 || v > 10000 {
 				return badf("%s.activityTaxE4[%d] %d out of range 0..10000", f.n, act, v)
 			}
