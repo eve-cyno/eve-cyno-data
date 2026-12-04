@@ -160,14 +160,15 @@ func planFacility(f industry.Facility) industry.Facility {
 }
 
 // buildPlanInput is the engine input of a resolved request (resolveProductionItem has run). A
-// request whose estimated job count is over maxProductionJobs is a bad_request, before industry.Plan.
+// request whose estimated job count is over maxProductionJobs, or whose estimated cost is over
+// maxProductionCost, is a bad_request, before industry.Plan.
 func buildPlanInput(d *industry.Data, res resolved) (industry.PlanInput, error) {
 	in, g, err := buildPlanInputGraph(d, res)
 	if err != nil {
 		return in, err
 	}
-	if est := estimateProductionJobs(d, in, g); est > maxProductionJobs {
-		return in, badRequest("too many jobs for this request; lower runs (about %d jobs, the limit is %d).", est, maxProductionJobs)
+	if est := estimateProductionJobs(d, in, g); est.Jobs > maxProductionJobs || est.Cost > maxProductionCost {
+		return in, badRequest("too many jobs for this request; lower runs (estimated cost %d, limit %d).", est.Cost, maxProductionCost)
 	}
 	return in, nil
 }

@@ -27,10 +27,17 @@ const (
 	maxRouteJumps        = 100           // plan_jump_route: jumps listed in one answer
 	maxReprocessQuantity = 1_000_000_000 // get_reprocessing_yield: quantity
 	maxProductionRuns    = 10_000        // get_production_chain: runs
-	// maxProductionJobs is the job budget of get_production_chain: the estimated number of jobs of the
-	// plan (blueprint run limits honoured). The runs cap alone lets an Avatar plan 147,733 jobs at 1000
-	// runs, 2.3 GB of allocation: a request over the budget is a bad_request before the plan is built.
+	// maxProductionJobs and maxProductionCost are the budget of get_production_chain. Planning allocates in
+	// proportion to the input lines of each job, not to the job count (an Avatar bought down to its
+	// parts plans 5000 jobs in 6.2 GB), so the estimate is a weighted cost: the jobs, each weighing
+	// jobCostBase plus its input lines (estimateProductionJobs). A request over either is a bad_request
+	// before the plan is built. The cost limit was chosen by measurement: the worst accepted request (Avatar buy x597,
+	// Keepstar buy x257, Nyx buy x2030) stays under 200 MB heap, 0.9 GB allocated and 0.7 s; see
+	// TestProductionChainBudgetAcceptEdge.
+	// The process itself still needs a soft ceiling (GOMEMLIMIT) in the deployment: the budget bounds one
+	// request, not many at once.
 	maxProductionJobs = 5_000
+	maxProductionCost = 2_000_000
 	// maxArgStringLen caps every free-text argument of get_production_chain (names, systems, rigs, skills);
 	// maxEchoLen is how much of an offending value a bad_request repeats.
 	maxArgStringLen   = 200
