@@ -159,17 +159,30 @@ func planFacility(f industry.Facility) industry.Facility {
 		SystemID: f.SystemID, TaxE4: f.TaxE4}
 }
 
-// buildPlanInput is the engine input of a resolved request (resolveProductionItem has run).
+// buildPlanInput is the engine input of a resolved request (resolveProductionItem has run). A
+// request whose estimated job count is over maxProductionJobs is a bad_request, before industry.Plan.
 func buildPlanInput(d *industry.Data, res resolved) (industry.PlanInput, error) {
+	in, g, err := buildPlanInputGraph(d, res)
+	if err != nil {
+		return in, err
+	}
+	if est := estimateProductionJobs(d, in, g); est > maxProductionJobs {
+		return in, badRequest("too many jobs for this request; lower runs (about %d jobs, the limit is %d).", est, maxProductionJobs)
+	}
+	return in, nil
+}
+
+// buildPlanInputGraph is buildPlanInput without the job budget; it also returns the Expand graph.
+func buildPlanInputGraph(d *industry.Data, res resolved) (industry.PlanInput, *industry.Graph, error) {
 	r := res.Req
 	p, ok := targetProducer(d, res.TypeID)
 	if !ok {
-		return industry.PlanInput{}, fmt.Errorf("production chain: type %d has no producer", res.TypeID)
+		return industry.PlanInput{}, nil, fmt.Errorf("production chain: type %d has no producer", res.TypeID)
 	}
 	// Units per run from the frozen Recipe op: the output of the producing activity (plan 2.3).
 	rec, err := industry.Recipe(d, industry.RecipeInput{TypeID: res.TypeID})
 	if err != nil {
-		return industry.PlanInput{}, fmt.Errorf("production chain of %s: %w", res.ItemName, err)
+		return industry.PlanInput{}, nil, fmt.Errorf("production chain of %s: %w", res.ItemName, err)
 	}
 	units := int64(0)
 	for _, a := range rec.Activities {
@@ -183,7 +196,7 @@ func buildPlanInput(d *industry.Data, res resolved) (industry.PlanInput, error) 
 		}
 	}
 	if units <= 0 {
-		return industry.PlanInput{}, fmt.Errorf("production chain of %s: no output per run", res.ItemName)
+		return industry.PlanInput{}, nil, fmt.Errorf("production chain of %s: no output per run", res.ItemName)
 	}
 
 	in := industry.PlanInput{
@@ -204,7 +217,7 @@ func buildPlanInput(d *industry.Data, res resolved) (industry.PlanInput, error) 
 	g, err := industry.Expand(d, []industry.Target{{TypeID: res.TypeID, Quantity: in.Targets[0].Quantity}},
 		industry.ExpandOptions{PI: in.PI, Invention: in.Invention.Enabled, Decryptor: in.Invention.DecryptorTypeID, CutCycles: true})
 	if err != nil {
-		return industry.PlanInput{}, fmt.Errorf("production chain of %s: %w", res.ItemName, err)
+		return industry.PlanInput{}, nil, fmt.Errorf("production chain of %s: %w", res.ItemName, err)
 	}
 	// Seeded T2 blueprints (an NPC corporation sells them; the SDE has one, Medium Industrial
 	// Core II) are not invented, so they get no assumed levels.
@@ -232,7 +245,7 @@ func buildPlanInput(d *industry.Data, res resolved) (industry.PlanInput, error) 
 			}
 		}
 	}
-	return in, nil
+	return in, g, nil
 }
 
 // productionIndices is the cost indices of the plan's system, activity id to E4: the explicit

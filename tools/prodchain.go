@@ -86,6 +86,9 @@ func getProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[str
 	if err != nil {
 		return "", nil, fmt.Errorf("production chain: %w", err)
 	}
+	if err := checkPlanJobs(plan); err != nil {
+		return badRequestText(err)
+	}
 
 	ri := chainRenderInput{
 		SDE: s, Data: d, Req: res, Plan: plan, Removed: removed, Indices: indices,
