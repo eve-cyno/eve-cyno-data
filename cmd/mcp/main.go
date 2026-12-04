@@ -47,6 +47,7 @@ import (
 
 	"eve-cyno.dev/go/data/bootstrap"
 	coreconfig "eve-cyno.dev/go/data/config"
+	"eve-cyno.dev/go/data/internal/industrypack"
 	"eve-cyno.dev/go/data/mcpserver"
 	"eve-cyno.dev/go/data/tools"
 )
@@ -111,6 +112,9 @@ func run(log *slog.Logger, all, onlySDE bool) error {
 		return fmt.Errorf("core deps (check EVE_CORE_SDE_PATH): %w", err)
 	}
 	defer deps.Close()
+
+	// get_production_chain reads the industry pack, built here from the SDE in the background.
+	industrypack.StartFromSDE(cfg.SDEPath, log)
 
 	opts := mcpserver.Options{All: all, Logger: log}
 	log.Info("mcp server ready", "sde", cfg.SDEPath, "tools", len(mcpserver.Exposed(opts)), "all", all, "corpus", !onlySDE)

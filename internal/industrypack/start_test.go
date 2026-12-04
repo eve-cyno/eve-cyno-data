@@ -1,4 +1,4 @@
-package main
+package industrypack
 
 import (
 	"errors"
@@ -66,4 +66,15 @@ func TestStartIndustryDataSkipsWithoutSDEPath(t *testing.T) {
 	s := newFakeIndustrySink()
 	startIndustryData("", quietLog, func(string) (*industry.Data, error) { t.Fatal("built"); return nil, nil }, s)
 	require.False(t, s.began)
+}
+
+func TestStartIndustryDataReportsPanicAsFailure(t *testing.T) {
+	s := newFakeIndustrySink()
+	startIndustryData("/sde.sqlite", quietLog, func(string) (*industry.Data, error) { panic("kaboom") }, s)
+	select {
+	case err := <-s.failed:
+		require.ErrorContains(t, err, "kaboom")
+	case <-time.After(5 * time.Second):
+		t.Fatal("no failure")
+	}
 }
