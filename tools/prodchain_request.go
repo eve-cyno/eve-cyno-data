@@ -152,11 +152,6 @@ func boolParam(args map[string]any, key string) bool {
 	return b
 }
 
-func stringParam(args map[string]any, key string) string {
-	s, _ := args[key].(string)
-	return strings.TrimSpace(s)
-}
-
 // echoArg shortens a user value for an error message: at most maxEchoLen characters.
 func echoArg(s string) string {
 	r := []rune(s)
