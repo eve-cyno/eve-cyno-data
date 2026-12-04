@@ -567,6 +567,11 @@ var warningSeverity = map[string]string{
 	// drops a finished job after a while): the job stays running until a
 	// delivered_seen or a skip fact decides it. The detail is "job <jobId>".
 	"linked_job_missing": SeverityWarn,
+	// a linked job whose ESI row runs other than the plan's job (plan 3.4):
+	// the netting scales its inputs (per run, rounded up) and outputs (per
+	// run, rounded down) to the row's runs. The detail is
+	// "row <runs> runs, plan <runs>".
+	"job_runs_differ": SeverityInfo,
 }
 
 func (w warnSet) sorted() []PlanWarning {

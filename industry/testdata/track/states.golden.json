@@ -705,7 +705,7 @@
     },
     {
       "id": "1001:1:11",
-      "state": "",
+      "state": "materials_ready",
       "slack": 0
     }
   ],

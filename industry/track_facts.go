@@ -37,10 +37,11 @@ func haulStepKey(t int32, from, to int64) string {
 }
 
 // foldFacts folds a project's facts over the basis list (plan 3.1, rules
-// 1-8). jobs, buy and haul are the basis plan's jobs, buy list and haul list:
-// a fact naming a job key or a step outside them is ignored. The caller's
-// facts are never written to.
-func foldFacts(facts []TrackFact, jobs []PlanJob, buy []BuyItem, haul []HaulItem) foldedFacts {
+// 1-8). jobs, buy and haul are the basis plan's jobs, buy list and haul list;
+// carried is the basis WIP (basis.Carried, nil with none), whose keys a fact
+// may name too (a link gives the overlay its row). A fact naming a job key or
+// a step outside them is ignored. The caller's facts are never written to.
+func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy []BuyItem, haul []HaulItem) foldedFacts {
 	out := foldedFacts{Links: map[string]int64{}, Steps: map[string]factMark{}, Jobs: map[string]factMark{}, Ignored: []int{}}
 
 	// Rule 1: the facts fold in (at, id) order.
@@ -52,6 +53,9 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, buy []BuyItem, haul []HaulItem
 	inList := make(map[string]bool, len(jobs))
 	for _, j := range jobs {
 		inList[j.ID] = true
+	}
+	for k := range carried {
+		inList[k] = true
 	}
 	stepQty := map[string]int64{}
 	for _, b := range buy {
@@ -142,11 +146,19 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, buy []BuyItem, haul []HaulItem
 					out.Steps[f.Step] = factMark{State: "skipped", At: f.At}
 					continue
 				}
+				// A done quantity is clamped to 0..the step's quantity: 0 is
+				// done with nothing moved (the rest stays pending), and more
+				// than the step asked moves only the step's quantity (the
+				// surplus is the stock read's business, not the plan's).
 				if f.Quantity != nil {
-					q = *f.Quantity
+					q = min(max(*f.Quantity, 0), q)
 				}
 				out.Steps[f.Step] = factMark{State: "done", Quantity: q, At: f.At}
 			case f.JobKey != "":
+				// Any job of the list, not only a PI or manual one as plan
+				// 3.1 rule 5 and 3.3 row 2 say: a step_done_manual on a job
+				// ESI tracks marks it delivered as well (kept; reported as
+				// an open question).
 				if f.Kind == "step_skipped" {
 					markJob(f.JobKey, factMark{State: "cancelled", At: f.At})
 				} else {
@@ -186,6 +198,14 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, buy []BuyItem, haul []HaulItem
 		}
 	}
 	return out
+}
+
+// basisCarried is the revision's basis WIP, nil with no basis.
+func basisCarried(in TrackInput) map[string]int64 {
+	if in.Revision.Basis == nil {
+		return nil
+	}
+	return in.Revision.Basis.Carried
 }
 
 // linkedWIP is the WIP of the linked jobs: each linked job of the list as
@@ -240,7 +260,7 @@ func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, tra
 		return nil, info, foldedFacts{}, trackMatch{}, err
 	}
 	info.Jobs = plan.Jobs
-	f := foldFacts(in.Facts, plan.Jobs, plan.BuyList, plan.HaulList)
+	f := foldFacts(in.Facts, plan.Jobs, basisCarried(in), plan.BuyList, plan.HaulList)
 	m := matchJobs(plan.Jobs, f, in)
 	all := f
 	all.Links = make(map[string]int64, len(m.Links))

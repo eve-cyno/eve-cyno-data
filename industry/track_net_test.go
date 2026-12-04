@@ -1,0 +1,260 @@
+package industry_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"eve-cyno.dev/go/data/industry"
+)
+
+// The netting fixtures (plan 4.1) run on mini-track.json: 10 x 1001 from two
+// 10-run component jobs 1002:1:1 and 1002:1:2 (3001 x50 each) and one parent
+// job 1001:1:1 (3001 x100, 1002 x20), all at place 60003760, whose basis
+// claims 3001 x200 there.
+const netPlace = 60003760
+
+var netFixtures = []string{
+	"started-gap", "started-gap-newer", "delivered-gap", "delivered-gap-newer",
+	"reservation-short", "reservation-short-none", "other-runs-feeds-stock",
+}
+
+func readNetInput(t *testing.T, name string) industry.TrackInput {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "track", name+".json"))
+	require.NoError(t, err)
+	var in industry.TrackInput
+	require.NoError(t, json.Unmarshal(raw, &in))
+	return in
+}
+
+func runNet(t *testing.T, in industry.TrackInput) *industry.TrackResult {
+	t.Helper()
+	r, err := industry.Track(miniPack(t, "mini-track.json"), in)
+	require.NoError(t, err)
+	return r
+}
+
+func netState(t *testing.T, r *industry.TrackResult, id string) industry.TrackJobState {
+	t.Helper()
+	for _, s := range r.Jobs {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("no job %s", id)
+	return industry.TrackJobState{}
+}
+
+// TestTrackNetGolden pins the whole result of every netting fixture. Rewrite
+// with -update -run TestTrackNetGolden.
+func TestTrackNetGolden(t *testing.T) {
+	for _, name := range netFixtures {
+		t.Run(name, func(t *testing.T) {
+			r := runNet(t, readNetInput(t, name))
+			got, err := json.MarshalIndent(r, "", "  ")
+			require.NoError(t, err)
+			got = append(got, '\n')
+			path := filepath.Join("testdata", "track", name+".golden.json")
+			if *update {
+				require.NoError(t, os.WriteFile(path, got, 0o644))
+				return
+			}
+			want, err := os.ReadFile(path)
+			require.NoError(t, err, "missing %s: run with -update -run TestTrackNetGolden", path)
+			require.Equal(t, string(want), string(got))
+		})
+	}
+}
+
+// TestTrackGapStarted: 1002:1:1 started at 5000 after the stock read at 4000,
+// so the 150 units read still hold its 50; the gap takes them out. 1002:1:2
+// takes 50 of the 100 left and the parent is short 3001 x50 with nothing
+// pending (1002 x20 is pending from the two component jobs). Read at 6000,
+// the stock already lacks them: the parent is planned on the pending 1002.
+func TestTrackGapStarted(t *testing.T) {
+	r := runNet(t, readNetInput(t, "started-gap"))
+	require.Equal(t, "running", netState(t, r, "1002:1:1").State)
+	require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+	p := netState(t, r, "1001:1:1")
+	require.Equal(t, "blocked", p.State)
+	require.Equal(t, "input_short", p.Reason)
+	require.Equal(t, "buy", p.Action)
+	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}, {TypeID: 3001, Quantity: 50}}, p.Short)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 150}}, r.ClaimsOpen)
+	require.Empty(t, r.Schedule.CriticalPath)
+
+	r = runNet(t, readNetInput(t, "started-gap-newer"))
+	p = netState(t, r, "1001:1:1")
+	require.Equal(t, "planned", p.State)
+	require.Empty(t, p.Reason)
+	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}}, p.Short)
+	require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+}
+
+// TestTrackGapDelivered: both component jobs delivered at 6000 after the
+// stock read at 4000, so their 20 units are not in it; the gap adds them at
+// the row's place and the parent is ready. Read at 7000 the stock shows the
+// 10 it holds and nothing is added: the parent is short 1002 x10.
+func TestTrackGapDelivered(t *testing.T) {
+	r := runNet(t, readNetInput(t, "delivered-gap"))
+	require.Equal(t, "delivered", netState(t, r, "1002:1:1").State)
+	p := netState(t, r, "1001:1:1")
+	require.Equal(t, "materials_ready", p.State)
+	require.Empty(t, p.Short)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 100}}, r.ClaimsOpen)
+
+	r = runNet(t, readNetInput(t, "delivered-gap-newer"))
+	p = netState(t, r, "1001:1:1")
+	require.Equal(t, "blocked", p.State)
+	require.Equal(t, "input_short", p.Reason)
+	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 10}}, p.Short)
+}
+
+// TestTrackNetReservation: 160 units, the components take 100, the parent is
+// short 40 of 3001 that another project reserved at the place: the reason is
+// reserved_elsewhere (change_priority); with no reservation, input_short.
+func TestTrackNetReservation(t *testing.T) {
+	r := runNet(t, readNetInput(t, "reservation-short"))
+	require.Equal(t, "materials_ready", netState(t, r, "1002:1:1").State)
+	require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+	p := netState(t, r, "1001:1:1")
+	require.Equal(t, "blocked", p.State)
+	require.Equal(t, "reserved_elsewhere", p.Reason)
+	require.Equal(t, "change_priority", p.Action)
+	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}, {TypeID: 3001, Quantity: 40}}, p.Short)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 200}}, r.ClaimsOpen)
+
+	in := readNetInput(t, "reservation-short")
+	in.ReservedElsewhere[netPlace][3001] = 39
+	p = netState(t, runNet(t, in), "1001:1:1")
+	require.Equal(t, "input_short", p.Reason, "a reservation below the uncovered short is not the reason")
+
+	p = netState(t, runNet(t, readNetInput(t, "reservation-short-none")), "1001:1:1")
+	require.Equal(t, "blocked", p.State)
+	require.Equal(t, "input_short", p.Reason)
+	require.Equal(t, "buy", p.Action)
+}
+
+// TestTrackNetOtherRuns: 1002:1:1 is linked to a 20-run row (the plan has 10
+// runs): job_runs_differ (info), and its delivered 20 units feed the parent,
+// which is ready; its inputs, scaled to 20 runs, leave the open claims.
+func TestTrackNetOtherRuns(t *testing.T) {
+	r := runNet(t, readNetInput(t, "other-runs-feeds-stock"))
+	var w *industry.PlanWarning
+	for i := range r.Warnings {
+		if r.Warnings[i].Code == "job_runs_differ" {
+			w = &r.Warnings[i]
+		}
+	}
+	require.NotNil(t, w)
+	require.Equal(t, "1002:1:1", w.JobID)
+	require.Equal(t, "row 20 runs, plan 10", w.Detail)
+	require.Equal(t, industry.SeverityInfo, w.Severity)
+	require.Equal(t, "materials_ready", netState(t, r, "1001:1:1").State)
+	require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 100}}, r.ClaimsOpen)
+
+	// The same row with the plan's runs warns nothing.
+	in := readNetInput(t, "other-runs-feeds-stock")
+	ten := int64(10)
+	in.Jobs[0].Runs = &ten
+	for _, w := range runNet(t, in).Warnings {
+		require.NotEqual(t, "job_runs_differ", w.Code)
+	}
+}
+
+// netRow is a manufacturing row of 1002 at the fixture place.
+func netRow(id, start int64, status string) industry.TrackJob {
+	bp, prod, runs, fac, end := int32(2002), int32(1002), int64(10), int64(netPlace), int64(20_000)
+	return industry.TrackJob{
+		JobID: id, Activity: 1, BlueprintTypeID: &bp, ProductTypeID: &prod, Runs: &runs,
+		Status: status, StartAt: &start, EndAt: &end, FacilityID: &fac,
+		Holder: "character", OwnerKey: "c1", InstalledByCountedCharacter: true,
+	}
+}
+
+// TestTrackNetClaimsInvariant is the T7 property: as project A's jobs start
+// and the stock is read again after each start, A's live stock minus its open
+// claims at the place stays the same (here 0: the claims are the whole stock).
+func TestTrackNetClaimsInvariant(t *testing.T) {
+	base := readNetInput(t, "reservation-short-none")
+	base.Input.Targets[0].Quantity = 10
+	for started := 0; started <= 2; started++ {
+		in := base
+		in.Facts = nil
+		in.Jobs = nil
+		stock := int64(200 - 50*started)
+		in.Snapshots.Stock = map[int64]map[int32]int64{netPlace: {3001: stock}}
+		in.StockAsOf = 9_000
+		for k := 0; k < started; k++ {
+			key := []string{"1002:1:1", "1002:1:2"}[k]
+			id := int64(301 + k)
+			in.Facts = append(in.Facts, industry.TrackFact{ID: key, At: 3000, Kind: "job_linked", JobKey: key, ESIJobID: id})
+			in.Jobs = append(in.Jobs, netRow(id, 5000, "active"))
+		}
+		r := runNet(t, in)
+		var open int64
+		for _, c := range r.ClaimsOpen {
+			if c.Place == netPlace && c.TypeID == 3001 {
+				open += c.Quantity
+			}
+		}
+		require.Equal(t, int64(0), stock-open, "%d started", started)
+	}
+}
+
+// TestTrackNetHaulMovesClaim: the job runs at place B, the stock and the
+// claim are at A, the plan hauls 3001 A->B. A done haul moves the open claim
+// by its done quantity (bounded by what is open at A); a job started at B then
+// takes its inputs out of the moved claim.
+func TestTrackNetHaulMovesClaim(t *testing.T) {
+	const a, b = int64(netPlace), int64(60008494)
+	in := readNetInput(t, "reservation-short-none")
+	in.Input.Manufacturing.PlaceID = b
+	in.Snapshots.Stock = map[int64]map[int32]int64{a: {3001: 200}}
+	r := runNet(t, in)
+	require.Equal(t, []industry.HaulItem{{TypeID: 3001, From: a, To: b, Quantity: 200, VolumeE4: r.Plan.HaulList[0].VolumeE4}}, r.Plan.HaulList)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: a, Quantity: 200}}, r.ClaimsOpen)
+
+	step := "haul:3001:60003760:60008494"
+	q := int64(120)
+	in.Facts = []industry.TrackFact{{ID: "h", At: 3500, Kind: "step_done_manual", Step: step, Quantity: &q}}
+	r = runNet(t, in)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: a, Quantity: 80}, {TypeID: 3001, Place: b, Quantity: 120}}, r.ClaimsOpen)
+
+	in.Facts = []industry.TrackFact{
+		{ID: "h", At: 3500, Kind: "step_done_manual", Step: step},
+		{ID: "l", At: 3600, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 301},
+	}
+	row := netRow(301, 5000, "active")
+	row.FacilityID = ptrI64(b)
+	in.Jobs = []industry.TrackJob{row}
+	r = runNet(t, in)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: b, Quantity: 150}}, r.ClaimsOpen)
+}
+
+func ptrI64(v int64) *int64 { return &v }
+
+// TestTrackNetDoneQuantityClamp: a done quantity above the step's is read as
+// the step's (the whole step done); 0 is done with nothing moved, so the
+// whole haul is still to come and the claim stays at A.
+func TestTrackNetDoneQuantityClamp(t *testing.T) {
+	const a, b = int64(netPlace), int64(60008494)
+	in := readNetInput(t, "reservation-short-none")
+	in.Input.Manufacturing.PlaceID = b
+	in.Snapshots.Stock = map[int64]map[int32]int64{a: {3001: 200}}
+	step := "haul:3001:60003760:60008494"
+	big := int64(5000)
+	in.Facts = []industry.TrackFact{{ID: "h", At: 3500, Kind: "step_done_manual", Step: step, Quantity: &big}}
+	r := runNet(t, in)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: b, Quantity: 200}}, r.ClaimsOpen)
+
+	zero := int64(0)
+	in.Facts[0].Quantity = &zero
+	r = runNet(t, in)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: a, Quantity: 200}}, r.ClaimsOpen)
+}

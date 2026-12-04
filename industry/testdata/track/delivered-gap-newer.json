@@ -1,0 +1,116 @@
+{
+  "input": {
+    "targets": [
+      {
+        "typeId": 1001,
+        "quantity": 10
+      }
+    ],
+    "pi": "planned",
+    "me": 0,
+    "te": 0,
+    "split": {
+      "maxProductionLimit": true,
+      "thirtyDays": false
+    },
+    "manufacturing": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": "high",
+      "placeId": 60003760
+    },
+    "reactions": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": "null"
+    },
+    "skills": {
+      "industry": 0,
+      "advancedIndustry": 0,
+      "reactions": 0
+    },
+    "invention": {
+      "enabled": false,
+      "science1": 0,
+      "science2": 0,
+      "encryption": 0,
+      "decryptorTypeId": 0
+    },
+    "stockPlaces": [
+      60003760
+    ]
+  },
+  "snapshots": {
+    "stock": {
+      "60003760": {
+        "3001": 100,
+        "1002": 10
+      }
+    }
+  },
+  "revision": {
+    "rev": 1,
+    "createdAt": 1000,
+    "basis": {
+      "claims": [
+        {
+          "typeId": 3001,
+          "place": 60003760,
+          "quantity": 200
+        }
+      ]
+    }
+  },
+  "now": 10000,
+  "stockAsOf": 7000,
+  "facts": [
+    {
+      "id": "f1",
+      "at": 3000,
+      "kind": "job_linked",
+      "jobKey": "1002:1:1",
+      "esiJobId": 301
+    },
+    {
+      "id": "f2",
+      "at": 3000,
+      "kind": "job_linked",
+      "jobKey": "1002:1:2",
+      "esiJobId": 302
+    }
+  ],
+  "jobs": [
+    {
+      "jobId": 301,
+      "activity": 1,
+      "blueprintTypeId": 2002,
+      "productTypeId": 1002,
+      "runs": 10,
+      "status": "delivered",
+      "startAt": 2000,
+      "endAt": 6000,
+      "completedAt": 6000,
+      "facilityId": 60003760,
+      "placeId": 60003760,
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": true
+    },
+    {
+      "jobId": 302,
+      "activity": 1,
+      "blueprintTypeId": 2002,
+      "productTypeId": 1002,
+      "runs": 10,
+      "status": "delivered",
+      "startAt": 2000,
+      "endAt": 6000,
+      "completedAt": 6000,
+      "facilityId": 60003760,
+      "placeId": 60003760,
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": true
+    }
+  ]
+}

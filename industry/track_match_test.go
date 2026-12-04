@@ -305,7 +305,7 @@ func TestTrackMatchFactUndone(t *testing.T) {
 		"correction": {linked("f1", 1_500, mA.ID, 501), corr("c1", 1_600, "f1")},
 		"unlinked":   {linked("f1", 1_500, mA.ID, 501), {ID: "u1", At: 1_600, Kind: "job_unlinked", JobKey: mA.ID}},
 	} {
-		f := foldFacts(facts, jobs, nil, nil)
+		f := foldFacts(facts, jobs, nil, nil, nil)
 		m := runMatch(jobs, f, matchIn(mfg(501, 40)))
 		require.Equal(t, map[string]trackLink{mA.ID: byMatch(501)}, m.Links, name)
 		require.Equal(t, []TrackRecord{rec(mA.ID, 501)}, m.Records, name)

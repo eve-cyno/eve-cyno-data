@@ -65,7 +65,7 @@ func runFold(t *testing.T, cases []foldCase) {
 	t.Helper()
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := foldFacts(c.facts, foldJobs, foldBuy, foldHaul)
+			got := foldFacts(c.facts, foldJobs, nil, foldBuy, foldHaul)
 			require.Equal(t, c.want, got)
 		})
 	}
@@ -239,7 +239,7 @@ func TestTrackFactsRule8NotInList(t *testing.T) {
 // foldFacts never writes to the caller's facts.
 func TestTrackFactsInputUntouched(t *testing.T) {
 	fs := []TrackFact{linked("b", 2, j1, 7), linked("a", 1, j2, 8)}
-	foldFacts(fs, foldJobs, foldBuy, foldHaul)
+	foldFacts(fs, foldJobs, nil, foldBuy, foldHaul)
 	require.Equal(t, "b", fs[0].ID)
 }
 

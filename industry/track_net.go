@@ -1,0 +1,619 @@
+package industry
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+)
+
+// The netting (plan 3.3 rows 5-7, 3.4): the live stock, corrected by the two
+// gaps between the stock read (StockAsOf) and the job rows, is handed out to
+// the jobs no link or fact decided, in schedule order; each becomes
+// materials_ready, planned or blocked. It also gives the open claims and the
+// live overlay of the basis WIP.
+//
+// The stock pool is keyed by (place, type) and signed: a gap may take out
+// more than a place shows, and a consumer sees max(0, units). Plan meets
+// demand per type from every stock place; Track binds a job to its
+// facility's place, since materials_ready means the inputs are where the job
+// runs. A job with no place (PI, or a facility profile with no placeId) draws
+// from place 0 first, then from the stock places in StockPlaces order.
+//
+// What is still to come is pending, per type only (a buy has no place, and a
+// haul in flight is not at either end): the outputs of the linked running
+// and ready jobs, the buy and haul steps not done (or done for part of
+// their quantity), the basis WIP not delivered, and the outputs of each
+// consumer the netting judged materials_ready or planned. A blocked job's
+// outputs are never pending, so its consumers are blocked too.
+
+// netPT is a stock pool key.
+type netPT struct {
+	place int64
+	typ   int32
+}
+
+// netCtx is what the netting reads. states is the jobStates result for jobs
+// (same order); the netting fills the states left "" and never touches the
+// others.
+type netCtx struct {
+	in     *TrackInput
+	jobs   []PlanJob
+	states []TrackJobState
+	buy    []BuyItem
+	haul   []HaulItem
+	warns  []PlanWarning
+	links  map[string]trackLink
+	facts  foldedFacts
+	rows   map[int64]*TrackJob
+}
+
+// carriedLive is the live overlay of one basis WIP key (spec 1.2C: the basis
+// carries units only): its linked row's output place (placeId, else the
+// facility id, else 0) and end time. Kept for the schedule and the drift;
+// TrackResult.Schedule stays empty in T7.
+type carriedLive struct {
+	Key     string
+	TypeID  int32
+	Units   int64
+	Place   int64
+	ReadyAt int64
+}
+
+// netOut is what the netting adds to a Track result.
+type netOut struct {
+	ClaimsOpen []StockClaim
+	Carried    []carriedLive
+	Warnings   []PlanWarning
+}
+
+// netPool is the stock pool and the pending units.
+type netPool struct {
+	stock   map[netPT]int64
+	places  []int64
+	pending map[int32]int64
+}
+
+// sadd adds two signed quantities, stopping at the int64 bounds.
+func sadd(a, b int64) int64 {
+	if s, ok := addChecked(a, b); ok {
+		return s
+	}
+	if b > 0 {
+		return math.MaxInt64
+	}
+	return math.MinInt64
+}
+
+func (p *netPool) add(place int64, t int32, q int64) {
+	k := netPT{place, t}
+	p.stock[k] = sadd(p.stock[k], q)
+}
+
+// avail is what a job at place can take of t: the place's units, or for
+// place 0 the units at 0 and at every stock place.
+func (p *netPool) avail(place int64, t int32) int64 {
+	if place != 0 {
+		return max(0, p.stock[netPT{place, t}])
+	}
+	n := max(0, p.stock[netPT{0, t}])
+	for _, pl := range p.places {
+		if pl != 0 {
+			n = satAdd(n, max(0, p.stock[netPT{pl, t}]))
+		}
+	}
+	return n
+}
+
+// take removes q of t for a job at place. Place 0 draws from 0, then from
+// the stock places in order; what none of them holds is taken from 0 (a
+// gap may leave a place below zero).
+func (p *netPool) take(place int64, t int32, q int64) {
+	if place != 0 {
+		p.add(place, t, -q)
+		return
+	}
+	draw := func(pl int64) {
+		n := min(q, max(0, p.stock[netPT{pl, t}]))
+		p.add(pl, t, -n)
+		q -= n
+	}
+	draw(0)
+	for _, pl := range p.places {
+		if pl != 0 {
+			draw(pl)
+		}
+	}
+	if q > 0 {
+		p.add(0, t, -q)
+	}
+}
+
+// scaleIn is an input quantity of a job planned for planRuns run for
+// rowRuns: per run rounded up, so it never undercounts (the material
+// rounding is per job, so the exact figure for other runs is not known).
+func scaleIn(q, planRuns int64, rowRuns *int64) int64 {
+	if rowRuns == nil || *rowRuns == planRuns || planRuns <= 0 {
+		return q
+	}
+	n, ok := mulChecked(ceilDiv64(q, planRuns), max(0, *rowRuns))
+	if !ok {
+		return math.MaxInt64
+	}
+	return n
+}
+
+// scaleOut is an output quantity scaled the same way, rounded down.
+func scaleOut(q, planRuns int64, rowRuns *int64) int64 {
+	if rowRuns == nil || *rowRuns == planRuns || planRuns <= 0 {
+		return q
+	}
+	n, ok := mulChecked(q/planRuns, max(0, *rowRuns))
+	if !ok {
+		return math.MaxInt64
+	}
+	return n
+}
+
+// row is the linked row of a job, nil with no link or a row ESI no longer
+// lists.
+func (c *netCtx) row(id string) *TrackJob {
+	l, ok := c.links[id]
+	if !ok {
+		return nil
+	}
+	return c.rows[l.ESIJobID]
+}
+
+func (c *netCtx) placeOf(j *PlanJob) int64 {
+	return profileOf(&c.in.Input, j.Facility).PlaceID
+}
+
+// inputs are a job's inputs the stock pool holds, runs scaled: a blueprint
+// input (the job's own blueprint type, a copy or an invented BPC) is a
+// blueprint, read from the blueprint snapshots, not the stock (UNVERIFIED
+// that the sync never lists a BPC as stock).
+func inputs(j *PlanJob, rowRuns *int64) []PlanQty {
+	var out []PlanQty
+	for _, q := range j.Inputs {
+		if q.TypeID == j.BlueprintTypeID {
+			continue
+		}
+		out = append(out, PlanQty{q.TypeID, scaleIn(q.Quantity, j.Runs, rowRuns)})
+	}
+	return out
+}
+
+func rowRuns(r *TrackJob) *int64 {
+	if r == nil {
+		return nil
+	}
+	return r.Runs
+}
+
+// started is a job whose inputs left the stock: a linked job running, ready
+// or delivered, or a job no link holds that a fact marked delivered (jobStates
+// gives an unlinked job no other of these states). A cancelled job is not:
+// whether a cancelled job's materials come back is UNVERIFIED, so none are
+// counted either way.
+func (c *netCtx) started(i int) bool {
+	switch c.states[i].State {
+	case "running", "ready", "delivered":
+		return true
+	}
+	return false
+}
+
+// startedAt is when job i's inputs left the stock: the row's startAt, or for
+// a job with no row the delivering fact's time. ok false is no known start
+// (a linked row with no startAt, UNVERIFIED that ESI always sends one): no
+// gap is counted.
+func (c *netCtx) startedAt(i int) (int64, bool) {
+	j := &c.jobs[i]
+	if r := c.row(j.ID); r != nil {
+		if r.StartAt == nil {
+			return 0, false
+		}
+		return *r.StartAt, true
+	}
+	if _, linked := c.links[j.ID]; !linked {
+		if m := c.facts.Jobs[j.ID]; m.State == "delivered" {
+			return m.At, true
+		}
+	}
+	return 0, false
+}
+
+// deliveredAt is when a delivered job's outputs reached the stock: the
+// row's completedAt, else the delivering fact's time, else now (a row seen
+// delivered with no time).
+func (c *netCtx) deliveredAt(id string) int64 {
+	if r := c.row(id); r != nil && r.CompletedAt != nil {
+		return *r.CompletedAt
+	}
+	if m := c.facts.Jobs[id]; m.State == "delivered" {
+		return m.At
+	}
+	return c.in.Now
+}
+
+// stepDone is a step's mark when a fact marked it done.
+func (c *netCtx) stepDone(key string) (factMark, bool) {
+	m, ok := c.facts.Steps[key]
+	return m, ok && m.State == "done"
+}
+
+// netStep is one buy or haul step: its key, type, places and quantity (the
+// list's items of one key summed, as the fold does).
+type netStep struct {
+	key      string
+	typ      int32
+	from, to int64
+	qty      int64
+}
+
+func netSteps(buy []BuyItem, haul []HaulItem) (buys, hauls []netStep) {
+	at := map[string]int{}
+	put := func(l *[]netStep, s netStep) {
+		if i, ok := at[s.key]; ok {
+			(*l)[i].qty = satAdd((*l)[i].qty, s.qty)
+			return
+		}
+		at[s.key] = len(*l)
+		*l = append(*l, s)
+	}
+	for _, b := range buy {
+		put(&buys, netStep{key: buyStepKey(b.TypeID), typ: b.TypeID, qty: b.Quantity})
+	}
+	for _, h := range haul {
+		put(&hauls, netStep{key: haulStepKey(h.TypeID, h.From, h.To), typ: h.TypeID, from: h.From, to: h.To, qty: h.Quantity})
+	}
+	return buys, hauls
+}
+
+// pool is the live stock corrected by the gaps (plan 3.4), and the pending
+// units of everything but the consumers:
+//
+//   - the stock read, at the stock places;
+//   - a haul done after the stock read moves its done units from -> to;
+//   - started gap: a started job whose start is after the stock read takes
+//     its inputs (runs scaled) at its place; a job with no place takes them
+//     at its row's facility id (UNVERIFIED that a facility id is the stock
+//     place the sync reports), else draws them like a consumer;
+//   - delivered gap: a delivered job delivered after the stock read adds its
+//     outputs (runs scaled) at its row's placeId, else at its place;
+//   - a basis WIP key linked to a row delivered after the stock read adds
+//     its units at the overlay place.
+//
+// StockAsOf 0 is older than every job, so every gap counts. With StockAsOf at
+// or after every start, delivery and fact, the pool is the stock read.
+func (c *netCtx) pool() (*netPool, []carriedLive) {
+	p := &netPool{stock: map[netPT]int64{}, places: stockPlaces(c.in.Input), pending: map[int32]int64{}}
+	asOf := c.in.StockAsOf
+	for _, pl := range p.places {
+		for t, q := range c.in.Snapshots.Stock[pl] {
+			p.add(pl, t, q)
+		}
+	}
+	pend := func(t int32, q int64) { p.pending[t] = satAdd(p.pending[t], max(0, q)) }
+	buys, hauls := netSteps(c.buy, c.haul)
+	for _, s := range buys {
+		m, done := c.stepDone(s.key)
+		switch {
+		case c.facts.Steps[s.key].State == "skipped":
+		case done && m.At > asOf:
+			pend(s.typ, s.qty) // bought, not in the stock read, place unknown
+		case done:
+			pend(s.typ, s.qty-m.Quantity)
+		default:
+			pend(s.typ, s.qty)
+		}
+	}
+	for _, s := range hauls {
+		m, done := c.stepDone(s.key)
+		switch {
+		case c.facts.Steps[s.key].State == "skipped":
+		case done:
+			if m.At > asOf {
+				p.add(s.from, s.typ, -m.Quantity)
+				p.add(s.to, s.typ, m.Quantity)
+			}
+			pend(s.typ, s.qty-m.Quantity)
+		default:
+			pend(s.typ, s.qty)
+		}
+	}
+	for i := range c.jobs {
+		j := &c.jobs[i]
+		if !c.started(i) {
+			continue
+		}
+		r := c.row(j.ID)
+		if at, ok := c.startedAt(i); ok && at > asOf {
+			place := c.placeOf(j)
+			if place == 0 && r != nil && r.FacilityID != nil {
+				place = *r.FacilityID
+			}
+			for _, q := range inputs(j, rowRuns(r)) {
+				p.take(place, q.TypeID, q.Quantity)
+			}
+		}
+		if c.states[i].State != "delivered" {
+			for _, q := range j.Outputs {
+				pend(q.TypeID, scaleOut(q.Quantity, j.Runs, rowRuns(r)))
+			}
+			continue
+		}
+		if c.deliveredAt(j.ID) > asOf {
+			place := c.placeOf(j)
+			if r != nil && r.PlaceID != nil {
+				place = *r.PlaceID
+			}
+			for _, q := range j.Outputs {
+				p.add(place, q.TypeID, scaleOut(q.Quantity, j.Runs, rowRuns(r)))
+			}
+		}
+	}
+	return p, c.carried(p)
+}
+
+// carried lays the live rows over the basis WIP (basis.Carried, units > 0):
+// a key linked to a row takes the row's output place and end time. A key
+// cancelled (by a fact or its row) gives nothing; one delivered after the
+// stock read adds its units at its place, one delivered before is in the
+// stock read; any other, linked or not, is pending (the basis counted on
+// it).
+func (c *netCtx) carried(p *netPool) []carriedLive {
+	b := c.in.Revision.Basis
+	if b == nil {
+		return []carriedLive{}
+	}
+	out := []carriedLive{}
+	for _, k := range sortedMapKeys(b.Carried) {
+		units := b.Carried[k]
+		t, _, _, ok := wipKey(k)
+		if !ok || units <= 0 {
+			continue
+		}
+		cl := carriedLive{Key: k, TypeID: t, Units: units}
+		r := c.row(k)
+		if r != nil {
+			switch {
+			case r.PlaceID != nil:
+				cl.Place = *r.PlaceID
+			case r.FacilityID != nil:
+				cl.Place = *r.FacilityID
+			}
+			if r.EndAt != nil {
+				cl.ReadyAt = *r.EndAt
+			}
+			out = append(out, cl)
+		}
+		status := ""
+		if r != nil {
+			status = r.Status
+		}
+		mark := c.facts.Jobs[k].State
+		switch {
+		case mark == "cancelled" || status == "cancelled" || status == "reverted":
+		case mark == "delivered" || status == "delivered":
+			if c.deliveredAt(k) > c.in.StockAsOf {
+				p.add(cl.Place, t, units)
+			}
+		default:
+			p.pending[t] = satAdd(p.pending[t], units)
+		}
+	}
+	return out
+}
+
+// The blocking codes that keep a node's jobs but block nothing a job needs:
+// a cost or fee left out of the totals (rig_factor_nonpositive on a cost rig
+// stops the fee only; on a material or time rig the node has no job, so no
+// state reads it).
+var netCostOnly = map[string]bool{
+	"price_missing": true, "adjusted_price_missing": true, "index_missing": true,
+	"fee_incomplete": true, "rig_factor_nonpositive": true,
+}
+
+// override is a blocked reason the plan's warnings give a job before any
+// stock is read:
+//
+//   - node_blocked (replan): a blocking warning on the job's node that is
+//     not cost-only; in practice invention_probability_zero (the frozen
+//     attempts are kept, but the node cannot succeed), since the other
+//     blocking codes leave the node with no job;
+//   - no_blueprint (buy_instead): a blueprint_assumed warning on the job's
+//     node naming the job's blueprint type. Plan emits it on a copy node
+//     whose Tech I original is assumed (the copy job's blueprint), so only
+//     copy jobs get it; a manufacturing node with no blueprint plans none.
+func (c *netCtx) override(j *PlanJob) string {
+	node := nodeOfJob(j.ID)
+	reason := ""
+	for _, w := range c.warns {
+		if w.Node != node {
+			continue
+		}
+		if w.Severity == SeverityBlocking && !netCostOnly[w.Code] {
+			return reasonNodeBlocked
+		}
+		if w.Code == "blueprint_assumed" && w.TypeID == j.BlueprintTypeID {
+			reason = reasonNoBlueprint
+		}
+	}
+	return reason
+}
+
+// reservedAt is what other projects reserved of t at place (all stock
+// places for place 0).
+func (c *netCtx) reservedAt(place int64, t int32) int64 {
+	if place != 0 {
+		return c.in.ReservedElsewhere[place][t]
+	}
+	var n int64
+	for _, pl := range stockPlaces(c.in.Input) {
+		n = satAdd(n, max(0, c.in.ReservedElsewhere[pl][t]))
+	}
+	return n
+}
+
+// netJobs runs the netting: it fills the open states (rows 5-7) in
+// schedule order (Start, then job key), the open claims and the overlay.
+// For each open job, first match wins:
+//
+//   - blocked by an override (row 5: node_blocked, no_blueprint), with no
+//     Short; it takes nothing;
+//   - materials_ready (row 6): the pool holds every input at its place; it
+//     takes them;
+//   - planned (row 7): what the pool lacks (Short) is all pending; it takes
+//     what the pool has and the short from pending;
+//   - blocked (row 5), Short as above: reserved_elsewhere (change_priority)
+//     when other projects reserved, at the place, at least the part of each
+//     short type pending does not cover, else input_short (buy). It takes
+//     nothing.
+//
+// A job that is materials_ready or planned puts its outputs in pending.
+func netJobs(c netCtx) netOut {
+	p, carried := c.pool()
+	order := make([]int, 0, len(c.jobs))
+	for i := range c.jobs {
+		if c.states[i].State == "" {
+			order = append(order, i)
+		}
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		ja, jb := &c.jobs[a], &c.jobs[b]
+		if r := cmp.Compare(ja.Start, jb.Start); r != 0 {
+			return r
+		}
+		switch {
+		case jobKeyLess(ja, jb):
+			return -1
+		case jobKeyLess(jb, ja):
+			return 1
+		}
+		return 0
+	})
+	for _, i := range order {
+		j, s := &c.jobs[i], &c.states[i]
+		if r := c.override(j); r != "" {
+			s.State, s.Reason, s.Action = "blocked", r, blockedAction[r]
+			continue
+		}
+		place := c.placeOf(j)
+		need, _ := mergeQty(inputs(j, nil))
+		var short []PlanQty
+		covered, reserved := true, true
+		for _, q := range need {
+			sh := q.Quantity - p.avail(place, q.TypeID)
+			if sh <= 0 {
+				continue
+			}
+			short = append(short, PlanQty{q.TypeID, sh})
+			if u := sh - p.pending[q.TypeID]; u > 0 {
+				covered = false
+				reserved = reserved && c.reservedAt(place, q.TypeID) >= u
+			}
+		}
+		switch {
+		case len(short) == 0:
+			s.State = "materials_ready"
+		case covered:
+			s.State, s.Short = "planned", short
+		default:
+			s.State, s.Short, s.Reason = "blocked", short, reasonInputShort
+			if reserved {
+				s.Reason = reasonReservedElsewhere
+			}
+			s.Action = blockedAction[s.Reason]
+			continue
+		}
+		for _, q := range need {
+			n := min(q.Quantity, p.avail(place, q.TypeID))
+			p.take(place, q.TypeID, n)
+			p.pending[q.TypeID] -= q.Quantity - n
+		}
+		for _, q := range j.Outputs {
+			p.pending[q.TypeID] = satAdd(p.pending[q.TypeID], q.Quantity)
+		}
+	}
+	return netOut{ClaimsOpen: c.claimsOpen(), Carried: carried, Warnings: c.runsDiffer()}
+}
+
+// claimsOpen is the basis claims less the inputs this project's started
+// jobs took (ruling C12), floor 0, sorted by (place, type); empty with no
+// basis. A done haul first moves its done units of the claim from -> to,
+// at most what is open at from (whenever it was done: the claim follows the
+// goods, not the stock read). A started job takes its inputs (runs scaled)
+// at its place; a job with no place draws over the claim at the stock
+// places in order.
+func (c *netCtx) claimsOpen() []StockClaim {
+	b := c.in.Revision.Basis
+	if b == nil {
+		return []StockClaim{}
+	}
+	open := map[netPT]int64{}
+	for _, cl := range b.Claims {
+		k := netPT{cl.Place, cl.TypeID}
+		open[k] = satAdd(open[k], max(0, cl.Quantity))
+	}
+	_, hauls := netSteps(c.buy, c.haul)
+	for _, s := range hauls {
+		m, done := c.stepDone(s.key)
+		if !done {
+			continue
+		}
+		from, to := netPT{s.from, s.typ}, netPT{s.to, s.typ}
+		n := min(m.Quantity, open[from])
+		open[from] -= n
+		open[to] = satAdd(open[to], n)
+	}
+	places := stockPlaces(c.in.Input)
+	for i := range c.jobs {
+		if !c.started(i) {
+			continue
+		}
+		j := &c.jobs[i]
+		place := c.placeOf(j)
+		for _, q := range inputs(j, rowRuns(c.row(j.ID))) {
+			if place != 0 {
+				k := netPT{place, q.TypeID}
+				open[k] = max(0, sadd(open[k], -q.Quantity))
+				continue
+			}
+			left := q.Quantity
+			for _, pl := range places {
+				k := netPT{pl, q.TypeID}
+				n := min(left, open[k])
+				open[k] -= n
+				left -= n
+			}
+		}
+	}
+	out := []StockClaim{}
+	for k, q := range open {
+		if q > 0 {
+			out = append(out, StockClaim{TypeID: k.typ, Place: k.place, Quantity: q})
+		}
+	}
+	slices.SortFunc(out, func(a, b StockClaim) int {
+		return cmp.Or(cmp.Compare(a.Place, b.Place), cmp.Compare(a.TypeID, b.TypeID))
+	})
+	return out
+}
+
+// runsDiffer warns job_runs_differ on each linked job, not cancelled, whose
+// row runs other than the plan's: the netting scales its inputs and outputs
+// to the row's runs.
+func (c *netCtx) runsDiffer() []PlanWarning {
+	ws := warnSet{}
+	for i := range c.jobs {
+		j := &c.jobs[i]
+		r := c.row(j.ID)
+		if r == nil || r.Runs == nil || *r.Runs == j.Runs || c.states[i].State == "cancelled" {
+			continue
+		}
+		ws.add("job_runs_differ", j.TypeID, j.ID, fmt.Sprintf("row %d runs, plan %d", *r.Runs, j.Runs))
+	}
+	return ws.sorted()
+}

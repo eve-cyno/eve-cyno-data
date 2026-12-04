@@ -709,43 +709,91 @@
     },
     {
       "id": "1001:1:3",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 1298
+        }
+      ]
     },
     {
       "id": "1001:1:4",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 6298
+        }
+      ]
     },
     {
       "id": "1001:1:5",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 6298
+        }
+      ]
     },
     {
       "id": "1001:1:6",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 6298
+        }
+      ]
     },
     {
       "id": "1001:1:7",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 6298
+        }
+      ]
     },
     {
       "id": "1001:1:8",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 6298
+        }
+      ]
     },
     {
       "id": "1001:1:9",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 6298
+        }
+      ]
     },
     {
       "id": "1001:1:10",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 6298
+        }
+      ]
     },
     {
       "id": "1101:11:1",

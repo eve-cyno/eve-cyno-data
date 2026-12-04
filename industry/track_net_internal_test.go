@@ -1,0 +1,418 @@
+package industry
+
+import (
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// netFixture is a random netting context: jobs at the manufacturing place
+// 100 (stock places 100 and 200) or with no place, in every state, linked to
+// rows or decided by facts, a buy and a haul step, and basis WIP, with every
+// time in 1..last.
+func netFixture(rng *rand.Rand, last int64) (netCtx, map[netPT]int64) {
+	in := &TrackInput{
+		Input: PlanInput{
+			Manufacturing: Facility{PlaceID: 100},
+			StockPlaces:   []int64{100, 200},
+		},
+		Snapshots: Snapshots{Stock: map[int64]map[int32]int64{
+			100: {3001: 500, 3002: 40},
+			200: {3001: 70},
+		}},
+		Revision: TrackRevision{Basis: &TrackBasis{Carried: map[string]int64{}}},
+		Now:      last + 1,
+	}
+	tm := func() int64 { return 1 + rng.Int64N(last) }
+	c := netCtx{
+		in:    in,
+		links: map[string]trackLink{},
+		facts: foldedFacts{Links: map[string]int64{}, Steps: map[string]factMark{}, Jobs: map[string]factMark{}},
+		rows:  map[int64]*TrackJob{},
+		buy:   []BuyItem{{TypeID: 3002, Quantity: 30}},
+		haul:  []HaulItem{{TypeID: 3001, From: 100, To: 200, Quantity: 50}},
+	}
+	states := []string{"", "running", "ready", "delivered", "cancelled"}
+	n := 1 + rng.IntN(8)
+	for i := range n {
+		id := fmt.Sprintf("1002:1:%d", i+1)
+		fac := "manufacturing"
+		if rng.IntN(3) == 0 {
+			fac = ""
+		}
+		j := PlanJob{
+			ID: id, TypeID: 1002, Activity: 1, BlueprintTypeID: 2002, Runs: 10, Facility: fac,
+			Inputs:  []PlanQty{{TypeID: 3001, Quantity: 20 + rng.Int64N(30)}, {TypeID: 2002, Quantity: 1}},
+			Outputs: []PlanQty{{TypeID: 1002, Quantity: 10}},
+		}
+		c.jobs = append(c.jobs, j)
+		st := states[rng.IntN(len(states))]
+		s := TrackJobState{ID: id, State: st}
+		switch {
+		case st == "" || st == "cancelled":
+		case st == "delivered" && rng.IntN(2) == 0:
+			// a PI or manual job: delivered by a fact, no link
+			c.facts.Jobs[id] = factMark{State: "delivered", At: tm()}
+		default:
+			esi := int64(900 + i)
+			c.links[id] = trackLink{ESIJobID: esi, By: "fact"}
+			r := &TrackJob{JobID: esi, Status: "active", StartAt: ptr(tm()), Runs: ptr(int64(5 + rng.IntN(10)))}
+			if rng.IntN(2) == 0 {
+				r.FacilityID = ptr(int64(100))
+			}
+			if st == "delivered" {
+				r.Status, r.CompletedAt = "delivered", ptr(*r.StartAt+rng.Int64N(last-*r.StartAt+1))
+				if rng.IntN(2) == 0 {
+					r.PlaceID = ptr(int64(200))
+				}
+			}
+			c.rows[esi] = r
+		}
+		c.states = append(c.states, s)
+	}
+	if rng.IntN(2) == 0 {
+		c.facts.Steps[haulStepKey(3001, 100, 200)] = factMark{State: "done", Quantity: rng.Int64N(51), At: tm()}
+	}
+	if rng.IntN(2) == 0 {
+		c.facts.Steps[buyStepKey(3002)] = factMark{State: "done", Quantity: rng.Int64N(31), At: tm()}
+	}
+	k := "1003:1:1"
+	in.Revision.Basis.Carried[k] = 7
+	if rng.IntN(2) == 0 {
+		c.links[k] = trackLink{ESIJobID: 99, By: "fact"}
+		c.rows[99] = &TrackJob{JobID: 99, Status: "delivered", StartAt: ptr(int64(1)), CompletedAt: ptr(tm()), PlaceID: ptr(int64(200))}
+	}
+	live := map[netPT]int64{}
+	for pl, m := range in.Snapshots.Stock {
+		for t, q := range m {
+			live[netPT{pl, t}] = q
+		}
+	}
+	return c, live
+}
+
+func nonZero(m map[netPT]int64) map[netPT]int64 {
+	out := map[netPT]int64{}
+	for k, v := range m {
+		if v != 0 {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// TestNetGapsZeroAtStockAsOf is the gap property (brief ruling): with the
+// stock read at or after every start, delivery and fact, neither gap nor a
+// done haul moves the pool, which is the stock read.
+func TestNetGapsZeroAtStockAsOf(t *testing.T) {
+	rng := rand.New(rand.NewPCG(11, 12))
+	const last = 1000
+	moved := 0
+	for range 500 {
+		c, live := netFixture(rng, last)
+		c.in.StockAsOf = last
+		p, _ := c.pool()
+		require.Equal(t, live, nonZero(p.stock))
+
+		// Sanity: the same context read with no stock time counts the gaps.
+		c.in.StockAsOf = 0
+		p, _ = c.pool()
+		if !maps.Equal(live, nonZero(p.stock)) {
+			moved++
+		}
+	}
+	require.Positive(t, moved, "no fixture had a gap: the property tests nothing")
+}
+
+// TestNetGapEdges pins the edges of the two gaps: a start or a delivery at
+// the stock read is in it; one a millisecond later is not.
+func TestNetGapEdges(t *testing.T) {
+	mk := func(state string, start, done int64) netCtx {
+		in := &TrackInput{
+			Input:     PlanInput{Manufacturing: Facility{PlaceID: 100}, StockPlaces: []int64{100}},
+			Snapshots: Snapshots{Stock: map[int64]map[int32]int64{100: {3001: 100}}},
+			StockAsOf: 50, Now: 100,
+		}
+		r := &TrackJob{JobID: 9, Status: "active", StartAt: ptr(start)}
+		if state == "delivered" {
+			r.Status, r.CompletedAt = "delivered", ptr(done)
+		}
+		return netCtx{
+			in: in, rows: map[int64]*TrackJob{9: r},
+			links:  map[string]trackLink{"1002:1:1": {ESIJobID: 9, By: "fact"}},
+			facts:  foldedFacts{Steps: map[string]factMark{}, Jobs: map[string]factMark{}},
+			states: []TrackJobState{{ID: "1002:1:1", State: state}},
+			jobs: []PlanJob{{ID: "1002:1:1", TypeID: 1002, Activity: 1, BlueprintTypeID: 2002, Runs: 10, Facility: "manufacturing",
+				Inputs: []PlanQty{{TypeID: 3001, Quantity: 30}, {TypeID: 2002, Quantity: 1}}, Outputs: []PlanQty{{TypeID: 1002, Quantity: 10}}}},
+		}
+	}
+	for _, tc := range []struct {
+		name        string
+		state       string
+		start, done int64
+		mat, prod   int64
+		pending     int64
+	}{
+		{"started at the read", "running", 50, 0, 100, 0, 10},
+		{"started after the read", "running", 51, 0, 70, 0, 10},
+		{"delivered at the read", "delivered", 51, 50, 70, 0, 0},
+		{"delivered after the read", "delivered", 51, 51, 70, 10, 0},
+		{"delivered after a start before", "delivered", 40, 60, 100, 10, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := mk(tc.state, tc.start, tc.done)
+			p, _ := c.pool()
+			require.Equal(t, tc.mat, p.stock[netPT{100, 3001}])
+			require.Equal(t, tc.prod, p.stock[netPT{100, 1002}])
+			require.Zero(t, p.stock[netPT{100, 2002}], "the blueprint input is not stock")
+			require.Equal(t, tc.pending, p.pending[1002])
+		})
+	}
+}
+
+// TestNetScale pins the runs scaling: inputs per run rounded up, outputs per
+// run rounded down, the plan's figure for the plan's runs or no row runs.
+func TestNetScale(t *testing.T) {
+	require.Equal(t, int64(25), scaleIn(41, 10, ptr(int64(5)))) // ceil(4.1)*5
+	require.Equal(t, int64(41), scaleIn(41, 10, ptr(int64(10))))
+	require.Equal(t, int64(41), scaleIn(41, 10, nil))
+	require.Equal(t, int64(20), scaleOut(41, 10, ptr(int64(5)))) // floor(4.1)*5
+	require.Equal(t, int64(41), scaleOut(41, 10, nil))
+}
+
+// TestNetOverride pins the blocked reasons the plan's warnings give.
+func TestNetOverride(t *testing.T) {
+	j := &PlanJob{ID: "1002:5:1", TypeID: 1002, Activity: 5, BlueprintTypeID: 2002}
+	for _, tc := range []struct {
+		name string
+		w    PlanWarning
+		want string
+	}{
+		{"invention probability zero", PlanWarning{Code: "invention_probability_zero", Node: "1002:5", Severity: SeverityBlocking}, reasonNodeBlocked},
+		{"cost only", PlanWarning{Code: "price_missing", Node: "1002:5", Severity: SeverityBlocking}, ""},
+		{"other node", PlanWarning{Code: "invention_probability_zero", Node: "1003:5", Severity: SeverityBlocking}, ""},
+		{"blueprint assumed", PlanWarning{Code: "blueprint_assumed", Node: "1002:5", TypeID: 2002, Severity: SeverityWarn}, reasonNoBlueprint},
+		{"blueprint assumed, other type", PlanWarning{Code: "blueprint_assumed", Node: "1002:5", TypeID: 2003, Severity: SeverityWarn}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := netCtx{warns: []PlanWarning{tc.w}}
+			require.Equal(t, tc.want, c.override(j))
+		})
+	}
+	for r, a := range map[string]string{reasonNodeBlocked: "replan", reasonNoBlueprint: "buy_instead", reasonInputShort: "buy", reasonReservedElsewhere: "change_priority"} {
+		require.Equal(t, a, blockedAction[r], r)
+	}
+}
+
+// TestNetCarriedOverlay pins the basis WIP overlay (spec 1.2C): a linked key
+// takes its row's place and end; delivered after the read it adds its units
+// there; running, or not linked, it is pending; cancelled it gives nothing.
+func TestNetCarriedOverlay(t *testing.T) {
+	mk := func(r *TrackJob, mark string) (netCtx, *netPool) {
+		c := netCtx{
+			in:    &TrackInput{StockAsOf: 50, Now: 100, Revision: TrackRevision{Basis: &TrackBasis{Carried: map[string]int64{"1003:1:1": 7, "1004:1:1": 0}}}},
+			links: map[string]trackLink{}, rows: map[int64]*TrackJob{},
+			facts: foldedFacts{Jobs: map[string]factMark{}},
+		}
+		if r != nil {
+			c.links["1003:1:1"] = trackLink{ESIJobID: r.JobID, By: "fact"}
+			c.rows[r.JobID] = r
+		}
+		if mark != "" {
+			c.facts.Jobs["1003:1:1"] = factMark{State: mark, At: 60}
+		}
+		return c, &netPool{stock: map[netPT]int64{}, pending: map[int32]int64{}}
+	}
+	c, p := mk(&TrackJob{JobID: 5, Status: "active", PlaceID: ptr(int64(200)), FacilityID: ptr(int64(300)), EndAt: ptr(int64(80))}, "")
+	require.Equal(t, []carriedLive{{Key: "1003:1:1", TypeID: 1003, Units: 7, Place: 200, ReadyAt: 80}}, c.carried(p))
+	require.Equal(t, int64(7), p.pending[1003])
+	require.Empty(t, nonZero(p.stock))
+
+	c, p = mk(&TrackJob{JobID: 5, Status: "delivered", FacilityID: ptr(int64(300)), CompletedAt: ptr(int64(51))}, "")
+	require.Equal(t, int64(300), c.carried(p)[0].Place)
+	require.Equal(t, map[netPT]int64{{300, 1003}: 7}, nonZero(p.stock))
+	require.Zero(t, p.pending[1003])
+
+	c, p = mk(&TrackJob{JobID: 5, Status: "delivered", PlaceID: ptr(int64(200)), CompletedAt: ptr(int64(50))}, "")
+	c.carried(p)
+	require.Empty(t, nonZero(p.stock), "delivered at the read: in the stock read")
+
+	c, p = mk(nil, "")
+	require.Empty(t, c.carried(p), "no row: no overlay")
+	require.Equal(t, int64(7), p.pending[1003])
+
+	c, p = mk(nil, "cancelled")
+	c.carried(p)
+	require.Zero(t, p.pending[1003])
+	require.Empty(t, nonZero(p.stock))
+
+	c, p = mk(nil, "delivered")
+	c.carried(p)
+	require.Equal(t, map[netPT]int64{{0, 1003}: 7}, nonZero(p.stock), "a fact after the read, no row: place unknown")
+}
+
+// TestNetStepPending pins what the buy and haul steps leave pending.
+func TestNetStepPending(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		mark    *factMark
+		pending int64
+		from    int64
+		to      int64
+	}{
+		{"not done", nil, 50, 0, 0},
+		{"skipped", &factMark{State: "skipped", At: 60}, 0, 0, 0},
+		{"done, nothing moved", &factMark{State: "done", Quantity: 0, At: 60}, 50, 0, 0},
+		{"done in part after the read", &factMark{State: "done", Quantity: 20, At: 60}, 30, -20, 20},
+		{"done in full at the read", &factMark{State: "done", Quantity: 50, At: 50}, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := netCtx{
+				in:    &TrackInput{StockAsOf: 50},
+				buy:   []BuyItem{{TypeID: 3002, Quantity: 30}, {TypeID: 3002, Quantity: 20}},
+				haul:  []HaulItem{{TypeID: 3001, From: 100, To: 200, Quantity: 50}},
+				facts: foldedFacts{Steps: map[string]factMark{}, Jobs: map[string]factMark{}},
+			}
+			if tc.mark != nil {
+				c.facts.Steps[buyStepKey(3002)] = *tc.mark
+				c.facts.Steps[haulStepKey(3001, 100, 200)] = *tc.mark
+			}
+			p, _ := c.pool()
+			require.Equal(t, tc.pending, p.pending[3001], "haul")
+			require.Equal(t, tc.from, p.stock[netPT{100, 3001}])
+			require.Equal(t, tc.to, p.stock[netPT{200, 3001}])
+			buy := tc.pending
+			if tc.mark != nil && tc.mark.State == "done" && tc.mark.At > 50 {
+				buy = 50 // bought after the read: the whole step is still to come
+			}
+			require.Equal(t, buy, p.pending[3002], "buy")
+		})
+	}
+}
+
+// TestFoldDoneQuantityClamp pins the done quantity ruling: clamped to
+// 0..the step's quantity; 0 is done with nothing moved.
+func TestFoldDoneQuantityClamp(t *testing.T) {
+	buy := []BuyItem{{TypeID: 3002, Quantity: 30}}
+	for _, tc := range []struct {
+		q    *int64
+		want int64
+	}{{nil, 30}, {ptr(int64(0)), 0}, {ptr(int64(12)), 12}, {ptr(int64(30)), 30}, {ptr(int64(31)), 30}} {
+		f := foldFacts([]TrackFact{{ID: "a", At: 1, Kind: "step_done_manual", Step: buyStepKey(3002), Quantity: tc.q}}, nil, nil, buy, nil)
+		require.Equal(t, factMark{State: "done", Quantity: tc.want, At: 1}, f.Steps[buyStepKey(3002)])
+	}
+}
+
+// TestFoldCarriedKeys: a fact may name a basis WIP key (the overlay's link);
+// a key in neither list is still ignored.
+func TestFoldCarriedKeys(t *testing.T) {
+	fs := []TrackFact{
+		{ID: "a", At: 1, Kind: "job_linked", JobKey: "1003:1:1", ESIJobID: 5},
+		{ID: "b", At: 2, Kind: "job_linked", JobKey: "1003:1:2", ESIJobID: 6},
+	}
+	f := foldFacts(fs, nil, map[string]int64{"1003:1:1": 7}, nil, nil)
+	require.Equal(t, map[string]int64{"1003:1:1": 5}, f.Links)
+	require.Equal(t, []int{1}, f.Ignored)
+}
+
+// netJob is a manufacturing job of 1002 at facility fac needing need of 3001.
+func netJob(ord int, fac string, need int64) PlanJob {
+	return PlanJob{
+		ID: fmt.Sprintf("1002:1:%d", ord), TypeID: 1002, Activity: 1, BlueprintTypeID: 2002, Runs: 10, Facility: fac, Start: int64(ord),
+		Inputs: []PlanQty{{TypeID: 3001, Quantity: need}}, Outputs: []PlanQty{{TypeID: 1002, Quantity: 10}},
+	}
+}
+
+func netBase(stock map[int64]map[int32]int64, jobs ...PlanJob) netCtx {
+	c := netCtx{
+		in: &TrackInput{
+			Input:     PlanInput{Manufacturing: Facility{PlaceID: 100}, StockPlaces: []int64{100, 200}},
+			Snapshots: Snapshots{Stock: stock},
+			StockAsOf: 50, Now: 100,
+			Revision: TrackRevision{Basis: &TrackBasis{}},
+		},
+		jobs: jobs, links: map[string]trackLink{}, rows: map[int64]*TrackJob{},
+		facts: foldedFacts{Steps: map[string]factMark{}, Jobs: map[string]factMark{}},
+	}
+	for _, j := range jobs {
+		c.states = append(c.states, TrackJobState{ID: j.ID})
+	}
+	return c
+}
+
+// TestNetPendingShared: a planned job takes its short from pending, so a
+// second job finds less of it.
+func TestNetPendingShared(t *testing.T) {
+	c := netBase(nil, netJob(1, "manufacturing", 20), netJob(2, "manufacturing", 20))
+	c.buy = []BuyItem{{TypeID: 3001, Quantity: 30}}
+	netJobs(c)
+	require.Equal(t, "planned", c.states[0].State)
+	require.Equal(t, "blocked", c.states[1].State)
+	require.Equal(t, reasonInputShort, c.states[1].Reason)
+	require.Equal(t, []PlanQty{{TypeID: 3001, Quantity: 20}}, c.states[1].Short)
+}
+
+// TestNetNoPlaceDraws: a job with no place sees the stock of every stock
+// place.
+func TestNetNoPlaceDraws(t *testing.T) {
+	c := netBase(map[int64]map[int32]int64{100: {3001: 5}, 200: {3001: 15}}, netJob(1, "", 20))
+	netJobs(c)
+	require.Equal(t, "materials_ready", c.states[0].State)
+}
+
+// TestNetGapPlaces: the started gap of a job with no place lands on its
+// row's facility; the delivered gap on the row's placeId; an unlinked job a
+// fact delivered after the read counts its start at the fact's time.
+func TestNetGapPlaces(t *testing.T) {
+	c := netBase(map[int64]map[int32]int64{100: {3001: 100}}, netJob(1, "", 30), netJob(2, "manufacturing", 30), netJob(3, "manufacturing", 30))
+	c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+	c.rows[7] = &TrackJob{JobID: 7, Status: "active", StartAt: ptr(int64(60)), FacilityID: ptr(int64(300))}
+	c.links["1002:1:2"] = trackLink{ESIJobID: 8, By: "fact"}
+	c.rows[8] = &TrackJob{JobID: 8, Status: "delivered", StartAt: ptr(int64(10)), CompletedAt: ptr(int64(60)), PlaceID: ptr(int64(200))}
+	c.facts.Jobs["1002:1:3"] = factMark{State: "delivered", At: 60}
+	c.states[0].State, c.states[1].State, c.states[2].State = "running", "delivered", "delivered"
+	p, _ := c.pool()
+	require.Equal(t, map[netPT]int64{{300, 3001}: -30, {100, 3001}: 70, {200, 1002}: 10, {100, 1002}: 10}, nonZero(p.stock))
+}
+
+// TestNetClaimsOpenEdges: a done haul moves at most what is open at its
+// source, and a claim taken past zero at one place is not drawn on again by
+// a job with no place.
+func TestNetClaimsOpenEdges(t *testing.T) {
+	c := netBase(nil)
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 80}}
+	c.haul = []HaulItem{{TypeID: 3001, From: 100, To: 200, Quantity: 200}}
+	c.facts.Steps[haulStepKey(3001, 100, 200)] = factMark{State: "done", Quantity: 120, At: 60}
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 200, Quantity: 80}}, c.claimsOpen())
+
+	c = netBase(nil, netJob(1, "manufacturing", 50), netJob(2, "", 10))
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 30}, {TypeID: 3001, Place: 200, Quantity: 50}}
+	c.states[0].State, c.states[1].State = "delivered", "delivered"
+	c.facts.Jobs["1002:1:1"] = factMark{State: "delivered", At: 10}
+	c.facts.Jobs["1002:1:2"] = factMark{State: "delivered", At: 10}
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 200, Quantity: 40}}, c.claimsOpen())
+}
+
+// TestNetRunsDifferSkipsCancelled: a cancelled job's row runs warn nothing.
+func TestNetRunsDifferSkipsCancelled(t *testing.T) {
+	c := netBase(nil, netJob(1, "manufacturing", 10))
+	c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+	c.rows[7] = &TrackJob{JobID: 7, Status: "cancelled", Runs: ptr(int64(3))}
+	c.states[0].State = "cancelled"
+	require.Empty(t, c.runsDiffer())
+	c.states[0].State = "running"
+	require.Len(t, c.runsDiffer(), 1)
+}
+
+// TestNetPoolTake: a job with no place draws from place 0 first, then the
+// stock places in order; what none holds goes below zero at place 0.
+func TestNetPoolTake(t *testing.T) {
+	p := &netPool{stock: map[netPT]int64{{0, 3001}: 5, {100, 3001}: 10, {200, 3001}: 4}, places: []int64{100, 200}}
+	p.take(0, 3001, 8)
+	require.Equal(t, map[netPT]int64{{100, 3001}: 7, {200, 3001}: 4}, nonZero(p.stock))
+	p.take(0, 3001, 20)
+	require.Equal(t, map[netPT]int64{{0, 3001}: -9}, nonZero(p.stock))
+}

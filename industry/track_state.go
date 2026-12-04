@@ -12,17 +12,24 @@ type jobStateOut struct {
 	Warnings []PlanWarning
 }
 
-// The blocked reasons jobStates sets (plan 3.3) and their actions. The
-// reasons that need the netting (input_short, reserved_elsewhere,
-// no_blueprint, node_blocked) are T7's.
+// The blocked reasons (plan 3.3 row 5) and their actions: jobStates sets
+// the producer ones, the netting (netJobs) the others.
 const (
 	reasonProducerCancelled = "producer_cancelled"
 	reasonProducerSkipped   = "producer_skipped"
+	reasonInputShort        = "input_short"
+	reasonReservedElsewhere = "reserved_elsewhere"
+	reasonNoBlueprint       = "no_blueprint"
+	reasonNodeBlocked       = "node_blocked"
 )
 
 var blockedAction = map[string]string{
 	reasonProducerCancelled: "restart",
 	reasonProducerSkipped:   "replan",
+	reasonInputShort:        "buy",
+	reasonReservedElsewhere: "change_priority",
+	reasonNoBlueprint:       "buy_instead",
+	reasonNodeBlocked:       "replan",
 }
 
 // jobStates is plan 3.3 rows 1-4 and the link-based part of row 5, per job
@@ -45,8 +52,8 @@ var blockedAction = map[string]string{
 //     else producer_cancelled (restart); a skip wins, as a restart cannot
 //     bring a skipped node back.
 //
-// Every other job is left with no state: the netting (T7) makes it planned,
-// blocked or materials_ready. links and the fact marks are keyed by the
+// Every other job is left with no state: the netting (netJobs, rows 5-7)
+// makes it planned, blocked or materials_ready. links and the fact marks are keyed by the
 // list's job keys; rows may come in any order.
 func jobStates(jobs []PlanJob, links map[string]trackLink, f foldedFacts, rows []TrackJob, now int64) jobStateOut {
 	byID := make(map[int64]*TrackJob, len(rows))

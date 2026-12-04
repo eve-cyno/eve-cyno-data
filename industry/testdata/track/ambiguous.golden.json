@@ -487,18 +487,44 @@
     },
     {
       "id": "1001:1:3",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 1298
+        }
+      ]
     },
     {
       "id": "1002:1:1",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 2275
+        },
+        {
+          "typeId": 57442,
+          "quantity": 137
+        }
+      ]
     },
     {
       "id": "1101:11:1",
-      "state": "",
-      "slack": 0
+      "state": "planned",
+      "slack": 0,
+      "short": [
+        {
+          "typeId": 3002,
+          "quantity": 100
+        },
+        {
+          "typeId": 3003,
+          "quantity": 5
+        }
+      ]
     }
   ],
   "steps": [],
