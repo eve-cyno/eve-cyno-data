@@ -124,7 +124,7 @@ jobs:
       - name: build the industry pack
         run: go run ./cmd/industrypack -sde data/sde/sde.sqlite -out industry/embedded/pack.json.gz
 
-      - name: go test -tags industrypack (industry, its WASM bridge and the pack builder)
+      - name: go test -tags industrypack (industry, its WASM bridge, the pack builder with the real SDE, and the tools)
         env:
           # Absolute: go test runs each package from its own directory.
           EVE_CORE_SDE_PATH: ${{ github.workspace }}/data/sde/sde.sqlite
@@ -132,7 +132,7 @@ jobs:
           # -v so a "golden:" skip (the SDE build moved past the pinned one) is visible, and a
           # warning is raised for it. Invariant and behaviour tests never skip on a build move.
           set -o pipefail
-          go test -v -tags industrypack -timeout 300s ./industry/... ./cmd/industry-wasm/... ./cmd/industrypack/... 2>&1 | tee tagged-test.log
+          go test -v -tags industrypack -timeout 300s ./industry/... ./cmd/industry-wasm/... ./internal/industrypack/... ./tools/ 2>&1 | tee tagged-test.log
           if grep -q 'golden:' tagged-test.log; then
             echo "::warning title=SDE build moved::tagged tests pinned to the SDE build were skipped; re-pin industry/golden (PinnedSDEBuild, PinnedPackSHA) and the pinned values"
             grep 'golden:' tagged-test.log | sed 's/^/::notice::/'
