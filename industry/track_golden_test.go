@@ -45,11 +45,13 @@ func TestTrackFactsGolden(t *testing.T) {
 // corporation row, ESI activity 9 on a reaction, a nil field and an unknown
 // activity); ambiguous.json has three identical jobs with two exact rows
 // (auto by jobId and ordinal), a job with two exact rows (several) and one
-// with a row of other runs. Rewrite with -update -run TestTrackMatchGolden.
+// with a row of other runs; batch.json is five 40-run jobs and a 27-run
+// remainder with one row each, all linked (only an exact candidate of an
+// outside job blocks a group). Rewrite with -update -run TestTrackMatchGolden.
 func TestTrackMatchGolden(t *testing.T) {
 	d := miniPack(t, "mini.json")
 	dir := filepath.Join("testdata", "track")
-	for _, name := range []string{"match-rules", "ambiguous"} {
+	for _, name := range []string{"match-rules", "ambiguous", "batch"} {
 		t.Run(name, func(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join(dir, name+".json"))
 			require.NoError(t, err)

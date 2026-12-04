@@ -370,6 +370,61 @@ func TestTrackMatchIdentical(t *testing.T) {
 	require.Len(t, m.Asks, 3)
 }
 
+// batchJobs is a 227-unit batch: five 40-run jobs and a 27-run remainder.
+func batchJobs() []PlanJob {
+	jobs := make([]PlanJob, 0, 6)
+	for k := int64(1); k <= 5; k++ {
+		jobs = append(jobs, mjob("1001:1:"+itoa(k), 1001, 1, 2001, 40, "manufacturing"))
+	}
+	return append(jobs, mjob("1001:1:6", 1001, 1, 2001, 27, "manufacturing"))
+}
+
+// Only an exact candidate of a job outside the identical group blocks the
+// group's auto-link (coordinator ruling on 3.2): a 40-run row is an other_runs
+// candidate of the 27-run remainder, which does not block, and the remainder
+// asks only about rows left over.
+func TestTrackMatchBatchRemainder(t *testing.T) {
+	jobs := batchJobs()
+	rows := []TrackJob{mfg(606, 27), mfg(603, 40), mfg(601, 40), mfg(605, 40), mfg(602, 40), mfg(604, 40)}
+	m := runMatch(jobs, noFacts(), matchIn(rows...))
+	want := map[string]trackLink{}
+	var recs []TrackRecord
+	for k, j := range jobs {
+		want[j.ID] = byMatch(601 + int64(k))
+		recs = append(recs, rec(j.ID, 601+int64(k)))
+	}
+	require.Equal(t, want, m.Links)
+	require.Equal(t, recs, m.Records)
+	require.Empty(t, m.Asks)
+	require.Empty(t, m.Unmatched)
+
+	// The same under any order of the rows and the jobs.
+	rng := rand.New(rand.NewPCG(3, 4))
+	for range 20 {
+		js, rs := append([]PlanJob(nil), jobs...), append([]TrackJob(nil), rows...)
+		rng.Shuffle(len(js), func(i, k int) { js[i], js[k] = js[k], js[i] })
+		rng.Shuffle(len(rs), func(i, k int) { rs[i], rs[k] = rs[k], rs[i] })
+		require.Equal(t, m, runMatch(js, noFacts(), matchIn(rs...)))
+	}
+
+	// No remainder row: the 40-run rows all went to the 40-run jobs, so the
+	// remainder has nothing left to ask about.
+	m = runMatch(jobs, noFacts(), matchIn(rows[1:]...))
+	require.Len(t, m.Links, 5)
+	require.Empty(t, m.Asks)
+
+	// A left-over row of other runs: the remainder asks about it alone.
+	m = runMatch(jobs, noFacts(), matchIn(append(rows[1:], mfg(607, 30))...))
+	require.Len(t, m.Links, 5)
+	require.Equal(t, []TrackAsk{{JobKey: "1001:1:6", Reason: "other_runs", Candidates: []int64{607}}}, m.Asks)
+
+	// The remainder's exact row is an other_runs candidate of the 40-run
+	// jobs; it does not block the remainder either.
+	m = runMatch(jobs, noFacts(), matchIn(mfg(606, 27), mfg(601, 40)))
+	require.Equal(t, map[string]trackLink{"1001:1:1": byMatch(601), "1001:1:6": byMatch(606)}, m.Links)
+	require.Empty(t, m.Asks)
+}
+
 // Unmatched running jobs: a running row in no candidate set whose activity,
 // blueprint and product fit a plan job.
 func TestTrackMatchUnmatched(t *testing.T) {

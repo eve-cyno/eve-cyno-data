@@ -83,8 +83,11 @@ type matchCand struct {
 // counted character installed it (7), and none of those fields is nil (8).
 // An exact candidate has the job's runs and a known facility. Identical jobs
 // (same node, blueprint, runs and facility) decide together: N exact rows,
-// shared with no other job, for at least N of them link by ascending row id
-// to ascending ordinal; every other job with a candidate left asks. Every
+// exact for no job outside the group, for at least N of them link by
+// ascending row id to ascending ordinal. A row that is only an other_runs
+// candidate of an outside job does not block, so a batch of 40-run jobs and
+// a 27-run remainder links every row; every other job with a candidate not
+// linked by this rule asks. Every
 // decision reads the candidate sets only, so the order of the rows and of
 // the jobs does not change the result.
 func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
@@ -158,7 +161,8 @@ func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
 	}
 
 	cands := make(map[string][]matchCand, len(open))
-	candOf := map[int64][]string{} // row -> the jobs it is a candidate of
+	candOf := map[int64][]string{}  // row -> the jobs it is a candidate of
+	exactOf := map[int64][]string{} // row -> the jobs it is an exact candidate of
 	for _, j := range open {
 		p := profileOf(&in.Input, j.Facility)
 		for i := range rows {
@@ -174,8 +178,12 @@ func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
 			if !ok {
 				continue
 			}
-			cands[j.ID] = append(cands[j.ID], matchCand{row: r.JobID, exact: !unknown && *r.Runs == j.Runs, unknown: unknown})
+			exact := !unknown && *r.Runs == j.Runs
+			cands[j.ID] = append(cands[j.ID], matchCand{row: r.JobID, exact: exact, unknown: unknown})
 			candOf[r.JobID] = append(candOf[r.JobID], j.ID)
+			if exact {
+				exactOf[r.JobID] = append(exactOf[r.JobID], j.ID)
+			}
 		}
 	}
 
@@ -213,9 +221,11 @@ func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
 		for _, j := range g {
 			member[j.ID] = true
 		}
+		// Only an exact candidate of an outside job blocks: a row with other
+		// runs for it (a 40-run row for a 27-run remainder) does not.
 		shared := false
 		for _, r := range exact {
-			for _, id := range candOf[r] {
+			for _, id := range exactOf[r] {
 				if !member[id] {
 					shared = true
 				}
