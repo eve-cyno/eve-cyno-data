@@ -7,7 +7,7 @@ import (
 // EngineVersion is the engine version in every PlanResult and in Info. The
 // API it names is frozen (doc.go): removing or renaming a frozen name bumps
 // the major; a new field, op or warning code bumps the minor.
-const EngineVersion = "1.0.0"
+const EngineVersion = "2.0.0"
 
 // PlanQty is a type id with a quantity.
 type PlanQty struct {
@@ -439,7 +439,7 @@ func nodeText(k NodeKey) string {
 }
 
 // warningSeverity is the severity of every warning code: a property of the
-// code, part of the wire contract (frozen at 1.0.0; a new code is additive). A
+// code, part of the wire contract (frozen from 1.0.0, kept at 2.0.0; a new code is additive). A
 // blocking code always leaves the totals incomplete. It stops the thing it
 // names (a node has no jobs, a research request no job), except five that
 // keep the jobs in place: price_missing, adjusted_price_missing,

@@ -224,7 +224,7 @@ func sentinels(err error) map[string]bool {
 // changed file needs -update and, for a removed or renamed name, a major
 // version bump.
 func TestShapesFrozen(t *testing.T) {
-	require.Equal(t, "1.0.0", industry.EngineVersion)
+	require.Equal(t, "2.0.0", industry.EngineVersion)
 	d := miniPack(t, "mini.json")
 
 	_, planErr := industry.Plan(d, industry.PlanInput{}, industry.Snapshots{})

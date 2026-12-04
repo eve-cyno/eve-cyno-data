@@ -9,15 +9,32 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze
+// # Version and freeze (engine 2.0.0)
 //
-// EngineVersion is "1.0.0". It is in every PlanResult and InfoResult. From
-// 1.0.0 the names below are frozen: removing or renaming one, changing a JSON
-// name or tag, or changing a warning's severity bumps the major version. A new
-// field, op, enum value or warning code bumps the minor version. The shape
-// goldens in testdata/goldens/shapes pin the names (TestShapesFrozen, and
-// TestShapesFrozenEnvelope in cmd/industry-wasm); a changed golden needs
-// -update and a version bump.
+// EngineVersion is "2.0.0". It is in every PlanResult and InfoResult. The
+// names below are frozen: removing or renaming one, changing a JSON name or
+// tag or its meaning, or changing a warning's severity bumps the major
+// version. A new field, op, enum value or warning code bumps the minor
+// version. 2.0.0 is a corrective major release of 1.0.0 (spec 18 C11): 1.0.0
+// had no consumer, so the shape changed once and 1.0.0 callers are not
+// supported. The shape goldens in testdata/goldens/shapes pin the names
+// (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
+// changed golden needs -update and a version bump.
+//
+// Changes from 1.0.0, in one list:
+//   - PlanInput: "facilities" and "assign" are read (1.0.0 carried
+//     "facilities"); "rigOverlap" defaults to "multiply".
+//   - Facility: "services" and "activityTaxE4" are new.
+//   - PlanJob: "modifier" is gone; "material", "time" and "facility" are new.
+//   - PlanNode: "key", "activity", "rebuildKey", "buildCost" and "buyCost".
+//   - PlanWarning: "node".
+//   - HaulItem: "volumeE4". PackFormat is 3.
+//   - New op FacilityTerms; new warning codes adjusted_price_missing,
+//     facility_place_unknown, rig_factor_nonpositive, service_missing and
+//     cheapest_unstable; the code cheapest_price_only is retired; "cheapest"
+//     plans in two passes.
+//   - Job ids are stable across re-plans; PlanResult.coveredJobs lists the
+//     WIP jobs a plan counts on; WIPEntry.readyAt is read.
 //
 // # Frozen Go API
 //
@@ -28,6 +45,10 @@
 //	func Catalog(d *Data, in CatalogInput) CatalogResult
 //	func Search(d *Data, in SearchInput) ([]SearchHit, error)
 //	func Recipe(d *Data, in RecipeInput) (*RecipeResult, error)
+//	func FacilityTermsOp(d *Data, in FacilityTermsInput) (*FacilityTermsResult, error)
+//
+// The wire ops are Info, Catalog, Search, Recipe, Plan and FacilityTerms (the
+// last is FacilityTermsOp).
 //
 // The pack and its frozen accessors:
 //
@@ -45,10 +66,12 @@
 //
 // The frozen types: the inputs and outputs of the operations above (PlanInput,
 // Snapshots, PlanResult, InfoResult, CatalogInput, CatalogResult,
-// SearchInput, SearchHit, RecipeInput, RecipeResult), Data, and every struct
-// type reachable from them on the wire, as listed in testdata/goldens/shapes/
-// nested.json (Target, Facility, Skills, PlanWarning, PlanJob, NodeDecision,
-// BlueprintInput, PlanCost, RecipeActivity and the rest); the named types
+// SearchInput, SearchHit, RecipeInput, RecipeResult, FacilityTermsInput,
+// FacilityTermsResult), Data, and every struct type reachable from them on the
+// wire, as listed in testdata/goldens/shapes/nested.json (Target, Facility,
+// Skills, PlanWarning, PlanJob, PlanCoveredJob, PlanMaterialTerms,
+// PlanTimeTerms, PlanRigTerm, HaulItem, NodeDecision, BlueprintInput,
+// PlanCost, RecipeActivity, FacilityTermsRow and the rest); the named types
 // NodeKey, NodeKind, TargetGoal, Policy, Choice, PIPolicy and RigOverlap.
 //
 // The frozen constants: EngineVersion, PackFormat; the rule labels RuleTie,
@@ -57,18 +80,21 @@
 // PolicyCheapest; ChoiceBuild, ChoiceBuy and ChoiceStock; PIPlanned and
 // PIBought; the NodeKind values KindManufacturing, KindReaction,
 // KindSchematic, KindInvention, KindCopy, KindResearch and KindLeaf (the
-// strings of PlanNode.kind and Recipe kind); RigOverlapSum and RigOverlapStrongest; SearchBuildable,
-// SearchPlannable and SearchAny; SlotManufacturing, SlotScience and
-// SlotReactions.
+// strings of PlanNode.kind and Recipe kind); RigOverlapMultiply ("multiply",
+// the default when absent), RigOverlapSum ("sum") and RigOverlapStrongest
+// ("strongest"); SearchBuildable, SearchPlannable and SearchAny;
+// SlotManufacturing, SlotScience and SlotReactions; every warning code of
+// warningSeverity.
 //
 // Everything else exported is not frozen and may change in a minor version:
 // Expand and the graph-only types (Graph, GraphNode, ExpandOptions,
-// ActivityID, EdgeType, Counts and their constants); the arithmetic helpers
-// (RequiredMaterial, JobSeconds, ResearchSeconds, ThirtyDayCap,
-// InventionProbability, Attempts, AttemptsForConfidence, their Checked forms,
-// MaterialModifier, TimeModifier, NoBonus and ThirtyDaySeconds); the pack row
-// types (Pack and its rows, Producer, ProducerKind, LoadWarning); the term
-// types (Terms, TermOptions, RigMatch, RigOverlapNote); the other Data
+// ActivityID, EdgeType, Counts and their constants); ActivityFromESI; the
+// arithmetic helpers (RequiredMaterial, JobSeconds, ResearchSeconds,
+// ThirtyDayCap, InventionProbability, Attempts, AttemptsForConfidence, their
+// Checked forms, MaterialModifier, TimeModifier, NoBonus and
+// ThirtyDaySeconds); the pack row types (Pack and its rows, Producer,
+// ProducerKind, LoadWarning); the term types (Terms, TermOptions, RigMatch,
+// RigOverlapNote, Terms.MaterialBlock and TimeBlock); the other Data
 // accessors (DroppedRows among them: the dropped rows are not in the Info
 // output); TargetInputs, ActivityName, Rules and WarningSeverities;
 // cmd/industrypack and its flags; the test helpers and industry/internal.
@@ -77,22 +103,29 @@
 //
 // One JSON object per line. A request is {"id", "op", "params"}; a response
 // is {"id", "ok": true, "result"} or {"id", "ok": false, "error": {"code",
-// "message"}}. The message is for people and is not frozen; the code is one
+// "message"}}. The id is a string or a number; a string is echoed re-encoded,
+// a number is echoed as the raw token the caller wrote (7 stays 7, never
+// "7"), and a missing or null id is echoed as "". Any other id type is
+// bad_request. The message is for people and is not frozen; the code is one
 // of:
 //
-//   - bad_request: a line that is not JSON, unknown params, or ErrBadInput;
-//   - unknown_op: an op the bridge does not know (the Rigs op was removed and
-//     answers unknown_op);
+//   - bad_request: a line that is not JSON, an id of another type, params that
+//     fail the strict decode (an unknown field, the wrong type, missing
+//     params where they are required; a short plain field name is named in
+//     the message, no other caller text is echoed), or ErrBadInput;
+//   - unknown_op: an op the bridge does not know (the Rigs op of 1.0.0 was
+//     removed and answers unknown_op);
 //   - unknown_type: ErrUnknownType, checked before ErrBadInput;
 //   - cycle: ErrCycle. Plan never returns it (a cycle is the blocking
-//     recipe_cycle warning), so no 1.0 op answers it today; the code stays
+//     recipe_cycle warning), so no op answers it today; the code stays
 //     reserved;
 //   - internal: anything else, such as a pack that does not load.
 //
 // Params per op: Plan takes the PlanInput fields plus "snapshots"; Info
 // takes none; Catalog takes an optional {"rigTypeIds"}; Search takes {"text",
 // "limit", "kind"} with kind "buildable", "plannable" or "any"; Recipe takes
-// {"typeId"}. Params are decoded strictly: an unknown name is bad_request.
+// {"typeId"}; FacilityTerms takes the FacilityTermsInput fields (see
+// FacilityTerms). Params are decoded strictly: an unknown name is bad_request.
 // Catalog's params may be left out or null (the whole catalog); when present
 // and not null they are decoded strictly too.
 //
@@ -100,48 +133,186 @@
 //
 // PlanInput JSON names: targets [{typeId, quantity, goal}], defaultPolicy, pi,
 // decisions, me, te, split, manufacturing, reactions, skills, invention,
-// research, alpha, facilities, blueprints, splits, stockPlaces, reserve,
-// assignmentUnit, assistPins, priceBasis, rigOverlap. Snapshots JSON names:
-// adjustedPrices, blueprints, indices, prices, skills, slots, stock, wip.
+// research, alpha, facilities, assign, blueprints, splits, stockPlaces,
+// reserve, assignmentUnit, assistPins, priceBasis, rigOverlap. Snapshots JSON
+// names: adjustedPrices, blueprints, indices, prices, skills, slots, stock,
+// wip.
 //
 // Enums: goal is "build" (or empty) or "keep"; defaultPolicy is "build" (or
 // empty), "buy" or "cheapest"; pi is "planned" or "bought" (empty means
 // bought); a decision's choice is "build", "buy" or "stock"; rigOverlap is
-// "multiply" (the default, also empty), "sum" or "strongest"; a rig factor at
-// or below zero blocks the node (rig_factor_nonpositive); a decision's
-// decidedBy is "" (unset),
-// "user", "default" or "assist", and any other value is bad_request. There is
-// one plan-wide defaultPolicy;
-// the per-category default policy of spec 7.2 is not in 1.0.
+// "multiply" (the default, also empty), "sum" or "strongest"; a decision's
+// decidedBy is "" (unset), "user", "default" or "assist", and any other value
+// is bad_request. There is one plan-wide defaultPolicy; the per-category
+// default policy of spec 7.2 is not in 2.0.0.
 //
 // A Facility is {structureTypeId, rigTypeIds, security, placeId, systemId,
-// taxE4, exordium, sovUpgradeConfirmed}. A SplitPolicy is
+// taxE4, activityTaxE4, services, exordium, sovUpgradeConfirmed}. taxE4 is
+// the default facility tax; activityTaxE4 (activity id to tax E4, activities 1,
+// 3, 4, 5, 8 and 11, each 0..10000) overrides it for the activity it names.
+// Both obey the pack's structure tax cap. A SplitPolicy is
 // {maxProductionLimit, thirtyDays, maxRuns, jobs}; splits overrides it per
 // node key.
 //
 // Input rules (a broken one is bad_request): at least one target; quantity
-// 1..1e12, and the merged quantity of targets sharing a type is also 1..1e12; me 0..10 and te 0..20; skill levels 0..5; at most 10 implants;
-// skills.levels holds at most 64 entries, each a skill type id to a level
-// 0..5, and gives the time skills of a recipe (without it the plan warns
-// time_skills_unset and plans no time skill bonus; snapshots.skills does not
-// supply them); taxE4 0..10000;
-// invention confidenceE4 0..9999; at most 1,000,000 snapshot blueprints; a
-// wip key's ordinal 1..1e12 and its readyAt 0..1e12 seconds. A
-// bad research request is a blocking warning, not a refusal.
+// 1..1e12, and the merged quantity of targets sharing a type is also 1..1e12;
+// me 0..10 and te 0..20; skill levels 0..5; at most 10 implants; skills.levels
+// holds at most 64 entries, each a skill type id to a level 0..5, and gives
+// the time skills of a recipe (without it the plan warns time_skills_unset and
+// plans no time skill bonus; snapshots.skills does not supply them); every
+// taxE4 and activityTaxE4 value 0..10000; invention confidenceE4 0..9999; at
+// most 1,000,000 snapshot blueprints; a wip key's ordinal 1..1e12 and its
+// readyAt 0..1e12 seconds. A bad research request is a blocking warning, not
+// a refusal.
 //
-// Carried fields: facilities, reserve {countBuilt, reserve, priority},
-// assignmentUnit {member, characterId}, assistPins (opaque JSON) and
-// priceBasis are accepted and returned to no one: the engine does not read
-// them yet, and a plan that sets one gets input_not_used naming it.
+// Invention settings are plan-global: PlanInput.Invention holds one decryptor
+// and one skill triple (science1, science2, encryption), read for every
+// invention node; a node decision cannot override them. InventionProbability
+// is capped at 1.
+//
+// Carried fields: reserve {countBuilt, reserve, priority}, assignmentUnit
+// {member, characterId}, assistPins (opaque JSON) and priceBasis are accepted
+// and read by no one: a plan that sets one gets input_not_used naming it.
 // blueprints {me, te, runs, assumed} is read for me and te; runs is carried
 // and a non-zero one warns input_not_used ("blueprints[].runs"); assumed is
 // carried for the plugin and never read, with no warning. snapshots.skills is
 // carried and warns input_not_used ("snapshots.skills"): the plan's skills
 // come from the input's skills only. A decision's decidedBy is carried for
-// the plugin and never changes the plan. A later minor version may
-// start reading a carried field; its name does not change.
+// the plugin and never changes the plan. A later minor version may start
+// reading a carried field; its name does not change.
 //
-// # Node keys and job ids
+// # Facilities and assignment
+//
+// "manufacturing" and "reactions" are the two reserved facility profiles, the
+// defaults. "facilities" adds named profiles: profile id to Facility. A
+// profile id matches [A-Za-z0-9_:-]{1,64} and is not reserved. "assign" maps a
+// selector to a profile id, which is reserved or a key of facilities:
+//
+//   - "activity:<id>", id 1, 3, 4, 5, 8 or 11;
+//   - "group:<groupId>", the SDE group of the node's type (the product, or the
+//     blueprint for an invention, copy or research node);
+//   - "node:<typeId>:<activity>", one node key, activity as for "activity:".
+//
+// A node runs at its node selector, else its group selector, else its
+// activity selector, else the default: "reactions" for activity 11 and
+// "manufacturing" for every other activity. Numbers are canonical decimal (no
+// sign, no leading zero). A malformed selector, two selectors of one level
+// naming the same thing, an unknown profile id, a reserved or malformed id in
+// "facilities" is bad_request; the message names the entry by its index, never
+// by its text.
+//
+// Every job carries the profile id it ran at in PlanJob.facility, except the
+// planetary (activity 0) jobs, which run at no facility and carry "".
+//
+// Facility.placeId drives the haul list. Job outputs that move between jobs
+// at two profiles with two known, different places are haul lines too (stock
+// moves to a facility's place as before). When a profile has no place
+// (placeId 0), no line is possible and the plan warns facility_place_unknown
+// (warn, detail the profile id, once per profile). A plan whose two profiles
+// are only the reserved defaults with no place on either asks for no hauls
+// and stays silent. A HaulItem is {typeId, from, to, quantity, volumeE4}:
+// volumeE4 is the quantity times the type's volume in m3 times 10000, from
+// the pack (the SDE packaged volume where set, else the volume); 0 for a type
+// the pack has no volume for. A job's output leaves the job packaged.
+//
+// # Service and placement rules
+//
+// A job that runs at a facility is checked before it is planned; a broken
+// rule blocks the node (no job, a blocking warning). The checks, in order:
+// reaction_highsec (a reaction in high security space), facility_activity_
+// unsupported (the structure type cannot run the activity), the hull rules
+// (supercap_requires_sotiyo, capital_requires_35881) and service_missing.
+//
+// Facility.services lists the service module type ids online in the
+// structure. Absent (null) means not judged and no service rule runs; present,
+// even empty, means judged, and a job whose module is missing is blocked with
+// service_missing naming the module (the game refuses the job):
+//
+//   - manufacturing of a supercapital (the Titan and Supercarrier groups): 35877
+//     Supercapital Shipyard;
+//   - manufacturing of any other capital ship: 35881 Capital Shipyard or 35877;
+//   - manufacturing of anything else: 35878 Manufacturing Plant;
+//   - research and copying (3, 4, 5): 35891 Research Lab or 45550 Hyasyoda
+//     Research Lab;
+//   - invention (8): 35886 Invention Lab;
+//   - a reaction (11) by the group of its product: groups 428, 429 and 4932
+//     need 45537 (Composite), group 974 needs 45538 (Hybrid), group 712 needs
+//     45539 (Biochemical). A product of group 4096 has no known reactor: the
+//     plan assumes 45539, warns rule_unverified and never blocks, with or
+//     without the module. Another product group is not judged.
+//
+// Without services the hull rules still check the hull and the security class
+// (necessary conditions, not proof that the module is installed); a
+// supercapital in a Sotiyo whose sovereignty upgrade is not confirmed
+// (sovUpgradeConfirmed) warns sov_upgrade_unconfirmed.
+//
+// # Rigs
+//
+// Rigs of one kind (material, time or cost) combine by rigOverlap:
+// "multiply" (the default) applies each rig as its own factor, "strongest"
+// applies the strongest one only, "sum" adds the bonuses into one factor. A
+// rig factor is 1e10 plus the bonus times the security multiplier (E10). A
+// material or time factor at or below zero blocks the node, or the research
+// request (rig_factor_nonpositive); on the cost rigs of a job it stops that
+// job's fee only. Overlapping rigs warn rig_overlap.
+//
+// PlanJob.material is {me, structureE4, securityE4, rigs [{typeId, bonusE4}],
+// rigOverlap, rigFactorsE10}; PlanJob.time is {te, skillsE4, structureE4,
+// securityE4, rigs, rigOverlap, rigFactorsE10}. rigFactorsE10 are the factors
+// after the overlap mode: one per rig for multiply, one for sum or strongest,
+// none with no rig. Every job carries both blocks (me 0 and no rigs when the
+// job has no bonus). Reactions ignore me and te.
+//
+// # Choosing build or buy (policy cheapest)
+//
+// A node buys only where a decision, the default policy or the cheapest rule
+// says so. The cheapest policy (and any plan that buys a node it could build)
+// plans in exactly two passes. Pass 1 builds every node it can and prices the
+// plan bottom-up; a cheapest node then buys when its buyCost is strictly
+// below its buildCost (a tie builds; a node with no buyCost builds; one with
+// only a buyCost buys). Pass 2 plans again with every choice fixed and its
+// values are the ones reported; it is not repeated. When the pass-2 values
+// would flip a pass-1 choice the choice stays and the plan warns
+// cheapest_unstable (warn). A node that buys or builds for lack of one value
+// warns price_missing (blocking): so a priced plan without fee snapshots (no
+// adjustedPrices or indices) has no buildCost, buys, and warns price_missing.
+// cheapest_price_only of 1.0.0 is retired. A target is built under any
+// default policy and a planetary product follows pi.
+//
+// PlanNode.buildCost and buyCost are hundredths of ISK. buildCost is the fees
+// of the node's jobs plus each input at the cost its producer node chose
+// (its buildCost when built, its buyCost when bought) times the share of that
+// node's demand this node takes, rounded half up once per consumer and input;
+// it is omitted for a leaf, a blocked node, or when a fee or price is missing.
+// buyCost is the node's net need (demand less stock and WIP) on the market
+// ladder; it is omitted without a price, and for invention, copy, research and
+// blocked nodes. price_top_of_book and price_depth_short are warned only for
+// nodes the plan buys.
+//
+// # Plan result
+//
+// PlanResult JSON names: engineVersion, sdeBuild, packSha256, rules, targets,
+// nodes, jobs, buyList, surplus, haulList, totals, warnings, suggestions,
+// makespan, criticalPath, slotLoad, slotPeak, coveredJobs.
+//
+// PlanNode: key ("<typeId>:<activity>", always set and unique; a research node
+// uses its blueprint type and 3 or 4), activity (always set; 0 for a bought
+// leaf), typeId, kind, depth, demand, stock, wip, runs, unitsPerRun, produced,
+// surplus, jobIds, marketOnly, rebuildKey (set only on a leaf the plan bought
+// that a decision can build: "<typeId>:1" or "<typeId>:0" for a planetary
+// product), me, te, invention, blueprint, research, buildCost, buyCost.
+//
+// PlanJob: id, typeId, activity, blueprintTypeId, runs, me, te, inputs,
+// outputs, material, time, seconds, facility, needs, start, end, attemptsRule,
+// confidenceE4 and fee. The outputs of an invention job are its maximum
+// yield. PlanWarning: {code, typeId, jobId, node, detail, severity}; node
+// ("<typeId>:<activity>") is set whenever the warning is about a node.
+//
+// Rule labels (PlanRules, in every PlanResult and in Info): tie "HalfUp",
+// timeRounding "ceil", thirtyDay "oneRunMoreThanFits", maxJobsPerNode 100000,
+// maxDemand 1e15.
+//
+// # Node keys, job ids and work in progress
 //
 // A NodeKey's text form is "<typeId>:<activity>", canonical only: decimal,
 // no sign, no leading zeros. It keys decisions and splits and names the node
@@ -152,54 +323,78 @@
 // {node, through}: the job needs the named node's output through the given
 // index (0-based, job order) of the node's job list, not an ordinal.
 //
-// # Plan result
+// A WIPEntry is {done, delivered, place, readyAt}: done is the units the job
+// made (or makes, when readyAt is set), delivered the units already in stock,
+// readyAt the seconds from the plan's start at which a running job ends (absent
+// or 0 is available now), place where the units are. Netting matches type and
+// activity. PlanResult.coveredJobs lists the manufacturing, reaction and
+// schematic WIP entries the plan takes at least one unit from, each {id,
+// typeId, activity, units, readyAt, place, boughtLeaf} with units the units
+// it takes; a covered job has no fee, inputs or runs and is not in the totals.
+// An entry that gives none, and invention, copy and research WIP, are not
+// listed, though their ordinals still move the new jobs' ordinals.
+// makespan is the end of the last job, or the latest readyAt of the WIP units
+// the plan takes when that is later, also where a target takes them directly
+// with no job; delivered units have no readyAt.
 //
-// PlanResult JSON names: engineVersion, sdeBuild, packSha256, rules, targets,
-// nodes, jobs, buyList, surplus, haulList, totals, warnings, suggestions,
-// makespan, criticalPath, slotLoad, slotPeak, coveredJobs (each {id, typeId,
-// activity, units, readyAt, place, boughtLeaf}). makespan is the end of the
-// last job, or the latest readyAt of the WIP units the plan takes when that
-// is later, also where a target takes them directly with no job; delivered
-// units have no readyAt. coveredJobs lists only the manufacturing, reaction
-// and schematic WIP entries the plan takes at least one unit from, with units
-// the units it takes; an entry that gives none (nothing made yet, or
-// surplus) and invention, copy and research WIP are not listed, though their
-// ordinals still move the new jobs' ordinals. A PlanJob has id, typeId,
-// activity, blueprintTypeId, runs, me, te, seconds, start, end, fee,
-// inputs, outputs, needs, modifier, attemptsRule and confidenceE4. A warning
-// is {code, typeId, jobId, detail, severity}.
+// # FacilityTerms
 //
-// Rule labels (PlanRules, in every PlanResult and in Info): tie "HalfUp",
-// timeRounding "ceil", thirtyDay "oneRunMoreThanFits", maxJobsPerNode 100000,
-// maxDemand 1e15.
+// The FacilityTerms op answers what a facility gives a product, as the
+// Facilities screen shows it. Input {productTypeId | filterId, activity,
+// facility, me, te, skills, rigOverlap}: exactly one of productTypeId and
+// filterId; activity is 1 or 11 (any other is bad_request); the facility,
+// skills, levels and overlap obey the plan's input rules. Output {rows:
+// [{groupId, typeId, material, time, canBuild, warnings}]}. With productTypeId
+// there is one row for that type, which must have a blueprint for the
+// activity (else bad_request; an unknown type is unknown_type). With filterId
+// (a target filter of the pack) there is one row per product group of the
+// filter, in group id order, and the row's typeId is the lowest type id of the
+// group that has a blueprint for the activity. material and time equal the
+// blocks of a plan job of the same facility and product; the verdicts come
+// from the planner's own validation, so the screen and a plan cannot
+// disagree. warnings are sorted as a plan sorts them and include info level
+// ones; canBuild is false when any warning is blocking, and a blocked row has
+// no term warnings.
+//
+// # ESI activity ids
+//
+// ESI reports reactions as activity 9; the engine and the SDE use 11.
+// ActivityFromESI maps an ESI id to the engine id (9 to 11; 1, 3, 4, 5, 7 and
+// 8 to themselves; any other is not known) and is the only place that knows 9.
 //
 // # Warnings
 //
 // A warning's severity is "blocking", "warn" or "info". The registry is
 // warningSeverity (plan_result.go), frozen in testdata/goldens/shapes/
 // warnings.json: a code may be added in a minor version, never removed or
-// given another severity in 1.x.
+// given another severity in 2.x.
 //
-// Every blocking warning sets totals.incomplete. Most also stop what they
-// name: job_limit, int64_overflow, demand_implausible, recipe_cycle,
-// research_invalid, research_overflow, confidence_unreachable,
+// Every blocking warning sets totals.incomplete, and no other does. Most also
+// stop what they name: job_limit, int64_overflow, demand_implausible,
+// recipe_cycle, research_invalid, research_overflow, confidence_unreachable,
 // facility_activity_unsupported, supercap_requires_sotiyo,
-// capital_requires_35881, reaction_highsec and rig_factor_nonpositive (a
-// material or time rig factor at or below zero: the node, or the research
-// job, is not planned). Five keep the jobs in place and only mark the cost
-// incomplete: price_missing, adjusted_price_missing, fee_incomplete, index_missing and
-// invention_probability_zero. rig_factor_nonpositive on the cost rigs does
-// the same: the job keeps its place and has no fee.
+// capital_requires_35881, reaction_highsec, service_missing and
+// rig_factor_nonpositive (the node, or the research job, is not planned).
+// Five keep the jobs in place and only mark the cost incomplete:
+// price_missing (a market price, or a cheapest comparison, is missing),
+// adjusted_price_missing (a job input has no adjusted price, so no fee for the
+// jobs that use it), fee_incomplete, index_missing and
+// invention_probability_zero.
 //
 // info: structure_unknown, slots_short, time_skills_unset. Every other code
-// is warn, among them market_only, input_not_used, cheapest_price_only,
-// rule_unverified and fee_rule_unverified.
+// is warn, among them market_only, input_not_used, rule_unverified,
+// fee_rule_unverified, facility_place_unknown and cheapest_unstable.
+//
+// Warnings are sorted by code, type id, job id, node text, then detail; the
+// node text sorts as text, so "100:10" comes before "100:3".
 //
 // # Pack
 //
-// PackFormat is 3. LoadPack refuses another format with ErrPackFormat. Info
-// reports packFormat, packSha256 (the sha256 of the unzipped pack JSON) and
-// sdeBuild.
+// PackFormat is 3 (format 2 had no TypeRow.VolumeE4). LoadPack refuses another
+// format, a format 2 pack included, with ErrPackFormat. Info reports
+// packFormat, packSha256 (the sha256 of the unzipped pack JSON) and sdeBuild.
+// industry/embedded/pack.json.gz is generated and git-ignored: anyone who
+// still has a format 2 file must rebuild it with cmd/industrypack.
 //
 // # Unverified rules
 //
@@ -208,6 +403,17 @@
 // uses a rule warns rule_unverified with the rule's name and reading; the
 // rule labels of PlanRules name the rest:
 //
+//   - overlapping rigs multiply (spec C9, rigOverlap "multiply"), and the
+//     readings "sum" (EVE Ref's) and "strongest";
+//   - fee rounding: one HalfUp in hundredths against whole ISK per component
+//     (analysis 34 section 4.4);
+//   - wormhole space counted as null security;
+//   - the research fee level term (the owner's in-game check is pending);
+//   - the reactor module per reaction class: groups 428, 429 and 4932
+//     45537, group 974 45538, group 712 45539, and group 4096 assumed 45539;
+//   - copy materials charged once per job;
+//   - 35877 alone allowing capital ships (the SDE description says it allows
+//     Capital and Supercapital manufacturing);
 //   - the fee constants copy_base, invention_base, research_base and
 //     research_scc (the 2 % EIV base and the research SCC 2 %), and the game
 //     patch each fee constant names;
@@ -226,16 +432,21 @@
 //   - the freighter, jump freighter and Orca rule of the manufacturing
 //     filter (groups 513, 902 and 941), which follows the filter and warns
 //     nothing;
-//   - rigOverlap, both "sum" (EVE Ref's reading) and "strongest";
-//   - the reading of the rig applicability filter.
+//   - the reading of the rig applicability filter;
+//   - that the SDE volumes are exact in E4 (the pack builder rounds them).
 //
-// Limit of 2.0.0: invention settings are plan-global. PlanInput.Invention
-// holds one decryptor and one skill triple (science1, science2, encryption);
-// the planner reads them for every invention node (decryptor, inventedMETE
-// and invent in plan_jobs.go), and a node decision cannot override them.
-// Per-node settings would be a later additive minor.
+// # Known limits of 2.0.0
 //
-// Known gap: one blueprint serves one job at a time in the game, but 1.0
-// starts every job of a node at once, so the makespan is understated where a
-// node has several jobs on one blueprint.
+//   - Need.Through is an index into the node's job list, not an ordinal.
+//   - CriticalPath ends at the last job, so it is empty with no job even when
+//     WIP sets the makespan.
+//   - A blocked node keeps its WIP netting: its demand is still met by stock
+//     and WIP though it has no job.
+//   - A WIP key whose type and activity have no recipe is ignored, with no
+//     warning.
+//   - validateSnap accepts any int8 activity in a WIP key.
+//   - One blueprint serves one job at a time in the game, but the schedule
+//     starts every job of a node at once, so the makespan is understated where
+//     a node has several jobs on one blueprint.
+//   - Invention settings are plan-global (see Plan input).
 package industry

@@ -17,7 +17,7 @@ var update = flag.Bool("update", false, "rewrite the envelope shape golden")
 // envelopePath is beside the engine's shape goldens (industry/doc.go).
 const envelopePath = "../../industry/testdata/goldens/shapes/envelope.json"
 
-// TestShapesFrozenEnvelope pins the line-protocol envelope of 1.0.0: the keys
+// TestShapesFrozenEnvelope pins the line-protocol envelope (unchanged since 1.0.0): the keys
 // of a success and of an error response, and the error code of every error
 // path (bad_request, unknown_op, unknown_type, cycle, internal). The message
 // text and the result are not frozen, so they are replaced by placeholders.
