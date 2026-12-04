@@ -299,7 +299,8 @@
 //
 // PlanResult JSON names: engineVersion, sdeBuild, packSha256, rules, targets,
 // nodes, jobs, buyList, surplus, haulList, totals, warnings, suggestions,
-// makespan, criticalPath, slotLoad, slotPeak, coveredJobs.
+// makespan, criticalPath, slotLoad, slotPeak, coveredJobs, stockTaken,
+// carried.
 //
 // PlanNode: key ("<typeId>:<activity>", always set and unique; a research node
 // uses its blueprint type and 3 or 4), activity (always set; 0 for a bought
@@ -339,6 +340,9 @@
 // it takes; a covered job has no fee, inputs or runs and is not in the totals.
 // An entry that gives none, and invention, copy and research WIP, are not
 // listed, though their ordinals still move the new jobs' ordinals.
+// PlanResult.carried maps every key of snapshots.wip, of any activity, to the
+// units the plan takes from it (0 when it takes none); a re-plan with stock =
+// stockTaken and wip = carried as {done: units} makes the same job ids.
 // makespan is the end of the last job, or the latest readyAt of the WIP units
 // the plan takes when that is later, also where a target takes them directly
 // with no job; delivered units have no readyAt.

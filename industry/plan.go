@@ -121,6 +121,7 @@ func (p *planner) finish() {
 	res.Totals.Jobs = len(res.Jobs)
 	res.CoveredJobs = p.coveredJobs()
 	res.StockTaken = p.stockTaken()
+	res.Carried = p.carried()
 
 	names := make([]string, 0, len(p.rules))
 	for n := range p.rules {

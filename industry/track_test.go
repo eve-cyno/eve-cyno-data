@@ -3,7 +3,9 @@ package industry
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -72,6 +74,11 @@ func TestTrackValidate(t *testing.T) {
 		{"fact unknown kind", func(in *TrackInput) { in.Facts[0].Kind = "job_eaten" }},
 		{"fact empty kind", func(in *TrackInput) { in.Facts[0].Kind = "" }},
 		{"fact empty id", func(in *TrackInput) { in.Facts[0].ID = "" }},
+		{"fact id too long", func(in *TrackInput) { in.Facts[0].ID = strings.Repeat("i", maxFactString+1) }},
+		{"fact step too long", func(in *TrackInput) { in.Facts[1].Step = strings.Repeat("s", maxFactString+1) }},
+		{"fact nodeKey too long", func(in *TrackInput) { in.Facts[1].NodeKey = strings.Repeat("n", maxFactString+1) }},
+		{"fact ref too long", func(in *TrackInput) { in.Facts[1].Ref = strings.Repeat("r", maxFactString+1) }},
+		{"fact note too long", func(in *TrackInput) { in.Facts[1].Note = strings.Repeat("x", maxFactString+1) }},
 		{"duplicate fact id", func(in *TrackInput) { in.Facts[1].ID = in.Facts[0].ID }},
 		{"too many facts", func(in *TrackInput) {
 			fs := make([]TrackFact, maxTrackFacts+1)
@@ -111,6 +118,23 @@ func TestTrackValidate(t *testing.T) {
 			require.True(t, errors.Is(err, ErrBadInput), "want bad_request, got %v", err)
 		})
 	}
+}
+
+// A fact string of exactly maxFactString bytes is accepted.
+func TestTrackFactStringCap(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	in.Facts[0].ID = strings.Repeat("i", maxFactString)
+	in.Facts[1].Step = strings.Repeat("s", maxFactString)
+	in.Facts[1].NodeKey = strings.Repeat("n", maxFactString)
+	in.Facts[1].Ref = strings.Repeat("r", maxFactString)
+	in.Facts[1].Note = strings.Repeat("x", maxFactString)
+	_, err := Track(d, in)
+	require.NoError(t, err)
+	in.Facts[1].Note += "x"
+	_, err = Track(d, in)
+	require.True(t, errors.Is(err, ErrBadInput))
+	require.NotContains(t, err.Error(), "xxxx", "the note is not echoed")
 }
 
 // A caller string (a fact id, a jobKey) is never echoed in an error.
@@ -189,4 +213,86 @@ func TestTrackWIPIgnored(t *testing.T) {
 	}
 	require.Contains(t, codes, "track_wip_ignored")
 	require.Equal(t, SeverityWarn, warningSeverity["track_wip_ignored"])
+}
+
+// requireNoShared walks a and b, two values of one type, and fails where a
+// non-empty map or slice of b is the same storage as a's (3.9: the basis Plan
+// call gets copies, never the caller's maps).
+func requireNoShared(t *testing.T, a, b reflect.Value, path string) {
+	t.Helper()
+	switch a.Kind() {
+	case reflect.Map:
+		if a.Len() == 0 {
+			return
+		}
+		require.Equal(t, a.Len(), b.Len(), path)
+		require.NotEqual(t, a.UnsafePointer(), b.UnsafePointer(), "%s is shared", path)
+		for _, k := range a.MapKeys() {
+			requireNoShared(t, a.MapIndex(k), b.MapIndex(k), path+"[k]")
+		}
+	case reflect.Slice:
+		if a.Len() == 0 {
+			return
+		}
+		require.Equal(t, a.Len(), b.Len(), path)
+		require.NotEqual(t, a.UnsafePointer(), b.UnsafePointer(), "%s is shared", path)
+		for i := 0; i < a.Len(); i++ {
+			requireNoShared(t, a.Index(i), b.Index(i), path+"[i]")
+		}
+	case reflect.Pointer:
+		if a.IsNil() {
+			return
+		}
+		require.NotEqual(t, a.Pointer(), b.Pointer(), "%s is shared", path)
+		requireNoShared(t, a.Elem(), b.Elem(), path)
+	case reflect.Struct:
+		for i := 0; i < a.NumField(); i++ {
+			requireNoShared(t, a.Field(i), b.Field(i), path+"."+a.Type().Field(i).Name)
+		}
+	}
+}
+
+// The basis Plan call gets copies of the input and the snapshots: every map
+// and slice, nested ones included, equal in value and never shared.
+func TestTrackBasisCopies(t *testing.T) {
+	in := trackInput()
+	fac := Facility{RigTypeIDs: []int32{1}, ActivityTaxE4: map[int8]int64{1: 5}, Services: []int32{}}
+	pi := &in.Input
+	pi.Decisions = map[NodeKey]NodeDecision{{Type: 1001, Activity: 1}: {Choice: "build"}}
+	pi.Manufacturing.RigTypeIDs, pi.Manufacturing.ActivityTaxE4 = []int32{1}, map[int8]int64{1: 5}
+	pi.Manufacturing.Services = []int32{35878}
+	pi.Reactions = fac
+	pi.Skills = Skills{Implants: []int32{1}, Levels: map[int32]int64{3380: 5}}
+	pi.Invention.Products = map[int32]int32{1: 2}
+	pi.Research = []ResearchRequest{{Blueprint: 2001, Activity: 4, ToLevel: 1}}
+	pi.Facilities = map[string]Facility{"x": fac}
+	pi.Assign = map[string]string{"activity:1": "x"}
+	pi.Blueprints = map[int32]BlueprintInput{2001: {ME: 1}}
+	pi.Splits = map[NodeKey]SplitPolicy{{Type: 1001, Activity: 1}: {Jobs: 2}}
+	pi.Reserve = &ReserveInput{Priority: 1}
+	pi.AssignmentUnit = map[string]AssignmentUnit{"1001:1": {Member: "m"}}
+	pi.AssistPins = json.RawMessage(`{}`)
+	sn := &in.Snapshots
+	sn.Blueprints = []BlueprintSnap{{Type: 2001, Place: placeA}}
+	sn.Prices = map[int32]PriceEntry{3001: {Unit: 5, Ladder: []PriceStep{{Price: 5, Qty: 1}}}}
+	sn.AdjustedPrices = map[int32]int64{3001: 5}
+	sn.Indices = map[int64]map[int8]int64{30000142: {1: 10}}
+	sn.Skills = map[int64]Skills{7: {Implants: []int32{1}, Levels: map[int32]int64{1: 1}}}
+	sn.Slots = map[int64]SlotCount{7: {Manufacturing: 1}}
+
+	gotIn := copyPlanInput(in.Input)
+	require.Equal(t, in.Input, gotIn)
+	requireNoShared(t, reflect.ValueOf(in.Input), reflect.ValueOf(gotIn), "input")
+	require.NotNil(t, gotIn.Reactions.Services, "an empty services list stays judged")
+
+	got := basisSnapshots(in)
+	want := in.Snapshots
+	want.Stock, want.WIP = claimsStock(in.Revision.Basis.Claims), nil
+	require.Equal(t, want, got)
+	requireNoShared(t, reflect.ValueOf(in.Snapshots), reflect.ValueOf(got), "snapshots")
+
+	in.Revision.Basis = nil
+	got = basisSnapshots(in)
+	require.Equal(t, in.Snapshots.Stock, got.Stock)
+	requireNoShared(t, reflect.ValueOf(in.Snapshots), reflect.ValueOf(got), "snapshots")
 }

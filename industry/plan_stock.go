@@ -542,17 +542,24 @@ func (p *planner) takeStock(typ int32, srcs []haulSrc) {
 // nil with none.
 func (p *planner) stockTaken() []StockClaim {
 	var out []StockClaim
-	for pl, ts := range p.taken {
-		for typ, n := range ts {
-			out = append(out, StockClaim{TypeID: typ, Place: pl, Quantity: n})
+	for _, pl := range sortedMapKeys(p.taken) {
+		for _, typ := range sortedMapKeys(p.taken[pl]) {
+			out = append(out, StockClaim{TypeID: typ, Place: pl, Quantity: p.taken[pl][typ]})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Place != out[j].Place {
-			return out[i].Place < out[j].Place
-		}
-		return out[i].TypeID < out[j].TypeID
-	})
+	return out
+}
+
+// carried maps every key of the WIP snapshot to the units the plan takes
+// from it (useWIP), 0 for one that gives none (Carried); nil with no WIP.
+func (p *planner) carried() map[string]int64 {
+	if len(p.snap.WIP) == 0 {
+		return nil
+	}
+	out := make(map[string]int64, len(p.snap.WIP))
+	for _, k := range sortedMapKeys(p.snap.WIP) {
+		out[k] = p.covered[k].Units
+	}
 	return out
 }
 

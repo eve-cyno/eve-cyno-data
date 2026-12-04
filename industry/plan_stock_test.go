@@ -673,8 +673,9 @@ func requireStockTakenShape(t *testing.T, in PlanInput, r *PlanResult) {
 
 // requireStockTakenReproduces is the reproduction property (C1 option C):
 // planning again with the stock limited to stockTaken gives the same jobs and
-// node runs. carried replaces the WIP with the covered units, as Track's
-// basis does (each covered job as {done: units}); otherwise the WIP is kept.
+// node runs. carried replaces the WIP with PlanResult.Carried, as Track's
+// basis does (every key of the WIP snapshot as {done: units taken}, 0 for a
+// key that gave none); otherwise the WIP is kept.
 func requireStockTakenReproduces(t *testing.T, d *Data, in PlanInput, snap Snapshots, carried bool) *PlanResult {
 	t.Helper()
 	r, err := Plan(d, in, snap)
@@ -683,12 +684,13 @@ func requireStockTakenReproduces(t *testing.T, d *Data, in PlanInput, snap Snaps
 	basis := snap
 	basis.Stock = claimsStock(r.StockTaken)
 	if carried {
+		require.Len(t, r.Carried, len(snap.WIP), "carried names every key of the WIP snapshot")
 		basis.WIP = nil
-		for _, c := range r.CoveredJobs {
+		for _, k := range sortedMapKeys(r.Carried) {
 			if basis.WIP == nil {
 				basis.WIP = map[string]WIPEntry{}
 			}
-			basis.WIP[c.ID] = WIPEntry{Done: c.Units}
+			basis.WIP[k] = WIPEntry{Done: r.Carried[k]}
 		}
 	}
 	r2, err := Plan(d, in, basis)
@@ -833,4 +835,70 @@ func TestStockTakenTwoPass(t *testing.T) {
 	}
 	require.Positive(t, choices[true], "some cases build 1001")
 	require.Positive(t, choices[false], "some cases buy 1001")
+}
+
+// Carried names every key of the WIP snapshot, with the units the plan took
+// from it or 0, so a basis built from it keeps the ordinals: a key that gave
+// no unit (nothing made, surplus) or an invention, copy or research key still
+// moves the new jobs' ordinals. 1001 x1 at ME 9 needs 158 of 3001 (built,
+// buildable3001).
+func TestPlanCarriedKeys(t *testing.T) {
+	d := buildable3001(t)
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	jobIDs := func(r *PlanResult, typ int32) []string {
+		var ids []string
+		for _, j := range jobsOf(r, typ) {
+			ids = append(ids, j.ID)
+		}
+		return ids
+	}
+
+	// Nothing made on 3001:1:2: covered omits it, carried keeps it at 0, and
+	// the new job is 3001:1:3 under both the snapshot and the basis.
+	snap := Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 50}, "3001:1:2": {}}}
+	r := requireStockTakenReproduces(t, d, in, snap, true)
+	require.Equal(t, map[string]int64{"3001:1:1": 50, "3001:1:2": 0}, r.Carried)
+	require.Len(t, r.CoveredJobs, 1)
+	require.Equal(t, []string{"3001:1:3"}, jobIDs(r, 3001))
+
+	// Surplus: 3001:1:1 meets the whole demand, 3001:1:2 gives nothing.
+	snap = Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 200, Delivered: 20}, "3001:1:2": {Done: 100}}}
+	r = requireStockTakenReproduces(t, d, in, snap, true)
+	require.Equal(t, map[string]int64{"3001:1:1": 158, "3001:1:2": 0}, r.Carried)
+	require.Empty(t, jobsOf(r, 3001))
+
+	// Invention, copy and research WIP give no units and are carried at 0.
+	snap = Snapshots{WIP: map[string]WIPEntry{
+		"3001:1:4": {Done: 10}, "2001:8:2": {Done: 3}, "2001:5:3": {Done: 1}, "2001:4:1": {Done: 1}}}
+	r = requireStockTakenReproduces(t, d, in, snap, true)
+	require.Equal(t, map[string]int64{"3001:1:4": 10, "2001:8:2": 0, "2001:5:3": 0, "2001:4:1": 0}, r.Carried)
+	require.Equal(t, []string{"3001:1:5"}, jobIDs(r, 3001))
+
+	// No WIP, no key.
+	r = planSnap(t, in, Snapshots{})
+	require.Nil(t, r.Carried)
+	b, err := json.Marshal(r)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), `"carried"`)
+}
+
+// The review's repro: a basis built from coveredJobs (which omits the key
+// that gave nothing) would plan 3001:1:2; one built from carried plans
+// 3001:1:3, as the snapshot does.
+func TestPlanCarriedNotCovered(t *testing.T) {
+	d := buildable3001(t)
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	snap := Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 50}, "3001:1:2": {}}}
+	r, err := Plan(d, in, snap)
+	require.NoError(t, err)
+	fromCovered := Snapshots{WIP: map[string]WIPEntry{}}
+	for _, c := range r.CoveredJobs {
+		fromCovered.WIP[c.ID] = WIPEntry{Done: c.Units}
+	}
+	r2, err := Plan(d, in, fromCovered)
+	require.NoError(t, err)
+	require.Equal(t, "3001:1:2", jobsOf(r2, 3001)[0].ID, "the covered list loses an ordinal")
+	require.Equal(t, "3001:1:3", jobsOf(r, 3001)[0].ID)
 }

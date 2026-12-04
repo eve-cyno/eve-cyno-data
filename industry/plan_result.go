@@ -383,9 +383,17 @@ type PlanResult struct {
 	CoveredJobs []PlanCoveredJob `json:"coveredJobs,omitempty"`
 	// StockTaken is the stock the plan takes, per listed place and type
 	// (keep and inner demand; delivered WIP units are WIP, not claims),
-	// sorted by place and type id. Planning again with Stock set to it gives
-	// the same jobs: it is the basis of a Track revision. Absent with none.
+	// sorted by place and type id. Planning again with Stock set to it and
+	// WIP set to Carried (each key as {done: units}, nothing delivered) gives
+	// the same jobs: the two are the basis of a Track revision. Planning
+	// again with the original WIP is not that property, and a WIP built from
+	// CoveredJobs loses the ordinals of the keys it omits. Absent with none.
 	StockTaken []StockClaim `json:"stockTaken,omitempty"`
+	// Carried maps every key of snapshots.wip to the units the plan takes
+	// from it, 0 for a key that gives none (nothing made, surplus, or
+	// invention, copy or research WIP), so a basis built from it keeps the
+	// ordinals of the new jobs. Absent with no WIP.
+	Carried map[string]int64 `json:"carried,omitempty"`
 }
 
 // PlanCoveredJob is one job of the WIP snapshot that the plan counts on: the

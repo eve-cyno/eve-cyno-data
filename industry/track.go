@@ -1,5 +1,10 @@
 package industry
 
+import (
+	"maps"
+	"slices"
+)
+
 // Track derives one project's progress from its revision, its facts, the
 // live ESI job rows and the live stock (spec 10). Pure: no clock, no I/O.
 //
@@ -16,7 +21,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	if len(in.Snapshots.WIP) > 0 {
 		warns.add("track_wip_ignored", 0, "", "snapshots.wip is not read by Track: the basis carries the revision's units and the live job rows give the rest")
 	}
-	plan, err := Plan(d, in.Input, basisSnapshots(in))
+	plan, err := Plan(d, copyPlanInput(in.Input), basisSnapshots(in))
 	if err != nil {
 		return nil, err
 	}
@@ -46,12 +51,19 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 // blueprints, prices, indices, skills and slots, the revision's claims as the
 // stock and its carried units as WIP (done, nothing delivered). With no basis
 // (a revision written before 2.1.0) it is the live stock and no WIP; T3 owns
-// that fallback. Stock and WIP are fresh maps, never the caller's.
+// that fallback. Every map and slice is a copy, never the caller's (3.9).
 func basisSnapshots(in TrackInput) Snapshots {
-	snap := in.Snapshots
-	snap.WIP = nil
+	s := in.Snapshots
+	snap := Snapshots{
+		Blueprints:     slices.Clone(s.Blueprints),
+		Prices:         copyPrices(s.Prices),
+		AdjustedPrices: maps.Clone(s.AdjustedPrices),
+		Indices:        copyNested(s.Indices),
+		Skills:         copySkillsMap(s.Skills),
+		Slots:          maps.Clone(s.Slots),
+	}
 	if in.Revision.Basis == nil {
-		snap.Stock = copyStock(in.Snapshots.Stock)
+		snap.Stock = copyNested(s.Stock)
 		return snap
 	}
 	b := in.Revision.Basis
@@ -77,19 +89,85 @@ func basisSnapshots(in TrackInput) Snapshots {
 	return snap
 }
 
-func copyStock(s map[int64]map[int32]int64) map[int64]map[int32]int64 {
+// copyNested copies a map of maps (stock, indices).
+func copyNested[K, K2 ordered, V any](s map[K]map[K2]V) map[K]map[K2]V {
 	if s == nil {
 		return nil
 	}
-	out := make(map[int64]map[int32]int64, len(s))
-	for _, pl := range sortedMapKeys(s) {
-		m := make(map[int32]int64, len(s[pl]))
-		for _, t := range sortedMapKeys(s[pl]) {
-			m[t] = s[pl][t]
-		}
-		out[pl] = m
+	out := make(map[K]map[K2]V, len(s))
+	for _, k := range sortedMapKeys(s) {
+		out[k] = maps.Clone(s[k])
 	}
 	return out
+}
+
+func copyPrices(s map[int32]PriceEntry) map[int32]PriceEntry {
+	if s == nil {
+		return nil
+	}
+	out := make(map[int32]PriceEntry, len(s))
+	for _, typ := range sortedMapKeys(s) {
+		e := s[typ]
+		e.Ladder = slices.Clone(e.Ladder)
+		out[typ] = e
+	}
+	return out
+}
+
+func copySkills(s Skills) Skills {
+	s.Implants = slices.Clone(s.Implants)
+	s.Levels = maps.Clone(s.Levels)
+	return s
+}
+
+func copySkillsMap(s map[int64]Skills) map[int64]Skills {
+	if s == nil {
+		return nil
+	}
+	out := make(map[int64]Skills, len(s))
+	for _, id := range sortedMapKeys(s) {
+		out[id] = copySkills(s[id])
+	}
+	return out
+}
+
+// copyFacility keeps a nil Services nil and an empty one empty: nil is not
+// judged, empty is judged.
+func copyFacility(f Facility) Facility {
+	f.RigTypeIDs = slices.Clone(f.RigTypeIDs)
+	f.ActivityTaxE4 = maps.Clone(f.ActivityTaxE4)
+	f.Services = slices.Clone(f.Services)
+	return f
+}
+
+// copyPlanInput copies every map and slice of a plan input, nested ones
+// included, for the basis Plan call (3.9).
+func copyPlanInput(in PlanInput) PlanInput {
+	in.Targets = slices.Clone(in.Targets)
+	in.Decisions = maps.Clone(in.Decisions)
+	in.Manufacturing = copyFacility(in.Manufacturing)
+	in.Reactions = copyFacility(in.Reactions)
+	in.Skills = copySkills(in.Skills)
+	in.Invention.Products = maps.Clone(in.Invention.Products)
+	in.Research = slices.Clone(in.Research)
+	if in.Facilities != nil {
+		fs := make(map[string]Facility, len(in.Facilities))
+		for _, id := range sortedMapKeys(in.Facilities) {
+			fs[id] = copyFacility(in.Facilities[id])
+		}
+		in.Facilities = fs
+	}
+	in.Assign = maps.Clone(in.Assign)
+	in.Blueprints = maps.Clone(in.Blueprints)
+	in.Splits = maps.Clone(in.Splits)
+	in.StockPlaces = slices.Clone(in.StockPlaces)
+	if in.Reserve != nil {
+		r := *in.Reserve
+		in.Reserve = &r
+	}
+	in.AssignmentUnit = maps.Clone(in.AssignmentUnit)
+	in.AssistPins = slices.Clone(in.AssistPins)
+	return in
 }
 
 // The bounds of one Track call. A project has at most a few thousand jobs;
@@ -99,6 +177,9 @@ const (
 	maxTrackFacts  = 10_000
 	maxTrackJobs   = 5_000
 	maxTrackClaims = 20_000
+	// maxFactString bounds each string of a fact (id, nodeKey, step, ref,
+	// note), in bytes.
+	maxFactString = 256
 )
 
 // trackFactKinds are the fact kinds of spec 7.2.
@@ -205,6 +286,11 @@ func validateFacts(fs []TrackFact) error {
 			return badf("facts[%d].id repeats facts[%d].id", i, j)
 		}
 		ids[f.ID] = i
+		for _, v := range []string{f.ID, f.NodeKey, f.Step, f.Ref, f.Note} {
+			if len(v) > maxFactString {
+				return badf("facts[%d]: id, nodeKey, step, ref and note are at most %d bytes each", i, maxFactString)
+			}
+		}
 		if !trackFactKinds[f.Kind] {
 			return badf("facts[%d].kind is not a known fact kind", i)
 		}
@@ -281,19 +367,19 @@ type TrackInput struct {
 }
 
 // TrackRevision is the stored revision's frame. CreatedAt (ms) is the
-// matching floor. Basis nil is a revision written before 2.1.0. JobsHash is
-// accepted for the rejected 1.4 fallback (ruling C12) and not read.
+// matching floor. Basis nil is a revision written before 2.1.0.
 type TrackRevision struct {
 	Rev       int64       `json:"rev"`
 	CreatedAt int64       `json:"createdAt"`
 	Basis     *TrackBasis `json:"basis,omitempty"`
-	JobsHash  string      `json:"jobsHash,omitempty"`
 }
 
 // TrackBasis is the plan data that fixed the revision's job list: the stock
 // it claimed (PlanResult.StockTaken at the revision, bounded by demand, C12)
-// and the units carried from the previous revision (jobKey -> units, from
-// PlanResult.CoveredJobs).
+// and the units it carried (PlanResult.Carried at the revision: every key of
+// the revision-time snapshots.wip, jobKey -> units taken, 0 for a key that
+// gave none, so the ordinals of the new jobs are kept). The plugin copies
+// both exactly as Plan returned them.
 type TrackBasis struct {
 	Claims  []StockClaim     `json:"claims"`
 	Carried map[string]int64 `json:"carried,omitempty"`
