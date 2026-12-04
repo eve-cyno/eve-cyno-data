@@ -276,6 +276,10 @@ func TestShapesFrozen(t *testing.T) {
 			"input":  inputShape[industry.RecipeInput](t),
 			"result": shape[industry.RecipeResult](t),
 		},
+		"facilityterms.json": map[string]any{
+			"input":  inputShape[industry.FacilityTermsInput](t),
+			"result": shape[industry.FacilityTermsResult](t),
+		},
 		// The zero JSON of every struct type reachable from an op's input or
 		// output: an omitempty added or removed on a nested field changes it.
 		"nested.json": nestedZeros(t,
@@ -283,7 +287,8 @@ func TestShapesFrozen(t *testing.T) {
 			reflect.TypeFor[industry.PlanResult](), reflect.TypeFor[industry.InfoResult](),
 			reflect.TypeFor[industry.CatalogInput](), reflect.TypeFor[industry.CatalogResult](),
 			reflect.TypeFor[industry.SearchInput](), reflect.TypeFor[industry.SearchHit](),
-			reflect.TypeFor[industry.RecipeInput](), reflect.TypeFor[industry.RecipeResult]()),
+			reflect.TypeFor[industry.RecipeInput](), reflect.TypeFor[industry.RecipeResult](),
+			reflect.TypeFor[industry.FacilityTermsInput](), reflect.TypeFor[industry.FacilityTermsResult]()),
 		// The warning-code registry with its severities: a code may be added,
 		// never removed or given another severity within 1.x.
 		"warnings.json": industry.WarningSeverities(),

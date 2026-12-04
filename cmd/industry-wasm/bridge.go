@@ -177,6 +177,16 @@ func (h *handler) handle(line []byte) (out []byte) {
 			return mapErr(id, err)
 		}
 		return succeed(id, res)
+	case "FacilityTerms":
+		var in industry.FacilityTermsInput
+		if err := strict(req.Params, &in); err != nil {
+			return fail(id, "bad_request", paramsMsg("facilityTerms", err))
+		}
+		res, err := industry.FacilityTermsOp(d, in)
+		if err != nil {
+			return mapErr(id, err)
+		}
+		return succeed(id, res)
 	default:
 		return fail(id, "unknown_op", "unknown op")
 	}

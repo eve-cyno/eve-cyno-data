@@ -94,6 +94,47 @@
     "rigTypeIds": null,
     "security": ""
   },
+  "industry.FacilityTermsInput": {
+    "activity": 0,
+    "facility": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": ""
+    },
+    "me": 0,
+    "te": 0,
+    "skills": {
+      "industry": 0,
+      "advancedIndustry": 0,
+      "reactions": 0
+    }
+  },
+  "industry.FacilityTermsResult": {
+    "rows": null
+  },
+  "industry.FacilityTermsRow": {
+    "groupId": 0,
+    "typeId": 0,
+    "material": {
+      "me": 0,
+      "structureE4": 0,
+      "securityE4": 0,
+      "rigs": null,
+      "rigOverlap": "",
+      "rigFactorsE10": null
+    },
+    "time": {
+      "te": 0,
+      "skillsE4": null,
+      "structureE4": 0,
+      "securityE4": 0,
+      "rigs": null,
+      "rigOverlap": "",
+      "rigFactorsE10": null
+    },
+    "canBuild": false,
+    "warnings": null
+  },
   "industry.HaulItem": {
     "typeId": 0,
     "from": 0,

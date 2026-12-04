@@ -538,3 +538,146 @@ func Recipe(d *Data, in RecipeInput) (*RecipeResult, error) {
 	}
 	return nil, fmt.Errorf("%w: %d", ErrUnknownType, id)
 }
+
+// FacilityTermsInput is the input of the FacilityTerms op (engine 2.0.0, spec
+// C11): the bonuses and placement verdicts of one facility, as the Facilities
+// screen shows them. Name the product by ProductTypeID (one row) or by
+// FilterID (one row per product group of the target filter), never both.
+// Activity is 1 (manufacturing) or 11 (reactions); the other activities are
+// bad input. ME and TE are the blueprint levels (0..10 and 0..20, reactions
+// ignore them); Skills and RigOverlap are the plan's.
+type FacilityTermsInput struct {
+	ProductTypeID int32      `json:"productTypeId,omitempty"`
+	FilterID      int32      `json:"filterId,omitempty"`
+	Activity      int8       `json:"activity"`
+	Facility      Facility   `json:"facility"`
+	ME            int64      `json:"me"`
+	TE            int64      `json:"te"`
+	Skills        Skills     `json:"skills"`
+	RigOverlap    RigOverlap `json:"rigOverlap,omitempty"`
+}
+
+// FacilityTermsRow is the terms and verdict for one product. For a filter,
+// TypeID is the lowest type id of GroupID that has a blueprint for the
+// activity. Material and Time are the blocks a plan job of the same facility
+// carries. CanBuild is false when any warning blocks: the node would get no
+// job in a plan. Warnings holds the facility terms warnings (rig_overlap and
+// the other rig codes), the placement verdicts (service_missing,
+// supercap_requires_sotiyo, capital_requires_35881, reaction_highsec,
+// facility_activity_unsupported, rig_factor_nonpositive), sov_upgrade_unconfirmed,
+// no_rig and rig_filter_excludes, from the code that validates a plan job,
+// sorted as a plan sorts its warnings.
+type FacilityTermsRow struct {
+	GroupID  int32             `json:"groupId"`
+	TypeID   int32             `json:"typeId"`
+	Material PlanMaterialTerms `json:"material"`
+	Time     PlanTimeTerms     `json:"time"`
+	CanBuild bool              `json:"canBuild"`
+	Warnings []PlanWarning     `json:"warnings"`
+}
+
+// FacilityTermsResult is the output of the FacilityTerms op: one row for a
+// product, one per product group (in group id order) for a filter.
+type FacilityTermsResult struct {
+	Rows []FacilityTermsRow `json:"rows"`
+}
+
+// FacilityTermsOp answers the FacilityTerms op. Its verdicts come from the
+// planner's own placement code (validate, rigGuard, noRigWarn), run on a
+// scratch planner, so the screen and a plan job cannot disagree. A product
+// that is no type is ErrUnknownType (and ErrBadInput); a product with no
+// producer for the activity, and any input out of range, is ErrBadInput.
+func FacilityTermsOp(d *Data, in FacilityTermsInput) (*FacilityTermsResult, error) {
+	if (in.ProductTypeID != 0) == (in.FilterID != 0) {
+		return nil, badf("exactly one of productTypeId and filterId is required")
+	}
+	if in.Activity != 1 && in.Activity != 11 {
+		return nil, badf("activity is neither 1 (manufacturing) nor 11 (reactions)")
+	}
+	// The plan's own shape checks (facility, skills, levels, overlap), with a
+	// placeholder target.
+	if err := validate(PlanInput{Targets: []TargetInput{{TypeID: 1, Quantity: 1}},
+		Manufacturing: in.Facility, Reactions: in.Facility, Skills: in.Skills,
+		RigOverlap: in.RigOverlap, ME: in.ME, TE: in.TE}); err != nil {
+		return nil, err
+	}
+	buildable := func(id int32) bool {
+		for _, p := range d.producers[id] {
+			if p.Activity == in.Activity {
+				return true
+			}
+		}
+		return false
+	}
+	var picks []int32
+	if in.ProductTypeID != 0 {
+		if _, ok := d.types[in.ProductTypeID]; !ok {
+			return nil, fmt.Errorf("%w: %w: productTypeId", ErrBadInput, ErrUnknownType)
+		}
+		if !buildable(in.ProductTypeID) {
+			return nil, badf("productTypeId has no blueprint for activity %d", in.Activity)
+		}
+		picks = []int32{in.ProductTypeID}
+	} else {
+		fi := slices.IndexFunc(d.pack.Filters, func(f Filter) bool { return f.ID == in.FilterID })
+		if fi < 0 {
+			return nil, badf("filterId is not a target filter of the pack")
+		}
+		f := d.pack.Filters[fi]
+		low := map[int32]int32{} // group -> lowest buildable type id
+		for id, tr := range d.types {
+			if !filterHas(f, tr) || !buildable(id) {
+				continue
+			}
+			if cur, ok := low[tr.Group]; !ok || id < cur {
+				low[tr.Group] = id
+			}
+		}
+		groups := make([]int32, 0, len(low))
+		for g := range low {
+			groups = append(groups, g)
+		}
+		slices.Sort(groups)
+		for _, g := range groups {
+			picks = append(picks, low[g])
+		}
+	}
+	res := &FacilityTermsResult{Rows: make([]FacilityTermsRow, 0, len(picks))}
+	for _, id := range picks {
+		res.Rows = append(res.Rows, d.facilityTermsRow(in, id))
+	}
+	return res, nil
+}
+
+// facilityTermsRow runs the planner's per-job checks for one product on a
+// scratch planner and reads the warnings it records.
+func (d *Data) facilityTermsRow(in FacilityTermsInput, typeID int32) FacilityTermsRow {
+	p := &planner{d: d, in: PlanInput{Skills: in.Skills, RigOverlap: in.RigOverlap},
+		warns: warnSet{}, rules: map[string]string{}}
+	act, fac := in.Activity, in.Facility
+	gn := GraphNode{TypeID: typeID, Activity: ActivityID(act)}
+	terms := p.facilityTerms(typeID, act, fac, in.ME, in.TE)
+	be := p.validate(gn, act, fac)
+	if be == nil {
+		be = p.rigGuard(typeID, act, terms)
+	}
+	p.termWarnings(terms, gn.Key())
+	if len(fac.RigTypeIDs) > 0 && len(terms.RigTypeIDs) == 0 {
+		p.noRigWarn(typeID, act, fac)
+	}
+	if act == 1 {
+		p.timeSkillsUnsetWarn(typeID, gn.Key())
+	}
+	if be != nil {
+		p.warns.addNode(be.code, typeID, gn.Key(), "", be.detail)
+	}
+	row := FacilityTermsRow{GroupID: d.types[typeID].Group, TypeID: typeID,
+		Material: terms.MaterialBlock(), Time: terms.TimeBlock(), CanBuild: be == nil,
+		Warnings: p.warns.sorted()}
+	for _, w := range row.Warnings {
+		if w.Severity == SeverityBlocking {
+			row.CanBuild = false
+		}
+	}
+	return row
+}

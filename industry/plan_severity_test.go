@@ -22,6 +22,7 @@ import (
 var forwardedCodes = map[string]bool{
 	"plan_decide.go: decideNodes: be.code": true,
 	"plan_jobs.go: termWarnings: w":        true,
+	"ops.go: facilityTermsRow: be.code":    true,
 	"rigs.go: FacilityTermsOpt: w":         true,
 }
 

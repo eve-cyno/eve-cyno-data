@@ -313,3 +313,34 @@ func TestHandlerNamesUnknownParamOnlyWhenSafe(t *testing.T) {
 	r = callRaw(t, h, `{"id":"a","op":"Search","params":{"`+strings.Repeat("x", 64)+`":1}}`)
 	require.Contains(t, r.Error.Message, strings.Repeat("x", 64))
 }
+
+// TestHandlerFacilityTerms is the bridge round trip of the FacilityTerms op on
+// the mini pack: strict params, one row for a product, and the error codes.
+func TestHandlerFacilityTerms(t *testing.T) {
+	h := newHandler(miniLoad(t, new(int)), okPlan)
+	r := call(t, h, []byte(`{"id":"f1","op":"FacilityTerms","params":{"productTypeId":1001,"activity":1,`+
+		`"facility":{"structureTypeId":6001,"rigTypeIds":[5001],"security":"null"}}}`))
+	require.True(t, r.OK, string(r.Result))
+	var res struct {
+		Rows []struct {
+			TypeID   int32
+			CanBuild bool
+			Material struct{ Structure json.RawMessage }
+		}
+	}
+	require.NoError(t, json.Unmarshal(r.Result, &res))
+	require.Len(t, res.Rows, 1)
+	require.Equal(t, int32(1001), res.Rows[0].TypeID)
+
+	for _, c := range []struct{ name, line, code string }{
+		{"unknown-field", `{"id":"f","op":"FacilityTerms","params":{"productTypeId":1001,"activity":1,"bogus":1}}`, "bad_request"},
+		{"no-params", `{"id":"f","op":"FacilityTerms"}`, "bad_request"},
+		{"neither", `{"id":"f","op":"FacilityTerms","params":{"activity":1}}`, "bad_request"},
+		{"unknown-type", `{"id":"f","op":"FacilityTerms","params":{"productTypeId":999999,"activity":1}}`, "unknown_type"},
+	} {
+		r := call(t, h, []byte(c.line))
+		require.False(t, r.OK, c.name)
+		require.NotNil(t, r.Error, c.name)
+		require.Equal(t, c.code, r.Error.Code, c.name)
+	}
+}

@@ -44,7 +44,7 @@ func readLines(t *testing.T) map[string][]byte {
 		out[h.ID] = line
 		order = append(order, h.ID)
 	}
-	require.Len(t, order, 21)
+	require.Len(t, order, 22)
 	return out
 }
 
@@ -245,4 +245,22 @@ func TestGoldenRequestsCarryGoldenPlans(t *testing.T) {
 	}
 	require.NoError(t, sc.Err())
 	require.Equal(t, []string{"avatar", "nyx", "revelation", "ishtar", "fermionic"}, names)
+}
+
+// TestBridgeFacilityTerms: the FacilityTerms line answers one buildable row
+// with a positive manufacturing time on the real pack.
+func TestBridgeFacilityTerms(t *testing.T) {
+	skipIfBuildMoved(t)
+	r := call(t, realHandler(), readLines(t)["facility-terms-ishtar"])
+	require.True(t, r.OK, string(r.Result))
+	var res struct {
+		Rows []struct {
+			TypeID   int32
+			CanBuild bool
+		}
+	}
+	require.NoError(t, json.Unmarshal(r.Result, &res))
+	require.Len(t, res.Rows, 1)
+	require.Equal(t, int32(12005), res.Rows[0].TypeID)
+	require.True(t, res.Rows[0].CanBuild)
 }

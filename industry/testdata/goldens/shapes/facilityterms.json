@@ -1,0 +1,116 @@
+{
+  "input": {
+    "full": {
+      "productTypeId": -268435456,
+      "filterId": -268435456,
+      "activity": -100,
+      "facility": {
+        "structureTypeId": -268435456,
+        "rigTypeIds": [
+          -268435456
+        ],
+        "security": "s",
+        "placeId": -1099511627776,
+        "systemId": -1099511627776,
+        "taxE4": -1099511627776,
+        "activityTaxE4": {
+          "-100": -1099511627776
+        },
+        "services": [
+          -268435456
+        ],
+        "exordium": true,
+        "sovUpgradeConfirmed": true
+      },
+      "me": -1099511627776,
+      "te": -1099511627776,
+      "skills": {
+        "industry": -1099511627776,
+        "advancedIndustry": -1099511627776,
+        "reactions": -1099511627776,
+        "science": -1099511627776,
+        "research": -1099511627776,
+        "metallurgy": -1099511627776,
+        "implants": [
+          -268435456
+        ],
+        "levels": {
+          "-268435456": -1099511627776
+        }
+      },
+      "rigOverlap": "s"
+    },
+    "zero": {
+      "activity": 0,
+      "facility": {
+        "structureTypeId": 0,
+        "rigTypeIds": null,
+        "security": ""
+      },
+      "me": 0,
+      "te": 0,
+      "skills": {
+        "industry": 0,
+        "advancedIndustry": 0,
+        "reactions": 0
+      }
+    }
+  },
+  "result": {
+    "full": {
+      "rows": [
+        {
+          "groupId": -268435456,
+          "typeId": -268435456,
+          "material": {
+            "me": -1099511627776,
+            "structureE4": -1099511627776,
+            "securityE4": -1099511627776,
+            "rigs": [
+              {
+                "typeId": -268435456,
+                "bonusE4": -1099511627776
+              }
+            ],
+            "rigOverlap": "s",
+            "rigFactorsE10": [
+              -1099511627776
+            ]
+          },
+          "time": {
+            "te": -1099511627776,
+            "skillsE4": [
+              -1099511627776
+            ],
+            "structureE4": -1099511627776,
+            "securityE4": -1099511627776,
+            "rigs": [
+              {
+                "typeId": -268435456,
+                "bonusE4": -1099511627776
+              }
+            ],
+            "rigOverlap": "s",
+            "rigFactorsE10": [
+              -1099511627776
+            ]
+          },
+          "canBuild": true,
+          "warnings": [
+            {
+              "code": "s",
+              "typeId": -268435456,
+              "jobId": "s",
+              "node": "s",
+              "detail": "s",
+              "severity": "s"
+            }
+          ]
+        }
+      ]
+    },
+    "zero": {
+      "rows": null
+    }
+  }
+}
