@@ -1,5 +1,7 @@
-Production chain for **Rifter** (1 run, ME 10):
+Production chain for **Rifter** (1 run, 1 unit; ME 10, TE 20):
+Manufacturing: NPC station; reactions bought; planetary bought.
 
+Buy list:
 Material                                        Quantity
 --------------------------------------------------------
 Tritanium                                         28,800
@@ -7,6 +9,10 @@ Pyerite                                            5,400
 Mexallon                                           2,250
 Isogen                                               450
 
-Total unique material types: 4
+Reaction products bought: none.
 
-Note: ME 10 fully-researched BPO; sub-component BPOs assumed at same ME. Rig 0 (~0% material savings).
+Planetary commodities bought: none.
+
+Jobs: 1 (manufacturing 1).
+
+Engine 2.0.0, SDE build 3682781_20261110.

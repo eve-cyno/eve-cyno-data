@@ -20,11 +20,11 @@ func TestIntegration_IndustrySystems(t *testing.T) {
 	defer cancel()
 
 	const jita = 30000142
-	idx, asOf, ok, err := industryCostIndex(ctx, c, jita)
+	idx, asOf, ok, err := industryCostIndices(ctx, c, jita)
 	require.NoError(t, err)
-	require.True(t, ok, "Jita has a manufacturing cost index")
-	require.Greater(t, idx, 0.0)
-	require.Less(t, idx, 1.0)
+	require.True(t, ok, "Jita is in the list")
+	require.Greater(t, idx[1], int64(0), "Jita has a manufacturing cost index")
+	require.Less(t, idx[1], int64(10000))
 	require.False(t, asOf.IsZero())
 
 	resp, err := c.esiClient().Do(ctx, esi.Request{Path: esiIndustrySystemsPath})

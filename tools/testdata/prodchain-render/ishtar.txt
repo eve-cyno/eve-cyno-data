@@ -35,7 +35,4 @@ Jobs: 11 (manufacturing 11); 1 extra job from the maximum runs per job.
 
 T2 blueprints are planned at TE 4 because te_level was not given (a typical invented copy).
 
-Notes:
-- rule_unverified (3): material_tie: round(x, 2) in the material rule uses HalfUp
-
 Engine 2.0.0, SDE build 3682781_20261110.

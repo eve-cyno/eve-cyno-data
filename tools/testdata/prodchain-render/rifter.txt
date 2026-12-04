@@ -17,7 +17,4 @@ Jobs: 1 (manufacturing 1).
 Job fees: 29,507.50 ISK (manufacturing index 5.00%, tax 0.25%, SCC 4%).
 Total: 387,707.50 ISK (per unit 387,707.50 ISK).
 
-Notes:
-- rule_unverified (2): material_tie: round(x, 2) in the material rule uses HalfUp
-
 Engine 2.0.0, SDE build 3682781_20261110.

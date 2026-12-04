@@ -30,7 +30,4 @@ Robotics                                               2
 
 Jobs: 7 (manufacturing 2, reactions 5).
 
-Notes:
-- rule_unverified (2): material_tie: round(x, 2) in the material rule uses HalfUp
-
 Engine 2.0.0, SDE build 3682781_20261110.

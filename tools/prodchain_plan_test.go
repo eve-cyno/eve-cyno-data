@@ -447,7 +447,7 @@ func TestBuildSnapshotsPricesNeverAlone(t *testing.T) {
 }
 
 // Invariant I1 (plan 6.2): at the NPC-station baseline and ME 10, the engine gives the old tool's
-// Rifter quantities (productioncost_test.go).
+// Rifter quantities.
 func TestProductionPlanRifter(t *testing.T) {
 	s, d := testSDE(t), packForRequestTest(t)
 	_, in := mustPlanInput(t, s, d, map[string]any{"item_name": "Rifter"})

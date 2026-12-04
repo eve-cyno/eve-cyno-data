@@ -106,6 +106,7 @@ func TestGetRequiredSkillsGolden(t *testing.T) {
 }
 
 func TestGetProductionChainGolden(t *testing.T) {
+	useIndustryPack(t)
 	deps := testDeps(t)
 	want := loadGoldenTxt(t, "tools/get_production_chain_rifter.txt")
 	got, err := ExecuteTool(testCtx(t), deps, "get_production_chain",

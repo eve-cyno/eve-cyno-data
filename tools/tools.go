@@ -184,38 +184,7 @@ func dispatch(ctx context.Context, deps *Deps, name string, arguments map[string
 		return typed(text, plan, nil)
 
 	case "get_production_chain":
-		// Python defaults me_level to 10 (fully-researched BPO) — the mineral
-		// totals graders assume ME10. Also reads the optional structure-rig /
-		// cost-index / industry-skills params the schema exposes.
-		item, _ := arguments["item_name"].(string)
-		runs := 1 // absent runs = one run
-		if raw, ok := arguments["runs"]; ok && raw != nil && !blankString(raw) {
-			runs = cappedIntArg(arguments, "runs", 1)
-			if runs < 1 || runs > maxProductionRuns {
-				return plain(rangeError("runs", 1, maxProductionRuns, runs))
-			}
-		}
-		me := intArg(arguments, "me_level", 10)
-		stationRig := intArg(arguments, "station_rig_level", 0)
-		costIndex := floatArg(arguments, "system_cost_index", 0.0)
-		peSkill := 0
-		if skillsArg, ok := arguments["industry_skills"].(map[string]any); ok {
-			peSkill = intArg(skillsArg, "production_efficiency", 0)
-		}
-		// system, include_cost and facility_tax_pct are additive; null, "" and false count as
-		// absent, so a call without them keeps the SDE-only text.
-		system, _ := arguments["system"].(string)
-		includeCost, _ := arguments["include_cost"].(bool)
-		req := productionRequest{
-			Item: item, Runs: runs, ME: me, StationRig: stationRig, PESkill: peSkill, CostIndex: costIndex,
-			System: system, IncludeCost: includeCost,
-		}
-		if raw, ok := arguments["facility_tax_pct"]; ok && raw != nil && !blankString(raw) {
-			if f, isNum := numberArg(raw); isNum {
-				req.FacilityTaxPct, req.FacilityTaxSet = f, true
-			}
-		}
-		return typed(getProductionChain(ctx, deps.Client, deps.SDE, req))
+		return typed(getProductionChain(ctx, deps.Client, deps.SDE, arguments))
 
 	case "get_hull_facts":
 		ship, _ := arguments["ship_name"].(string)

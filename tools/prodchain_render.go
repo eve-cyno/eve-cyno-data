@@ -645,6 +645,11 @@ func chainAnswerText(in chainRenderInput, chain *ProductionChain, names map[int]
 		if w.Code == "time_skills_unset" && !in.Req.Req.SkillsSet {
 			continue
 		}
+		// rule_unverified (tie and rounding rules) is an engine-side note the caller cannot act on;
+		// it stays in the JSON.
+		if w.Code == "rule_unverified" {
+			continue
+		}
 		g := groups[w.Code]
 		if g == nil {
 			g = &group{code: w.Code, detail: w.Detail}

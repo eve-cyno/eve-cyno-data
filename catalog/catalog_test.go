@@ -210,7 +210,7 @@ func TestEveryOfferedToolHasASummary(t *testing.T) {
 func TestParamOrder_FollowsTheSchemaFile(t *testing.T) {
 	tl, ok := catalog.Lookup("get_production_chain")
 	require.True(t, ok)
-	require.Equal(t, []string{"item_name", "runs", "me_level", "station_rig_level", "system_cost_index", "system", "include_cost", "facility_tax_pct", "industry_skills"}, tl.ParamOrder)
+	require.Equal(t, []string{"item_name", "runs", "me_level", "te_level", "system", "system_cost_index", "facility", "reaction_facility", "reactions", "pi", "policy", "invention", "decryptor", "skills", "alpha", "include_cost", "facility_tax_pct"}, tl.ParamOrder)
 	for _, tl := range catalog.Tools() {
 		props, _ := tl.Parameters["properties"].(map[string]any)
 		require.Len(t, tl.ParamOrder, len(props), "%s: ParamOrder lists every argument", tl.Name)

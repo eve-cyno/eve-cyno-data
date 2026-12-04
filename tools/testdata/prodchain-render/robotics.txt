@@ -19,7 +19,4 @@ Non-CS Crystals                                   12,000
 
 Jobs: 7 (planetary 7).
 
-Notes:
-- rule_unverified: material_tie: round(x, 2) in the material rule uses HalfUp
-
 Engine 2.0.0, SDE build 3682781_20261110.

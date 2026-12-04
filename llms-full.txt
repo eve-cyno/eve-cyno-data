@@ -318,21 +318,29 @@ Appraise a list of EVE Online items and return the total ISK value. Without a Ja
 
 ### get_production_chain
 
-Compute the full material breakdown to manufacture an EVE Online item, recursively expanding sub-components down to base minerals and PI commodities. Use this for 'how many minerals to build X' or 'production chain for X' questions. Optional advanced params let the user model a specific structure rig + system cost index (e.g., 'in 1DQ1-A with Minmatar manufacturing rig 4 and 5% cost index'). With system it reads that system's live manufacturing cost index from ESI and prices the job fee in ISK; with include_cost it adds the ISK value of the materials at ESI average prices and a total. Planetary commodities (P1-P4) answer with their schematic chain down to P0 raw resources: runs counts cycles of the final schematic, ME, rigs and cost indices do not apply (system is accepted, reads nothing, and still counts as a live call), and include_cost values the raw resources. Without system or include_cost it is SDE-only.
+Plan the build of an EVE Online item with the industry engine: the buy list of raw materials, the jobs (manufacturing, reactions, planetary), job times, and with include_cost or a system the ISK value of the buy list and the job fees. Use it for 'how many minerals to build X', 'production chain for X' and 'what does it cost to build X' questions. Ships, modules, components, reaction products and planetary commodities (P1-P4) are all valid; for a planetary item runs counts cycles of the final schematic and the chain ends at P0 raw resources. Defaults: ME 10 and TE 20 on every blueprint, T2 blueprints assumed owned at ME 2 and TE 4 (invention: false), an NPC station without rigs, reactions and planetary commodities bought, other components built. Rigs, structures and skills change the numbers: give them only when the user states them. Without skills, job times assume no skills and the answer says so. With system the call reads that system's live cost indices from ESI and counts as a live call; include_cost reads ESI average prices. Arguments older versions of this tool read (a structure rig level, an industry-skills dict) are ignored and answered with a param_removed warning. Result note: materials is the buy list, which for an item with components is the leaf materials of the whole chain, not the first level.
 
 - Call: `POST /v1/tool/get_production_chain` or MCP tool `get_production_chain`
 - Access: public. No key needed.
 - Live ESI data: Calls with `system` read live public data from EVE's ESI through a shared cache that follows ESI's `Expires`; only those calls count against the fair-use limit below. All live-upstream calls share one fair-use limit of 5 calls per minute per caller without an API key and 10 with one (REST and MCP together, counted across every live tool), on top of the route limit. When the shared ESI budget is nearly spent the call is refused with `503 upstream_busy` (MCP: an error result starting `upstream_busy`) and `Retry-After`; retry later.
 - Arguments:
-  - `item_name` (string, required): Item or ship name to build, e.g. 'Revelation', 'Avatar', 'Rifter'
-  - `facility_tax_pct` (number): Facility tax of the structure in percent, 0 to 10 (default 0.25, an NPC station). Used for the job fee.
-  - `include_cost` (boolean): true adds the ISK value of the materials at ESI daily average prices and, with system or system_cost_index, the job fee and a total. Default false.
-  - `industry_skills` (object): Optional industry skills dict. Currently honoured: 'production_efficiency' (0-5) for legacy ME-savings adjustment. Modern EVE folded most industry skills into ME research; this is the remaining axis worth modelling explicitly.
-  - `me_level` (integer): Material Efficiency level 0-10 (default 10 — fully researched BPO)
-  - `runs` (integer): Number of runs (default 1)
-  - `station_rig_level` (integer): Structure rig material-savings level 0-5 (default 0). M-Set Manufacturing Material Efficiency rig at level 5 = 10% material savings. Use only when the user explicitly mentions a structure or its rigs.
-  - `system` (string): Solar system where the job runs, e.g. 'Jita'. Reads its current manufacturing cost index from ESI and prices the job fee in ISK (live: counts against the live limit). Give this or system_cost_index, not both.
-  - `system_cost_index` (number): System manufacturing cost index as a fraction, 0.0-1.0 (real indices stay below about 0.20; default 0.0). Adds a job fee note: job cost = estimated item value × (cost index + facility tax + 4% SCC surcharge), where the estimated item value is the ME 0 inputs at ESI adjusted prices and an NPC station charges 0.25% facility tax; a player structure sets its own facility tax and its bonuses lower the cost index part, and each sub-component job pays its own fee. Set to the user's quoted system index when they ask for a fee estimate, or give system to read it.
+  - `item_name` (string, required): Item to build: a ship, module, component, reaction product or planetary commodity, e.g. 'Rifter', 'Revelation', 'Fermionic Condensate'
+  - `alpha` (boolean): Alpha clone: jobs pay the alpha tax (default false)
+  - `decryptor` (string): Decryptor name for invention, e.g. 'Accelerant Decryptor' (default none)
+  - `facility` (object): Where manufacturing (and copying and invention) runs. Absent: an NPC station without rigs
+  - `facility_tax_pct` (number): Facility tax of a player structure in percent, 0 to 10; ignored in an NPC station, which pays the game's NPC tax
+  - `include_cost` (boolean): true adds the ISK value of the buy list at ESI daily average prices and, with a cost index, the job fees and a total (default false)
+  - `invention` (boolean): Plan T2 blueprints through invention (default false: T2 blueprints are assumed owned at ME 2 and TE 4)
+  - `me_level` (integer): Material efficiency of every blueprint, 0-10 (default 10; T2 blueprints default to 2 unless invention is on)
+  - `pi` (string): Planetary commodities in the chain: bought (default) or made from P0 raw resources. A planetary item asked for is always built. One of: buy, build.
+  - `policy` (string): Other intermediate components: build all (default), buy all, or the cheaper of the two per component (cheapest needs include_cost and a system or system_cost_index). One of: build, buy, cheapest.
+  - `reaction_facility` (object): Where reactions run (Athanor or Tatara); required when reactions is build
+  - `reactions` (string): Reaction products in the chain: bought (default) or reacted. One of: buy, build.
+  - `runs` (integer): Runs of the item's blueprint, reaction formula or final planetary schematic (default 1); the quantity built is runs times the units per run
+  - `skills` (object): The character's skills, 0-5 each. Absent means not given: job times then assume no skills
+  - `system` (string): Solar system of the jobs, e.g. 'Jita': sets the security band for rigs and reads the system's live cost indices from ESI (live call)
+  - `system_cost_index` (number): Cost index as a fraction (real indices stay below about 0.20) for every activity of the plan; overrides the live index. Job fee = estimated item value x (cost index + facility tax + 4% SCC surcharge); an NPC station charges the game's NPC tax
+  - `te_level` (integer): Time efficiency of every blueprint, 0-20 (default 20; T2 blueprints default to 4 unless invention is on)
 - Typed result (`result.data`): ProductionChain with fields `item`, `type_id`, `kind`, `runs`, `me_level`, `te_level`, `quantity`, `materials`, `steps`, `cost`, `facility`, `reaction_facility`, `policies`, `jobs`, `job_counts`, `surplus`, `assumptions`, `notes`, `warnings`, `engine`
 - Sources: EVE Static Data Export (via Fuzzwork); ESI (EVE Swagger Interface)
 
