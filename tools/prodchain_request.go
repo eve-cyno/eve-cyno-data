@@ -244,6 +244,9 @@ func parseSkills(raw any) (skillsRequest, bool, error) {
 		}
 		sk.Levels = make(map[string]int, len(lm))
 		for name, v := range lm {
+			if v == nil || blankString(v) {
+				return sk, false, badRequest("skills.levels: %q needs a level 0 to 5.", name)
+			}
 			n, _, err := intParam(map[string]any{name: v}, name, "skills.levels", 0, 5)
 			if err != nil {
 				return sk, false, err
@@ -261,7 +264,7 @@ func parseProductionRequest(args map[string]any) (productionRequestV2, []removed
 	r := productionRequestV2{Runs: 1, ME: 10, TE: 20, Reactions: "buy", PI: "buy", Policy: "build"}
 	var removed []removedParam
 	for _, name := range removedParamNames {
-		if v, ok := args[name]; ok && v != nil {
+		if v, ok := args[name]; ok && !absentArg(v) {
 			removed = append(removed, removedParam{Name: name, Message: fmt.Sprintf(
 				"%s is no longer read: the game has no such setting; describe the facility instead (structure, rigs and system).", name)})
 		}
@@ -368,7 +371,23 @@ func securityBand(id int, raw float64) string {
 	return "null"
 }
 
-var refineryStructures = []string{"Athanor", "Tatara"}
+// groupRefinery is the structure group of the refineries (Athanor, Tatara), the only structures that
+// fit a reactor (the engine's own rule, industry/plan_validate.go). Checked by group, so it works for
+// a pack built without type names.
+const groupRefinery int32 = 1406
+
+// categorySkill is the SDE category of skills.
+const categorySkill = 16
+
+// isRefinery reports whether the structure type is a refinery of the pack.
+func isRefinery(d *industry.Data, structureTypeID int32) bool {
+	for _, st := range d.Structures() {
+		if st.Type == structureTypeID {
+			return st.Group == groupRefinery
+		}
+	}
+	return false
+}
 
 // structureNames lists the accepted structure names in a stable order, the NPC station first.
 func structureNames(d *industry.Data) []string {
@@ -482,13 +501,14 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 		if out.Reactions, err = build(r.ReactionFacility, "reaction_facility"); err != nil {
 			return out, err
 		}
-		refinery := false
-		for _, n := range refineryStructures {
-			refinery = refinery || strings.EqualFold(d.Name(out.Reactions.StructureTypeID), n)
-		}
-		if !refinery {
-			return out, badRequest("reactions: build needs %s; %q is not a refinery.", reactionFacilityHint,
-				map[bool]string{true: d.Name(out.Reactions.StructureTypeID), false: "NPC station"}[out.Reactions.StructureTypeID != 0])
+		if !isRefinery(d, out.Reactions.StructureTypeID) {
+			got := "NPC station"
+			if id := out.Reactions.StructureTypeID; id != 0 {
+				if got = d.Name(id); got == "" {
+					got = fmt.Sprintf("structure %d", id)
+				}
+			}
+			return out, badRequest("reactions: build needs %s; %q is not a refinery.", reactionFacilityHint, got)
 		}
 	}
 
@@ -522,6 +542,11 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 		out.Skills.Levels = make(map[int32]int64, len(names))
 		for _, n := range names {
 			id, ok := ids[n]
+			if ok {
+				// Only real skills: the pack's own and the invention skills (SDE category 16).
+				cat := s.GetCategoryID(id)
+				ok = cat != nil && *cat == categorySkill
+			}
 			if !ok {
 				return out, badRequest("skills.levels: unknown skill %q.", n)
 			}

@@ -11,11 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// packForRequestTest loads the committed industry pack without the industrypack build tag, so the
-// request tests run in the plain ./tools/ package run.
+// packForRequestTest loads the built industry pack without the industrypack build tag, so the
+// request tests run in the plain ./tools/ package run. The pack is git-ignored (build it with
+// go run ./cmd/industrypack); on a checkout without it the tests that need it skip.
 func packForRequestTest(t *testing.T) *industry.Data {
 	t.Helper()
 	b, err := os.ReadFile("../industry/embedded/pack.json.gz")
+	if errors.Is(err, os.ErrNotExist) {
+		t.Skip("industry/embedded/pack.json.gz is not built (go run ./cmd/industrypack -sde ... -out industry/embedded/pack.json.gz)")
+	}
 	require.NoError(t, err)
 	d, err := industry.LoadPack(b)
 	require.NoError(t, err)
@@ -110,6 +114,11 @@ func TestProductionRequestErrors(t *testing.T) {
 		{"me low", map[string]any{"item_name": "R", "me_level": float64(-1)}, "me_level"},
 		{"me high", map[string]any{"item_name": "R", "me_level": float64(11)}, "me_level"},
 		{"te high", map[string]any{"item_name": "R", "te_level": float64(21)}, "te_level"},
+		{"te low", map[string]any{"item_name": "R", "te_level": float64(-1)}, "te_level"},
+		{"runs fractional", map[string]any{"item_name": "R", "runs": 1.5}, "runs"},
+		{"runs string", map[string]any{"item_name": "R", "runs": "many"}, "runs"},
+		{"runs bool", map[string]any{"item_name": "R", "runs": true}, "runs"},
+		{"level null skill", map[string]any{"item_name": "R", "skills": map[string]any{"levels": map[string]any{"Science": nil}}}, "skills.levels"},
 		{"index high", map[string]any{"item_name": "R", "system_cost_index": 1.5}, "system_cost_index"},
 		{"index negative", map[string]any{"item_name": "R", "system_cost_index": -0.1}, "system_cost_index"},
 		{"tax high", map[string]any{"item_name": "R", "facility_tax_pct": 10.5}, "facility_tax_pct"},
@@ -169,6 +178,15 @@ func TestProductionRequestRemovedParams(t *testing.T) {
 	for _, rp := range removed {
 		require.Contains(t, rp.Message, rp.Name)
 		require.Contains(t, rp.Message, "describe the facility instead")
+	}
+	// null, "" and false count as absent, like every other parameter.
+	_, removed, err = parseProductionRequest(map[string]any{"item_name": "R", "station_rig_level": nil, "industry_skills": map[string]any{}})
+	require.NoError(t, err)
+	require.Empty(t, removed)
+	for _, v := range []any{"", "  ", false} {
+		_, removed, err = parseProductionRequest(map[string]any{"item_name": "R", "station_rig_level": v, "industry_skills": v})
+		require.NoError(t, err)
+		require.Empty(t, removed, "%#v", v)
 	}
 	// A removed parameter with an invalid value is still just ignored.
 	_, removed, err = parseProductionRequest(map[string]any{"item_name": "R", "station_rig_level": "lots"})
@@ -315,6 +333,8 @@ func TestProductionRequestResolve(t *testing.T) {
 		{"rigs without structure", map[string]any{"facility": map[string]any{"rigs": []any{rig(0)}}}, []string{"rigs", "structure"}},
 		{"unknown system", map[string]any{"system": "Nowhereville"}, []string{"system"}},
 		{"security contradicts system", map[string]any{"system": "Jita", "facility": map[string]any{"security": "null"}}, []string{"security", "Jita"}},
+		{"reaction facility security contradicts system", map[string]any{"reactions": "build", "system": "Jita", "reaction_facility": map[string]any{"structure": "Athanor", "security": "null"}}, []string{"reaction_facility.security", "Jita"}},
+		{"unknown skill id in levels", map[string]any{"skills": map[string]any{"levels": map[string]any{"Tritanium": float64(3)}}}, []string{"skill"}},
 		{"reaction facility not a refinery", map[string]any{"reactions": "build", "reaction_facility": map[string]any{"structure": "Raitaru"}}, []string{"reaction_facility", "Athanor", "Tatara"}},
 		{"reaction facility NPC station", map[string]any{"reactions": "build", "reaction_facility": map[string]any{"structure": "NPC station"}}, []string{"reaction_facility", "Athanor"}},
 		{"unknown implant", map[string]any{"skills": map[string]any{"implants": []any{"Nonsense"}}}, []string{"implant"}},
@@ -345,4 +365,17 @@ func TestProductionRequestResolve(t *testing.T) {
 			require.Nil(t, res.Manufacturing.Services, n)
 		}
 	})
+}
+
+func TestIsRefineryByGroup(t *testing.T) {
+	d := packForRequestTest(t)
+	refineries := 0
+	for _, st := range d.Structures() {
+		require.Equal(t, st.Group == 1406, isRefinery(d, st.Type), "structure %d", st.Type)
+		if isRefinery(d, st.Type) {
+			refineries++
+		}
+	}
+	require.GreaterOrEqual(t, refineries, 2, "Athanor and Tatara")
+	require.False(t, isRefinery(d, 0))
 }
