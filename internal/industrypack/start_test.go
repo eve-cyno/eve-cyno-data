@@ -248,6 +248,49 @@ func TestFollowerSurvivesAPanicAndWaitsForAPack(t *testing.T) {
 	require.Empty(t, sink.Stale())
 }
 
+// The startup build failed and no pack is embedded: the follower retries after the back-off (not
+// before) instead of waiting for a pack that never comes, and the retry publishes the pack.
+func TestFollowerRetriesAFailedStartupBuild(t *testing.T) {
+	sink := newFakeIndustrySink()
+	label := &labelBox{v: "200"}
+	var loads atomic.Int32
+	fail := true
+	load := func(string) (*industry.Data, error) {
+		loads.Add(1)
+		if fail {
+			return nil, errors.New("boom")
+		}
+		return &industry.Data{}, nil
+	}
+	f := startFollowing("/sde.sqlite", quietLog, load, sink, false)
+	f.label = label.get
+	clock := time.Now()
+	f.now = func() time.Time { return clock }
+	select {
+	case <-sink.failed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("startup build did not fail")
+	}
+	require.EqualValues(t, 1, loads.Load())
+
+	f.check() // first retry: the startup failure is not on the follower's back-off clock
+	waitDone(t, f)
+	require.EqualValues(t, 2, loads.Load())
+	f.check() // too soon after the failed retry
+	require.EqualValues(t, 2, loads.Load())
+
+	clock = clock.Add(retryAfter + time.Second)
+	fail = false
+	f.check()
+	waitDone(t, f)
+	require.EqualValues(t, 3, loads.Load())
+	select {
+	case <-sink.data:
+	default:
+		t.Fatal("the retry did not publish a pack")
+	}
+}
+
 // With the embedded pack the startup build is skipped (the pack is already there). A changed SDE
 // build still rebuilds from the SDE: an embedded pack cannot follow a new SDE, and the tool uses the
 // SDE-built pack once it is published.

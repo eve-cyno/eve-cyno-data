@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"eve-cyno.dev/go/data/industry"
@@ -79,6 +80,21 @@ type follower struct {
 	failedAt time.Time // the last failed rebuild
 	failedOn string    // the SDE build that rebuild was for
 	done     chan struct{}
+
+	// startupFailed is set when the startup build failed and no pack exists: check then rebuilds
+	// (after the same retryAfter back-off) instead of waiting for a pack that never comes.
+	startupFailed atomic.Bool
+}
+
+// failWatch tells the follower when the startup build failed.
+type failWatch struct {
+	industrySink
+	f *follower
+}
+
+func (w failWatch) Fail(err error) {
+	w.f.startupFailed.Store(true)
+	w.industrySink.Fail(err)
 }
 
 // check compares the SDE build label with the build of the pack in use. When they differ it marks
@@ -87,18 +103,25 @@ type follower struct {
 // one is published; a failed rebuild leaves it in place and is logged without any path in the
 // answer. With the embedded pack the same holds: it cannot follow a new SDE, so a differing label
 // replaces it with a pack built from the SDE. Before the first pack exists (the startup build
-// is still running, or failed) there is nothing to compare and check does nothing.
+// is still running) there is nothing to compare and check does nothing. When the startup build
+// failed and no pack is embedded, check retries the build (same back-off) until one succeeds.
 func (f *follower) check() {
 	current := f.label(f.sdePath)
 	have := f.sink.Build()
-	if current == "" || have == "" {
-		return
+	if have == "" && f.startupFailed.Load() {
+		if current == "" {
+			current = "unlabelled" // a retry key only: there is no pack to mark stale
+		}
+	} else {
+		if current == "" || have == "" {
+			return
+		}
+		if current == have {
+			f.sink.MarkStale("")
+			return
+		}
+		f.sink.MarkStale(current)
 	}
-	if current == have {
-		f.sink.MarkStale("")
-		return
-	}
-	f.sink.MarkStale(current)
 	f.mu.Lock()
 	if f.running || (f.failedOn == current && f.now().Sub(f.failedAt) < retryAfter) {
 		f.mu.Unlock()
@@ -168,10 +191,11 @@ func startFollowing(sdePath string, log *slog.Logger, load func(string) (*indust
 	if sdePath == "" {
 		return nil
 	}
+	f := newFollower(sdePath, log, load, sink)
 	if !hasEmbedded {
-		startIndustryData(sdePath, log, load, sink)
+		startIndustryData(sdePath, log, load, failWatch{sink, f})
 	}
-	return newFollower(sdePath, log, load, sink)
+	return f
 }
 
 // startIndustryData builds the industry pack from the SDE volume in a background
