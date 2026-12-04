@@ -376,6 +376,11 @@ type PlanResult struct {
 	// listed, nor is invention, copy or research WIP; all of them still move
 	// the ordinals of the new jobs. Absent with none.
 	CoveredJobs []PlanCoveredJob `json:"coveredJobs,omitempty"`
+	// StockTaken is the stock the plan takes, per listed place and type
+	// (keep and inner demand; delivered WIP units are WIP, not claims),
+	// sorted by place and type id. Planning again with Stock set to it gives
+	// the same jobs: it is the basis of a Track revision. Absent with none.
+	StockTaken []StockClaim `json:"stockTaken,omitempty"`
 }
 
 // PlanCoveredJob is one job of the WIP snapshot that the plan counts on: the

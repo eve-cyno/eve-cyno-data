@@ -420,6 +420,13 @@
           "place": -1099511627776,
           "boughtLeaf": true
         }
+      ],
+      "stockTaken": [
+        {
+          "typeId": -268435456,
+          "place": -1099511627776,
+          "quantity": -1099511627776
+        }
       ]
     },
     "zero": {

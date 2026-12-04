@@ -599,3 +599,238 @@ func TestHaulQuantityOverflowWarns(t *testing.T) {
 	require.Equal(t, int32(3001), ws[0].TypeID)
 	require.True(t, p.res.Totals.Incomplete)
 }
+
+// takenJob is what the reproduction property compares of a job.
+type takenJob struct {
+	ID       string
+	Runs     int64
+	Inputs   []PlanQty
+	Outputs  []PlanQty
+	Facility string
+}
+
+type takenNode struct {
+	Key  NodeKey
+	Runs int64
+}
+
+func takenView(r *PlanResult) ([]takenJob, []takenNode) {
+	js := make([]takenJob, 0, len(r.Jobs))
+	for _, j := range r.Jobs {
+		js = append(js, takenJob{j.ID, j.Runs, j.Inputs, j.Outputs, j.Facility})
+	}
+	ns := make([]takenNode, 0, len(r.Nodes))
+	for _, n := range r.Nodes {
+		ns = append(ns, takenNode{n.Key, n.Runs})
+	}
+	return js, ns
+}
+
+func claimsStock(cs []StockClaim) map[int64]map[int32]int64 {
+	out := map[int64]map[int32]int64{}
+	for _, c := range cs {
+		if out[c.Place] == nil {
+			out[c.Place] = map[int32]int64{}
+		}
+		out[c.Place][c.TypeID] = c.Quantity
+	}
+	return out
+}
+
+// requireStockTakenShape checks that the claims are sorted by (place, typeId),
+// positive, at listed places only, and that a (place, type) is named once.
+func requireStockTakenShape(t *testing.T, in PlanInput, r *PlanResult) {
+	t.Helper()
+	listed := map[int64]bool{}
+	for _, pl := range in.StockPlaces {
+		listed[pl] = true
+	}
+	for i, c := range r.StockTaken {
+		require.Positive(t, c.Quantity, "claim %d", i)
+		require.True(t, listed[c.Place], "claim %d is at a listed place", i)
+		if i > 0 {
+			p := r.StockTaken[i-1]
+			require.True(t, p.Place < c.Place || (p.Place == c.Place && p.TypeID < c.TypeID),
+				"claims %d and %d are sorted by (place, typeId) and unique", i-1, i)
+		}
+	}
+	// The claims of a type add up to the stock its node took: one netted
+	// node per type, so one stock pool.
+	byType := map[int32]int64{}
+	for _, c := range r.StockTaken {
+		byType[c.TypeID] += c.Quantity
+	}
+	nodeStock := map[int32]int64{}
+	for _, n := range r.Nodes {
+		if n.Stock > 0 {
+			_, dup := nodeStock[n.TypeID]
+			require.False(t, dup, "type %d nets stock at one node only", n.TypeID)
+			nodeStock[n.TypeID] = n.Stock
+		}
+	}
+	require.Equal(t, nodeStock, byType, "the claims of a type are its node's stock")
+}
+
+// requireStockTakenReproduces is the reproduction property (C1 option C):
+// planning again with the stock limited to stockTaken gives the same jobs and
+// node runs. carried replaces the WIP with the covered units, as Track's
+// basis does (each covered job as {done: units}); otherwise the WIP is kept.
+func requireStockTakenReproduces(t *testing.T, d *Data, in PlanInput, snap Snapshots, carried bool) *PlanResult {
+	t.Helper()
+	r, err := Plan(d, in, snap)
+	require.NoError(t, err)
+	requireStockTakenShape(t, in, r)
+	basis := snap
+	basis.Stock = claimsStock(r.StockTaken)
+	if carried {
+		basis.WIP = nil
+		for _, c := range r.CoveredJobs {
+			if basis.WIP == nil {
+				basis.WIP = map[string]WIPEntry{}
+			}
+			basis.WIP[c.ID] = WIPEntry{Done: c.Units}
+		}
+	}
+	r2, err := Plan(d, in, basis)
+	require.NoError(t, err)
+	j1, n1 := takenView(r)
+	j2, n2 := takenView(r2)
+	require.Equal(t, j1, j2, "the jobs are reproduced from stockTaken")
+	require.Equal(t, n1, n2, "the node runs are reproduced from stockTaken")
+	require.Equal(t, r.StockTaken, r2.StockTaken, "the claims are a fixed point")
+	return r
+}
+
+// One place: the stock the node took, capped by the demand.
+func TestStockTakenSinglePlace(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := netInput("")
+	in.StockPlaces = []int64{placeA}
+	r := requireStockTakenReproduces(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 1000)}, false)
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: placeA, Quantity: 1000}}, r.StockTaken)
+
+	r = requireStockTakenReproduces(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 100_000)}, false)
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: placeA, Quantity: 67231}}, r.StockTaken)
+}
+
+// Several places are drawn in StockPlaces order and listed by place; an
+// unlisted place gives nothing (TestHaulListPlaceOrder).
+func TestStockTakenPlaceOrder(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	snap := Snapshots{Stock: map[int64]map[int32]int64{
+		placeA: {3001: 100}, placeB: {3001: 100}, placeC: {3001: 500}}}
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.Manufacturing.PlaceID = placeA
+	in.StockPlaces = []int64{placeA, placeB}
+	r := requireStockTakenReproduces(t, d, in, snap, false)
+	require.Equal(t, []StockClaim{{3001, placeA, 100}, {3001, placeB, 58}}, r.StockTaken)
+
+	in.StockPlaces = []int64{placeB, placeA, placeB}
+	r = requireStockTakenReproduces(t, d, in, snap, false)
+	require.Equal(t, []StockClaim{{3001, placeA, 58}, {3001, placeB, 100}}, r.StockTaken)
+}
+
+// A keep target's stock is taken too (it stays where it is, but the plan
+// counts it): 100 of 1001 meet the keep goal, the stock of 3001 the jobs.
+func TestStockTakenKeep(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := netInput(GoalKeep)
+	in.StockPlaces = []int64{placeA, placeB}
+	snap := Snapshots{Stock: map[int64]map[int32]int64{
+		placeA: {1001: 100}, placeB: {3001: 2000, 1001: 5}}}
+	r := requireStockTakenReproduces(t, d, in, snap, false)
+	require.Equal(t, []StockClaim{{1001, placeA, 100}, {1001, placeB, 5}, {3001, placeB, 2000}}, r.StockTaken)
+}
+
+// No stock taken, no key: the layer-7 goldens and every plan without stock
+// keep their bytes.
+func TestStockTakenNone(t *testing.T) {
+	in := netInput("")
+	r := planSnap(t, in, Snapshots{})
+	require.Nil(t, r.StockTaken)
+	b, err := json.Marshal(r)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "stockTaken")
+
+	in.StockPlaces = []int64{placeB}
+	r = planSnap(t, in, Snapshots{Stock: stockAt(placeA, 3001, 1000)})
+	require.Nil(t, r.StockTaken, "stock at an unlisted place is not taken")
+}
+
+// The same WIP (none delivered): the stock is taken first, the WIP after it.
+// 3001 is buildable (buildable3001); 158 are needed, 100 in stock at A and
+// 100 done by the job 3001:1:1 at B.
+func TestStockTakenWIP(t *testing.T) {
+	d := buildable3001(t)
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.Manufacturing.PlaceID = placeC
+	in.StockPlaces = []int64{placeA, placeB}
+	snap := Snapshots{
+		Stock: stockAt(placeA, 3001, 100),
+		WIP:   map[string]WIPEntry{"3001:1:1": {Done: 100, Place: placeB}},
+	}
+	r := requireStockTakenReproduces(t, d, in, snap, false)
+	require.Equal(t, []StockClaim{{3001, placeA, 100}}, r.StockTaken)
+	require.Equal(t, int64(58), nodeOf(t, r, 3001).WIP)
+	requireStockTakenReproduces(t, d, in, snap, true)
+}
+
+// Carried: delivered WIP units sit in the stock but count as WIP, so they are
+// not claimed (they come off the front of the stock). The basis carries the
+// covered units as WIP with nothing delivered (TestHaulSkipsDeliveredWIP).
+func TestStockTakenCarried(t *testing.T) {
+	d := buildable3001(t)
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.Manufacturing.PlaceID = placeC
+	in.StockPlaces = []int64{placeA, placeB}
+	snap := Snapshots{
+		Stock: map[int64]map[int32]int64{placeA: {3001: 100}, placeB: {3001: 100}},
+		WIP:   map[string]WIPEntry{"3001:1:1": {Done: 50, Delivered: 50, Place: placeB}},
+	}
+	r := requireStockTakenReproduces(t, d, in, snap, true)
+	require.Equal(t, []StockClaim{{3001, placeA, 50}, {3001, placeB, 100}}, r.StockTaken)
+	require.Equal(t, []PlanCoveredJob{{ID: "3001:1:1", TypeID: 3001, Activity: 1, Units: 8, Place: placeB}}, r.CoveredJobs)
+}
+
+// Two passes (policy buy or cheapest): pass 1 builds every node and nets the
+// stock too, then fix prices the choices. The basis must give the same
+// choices, so the same jobs.
+func TestStockTakenTwoPass(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.Manufacturing.PlaceID = placeA
+	in.StockPlaces = []int64{placeA, placeB}
+	in.DefaultPolicy = PolicyBuy
+	snap := Snapshots{Stock: map[int64]map[int32]int64{placeA: {3001: 100, 3002: 40}, placeB: {3002: 500}}}
+	requireStockTakenReproduces(t, buildable3001(t), in, snap, false)
+
+	choices := map[bool]int{}
+	for _, p := range []PriceEntry{
+		{Unit: 1_000},
+		{Unit: 102_500},
+		{Unit: 102_501},
+		{Source: "depth", Ladder: []PriceStep{{Price: 9_000, Qty: 1, OrderID: 1}, {Price: 300_000, Qty: 10, OrderID: 2}}},
+	} {
+		for _, n3001 := range []int64{30, 60, 120, 400} {
+			snap := costTreeSnap()
+			snap.Prices[1001] = p
+			snap.Stock = map[int64]map[int32]int64{placeA: {3001: n3001}, placeB: {1001: 1}}
+			in := miniInput(Target{1002, 1})
+			in.Manufacturing = Facility{Security: "high", SystemID: costSystem}
+			in.DefaultPolicy = PolicyCheapest
+			in.StockPlaces = []int64{placeA, placeB}
+			d := costPack(t, 100, func(tree map[string]any) {
+				act := activityOf(blueprintOf(tree, 2002), 1)
+				act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 1001.0, "N": 2.0})
+			})
+			r := requireStockTakenReproduces(t, d, in, snap, false)
+			require.NotEmpty(t, r.StockTaken)
+			choices[len(jobsOf(r, 1001)) > 0]++
+		}
+	}
+	require.Positive(t, choices[true], "some cases build 1001")
+	require.Positive(t, choices[false], "some cases buy 1001")
+}

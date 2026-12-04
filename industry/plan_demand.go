@@ -173,6 +173,9 @@ type planner struct {
 	// unit of it is (the hauler reads it).
 	stock map[int32]int64
 	src   map[int32][]haulSrc
+	// taken is the stock net takes, by place and type (keep and inner
+	// demand); finish lists it as StockTaken.
+	taken map[int64]map[int32]int64
 	// wipOrd is the highest WIP ordinal of each (type, activity) (firstOrd),
 	// covered the WIP jobs the plan takes units from by key, with their
 	// ordinals in coveredOrd, and wipReady the latest ReadyAt of the WIP

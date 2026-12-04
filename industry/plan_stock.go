@@ -450,6 +450,7 @@ func (p *planner) net(gn GraphNode, pn *PlanNode, dem int64) int64 {
 	buildW := min64(wipDone-keepW-innerW, build)
 	pn.Stock = keepS + innerS
 	pn.WIP = keepW + innerW + buildW
+	p.takeStock(typ, cut(srcs, stock-free, pn.Stock))
 	p.useWIP(gn, keys, wipSrcs, pn.WIP)
 	if innerS+innerW > 0 {
 		if p.stock == nil {
@@ -520,6 +521,38 @@ func cut(srcs []haulSrc, skip, n int64) []haulSrc {
 			n -= take
 		}
 	}
+	return out
+}
+
+// takeStock records the stock a node takes, per place: the sources after the
+// delivered WIP units, which come off the front of the stock (net).
+func (p *planner) takeStock(typ int32, srcs []haulSrc) {
+	for _, s := range srcs {
+		if p.taken == nil {
+			p.taken = map[int64]map[int32]int64{}
+		}
+		if p.taken[s.place] == nil {
+			p.taken[s.place] = map[int32]int64{}
+		}
+		p.taken[s.place][typ] = satAdd(p.taken[s.place][typ], s.left)
+	}
+}
+
+// stockTaken lists the stock the plan takes by place and type id (StockTaken);
+// nil with none.
+func (p *planner) stockTaken() []StockClaim {
+	var out []StockClaim
+	for pl, ts := range p.taken {
+		for typ, n := range ts {
+			out = append(out, StockClaim{TypeID: typ, Place: pl, Quantity: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Place != out[j].Place {
+			return out[i].Place < out[j].Place
+		}
+		return out[i].TypeID < out[j].TypeID
+	})
 	return out
 }
 

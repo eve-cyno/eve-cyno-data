@@ -120,6 +120,7 @@ func (p *planner) finish() {
 	p.schedule()
 	res.Totals.Jobs = len(res.Jobs)
 	res.CoveredJobs = p.coveredJobs()
+	res.StockTaken = p.stockTaken()
 
 	names := make([]string, 0, len(p.rules))
 	for n := range p.rules {

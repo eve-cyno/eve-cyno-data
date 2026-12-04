@@ -454,6 +454,11 @@
     "maxProductionLimit": false,
     "thirtyDays": false
   },
+  "industry.StockClaim": {
+    "typeId": 0,
+    "place": 0,
+    "quantity": 0
+  },
   "industry.Target": {
     "typeId": 0,
     "quantity": 0
