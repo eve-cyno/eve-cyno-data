@@ -1,0 +1,369 @@
+{
+ "call": {
+  "item_name": "Avatar"
+ },
+ "case": "L1-avatar",
+ "commit": "5a730ea",
+ "result": {
+  "item": "Avatar",
+  "type_id": 11567,
+  "kind": "blueprint",
+  "runs": 1,
+  "me_level": 10,
+  "materials": [
+   {
+    "type_id": 35,
+    "name": "Pyerite",
+    "quantity": 902745000,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 34,
+    "name": "Tritanium",
+    "quantity": 255162150,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 36,
+    "name": "Mexallon",
+    "quantity": 242495775,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 37,
+    "name": "Isogen",
+    "quantity": 68313375,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 38,
+    "name": "Nocxium",
+    "quantity": 7323534,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 39,
+    "name": "Zydrine",
+    "quantity": 3678332,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 40,
+    "name": "Megacyte",
+    "quantity": 1837323,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57457,
+    "name": "Reinforced Carbon Fiber",
+    "quantity": 744147,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57456,
+    "name": "Pressurized Oxidizers",
+    "quantity": 327807,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30303,
+    "name": "Fulleroferrocene",
+    "quantity": 133650,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30309,
+    "name": "Graphene Nanoribbons",
+    "quantity": 113400,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 33360,
+    "name": "Terahertz Metamaterials",
+    "quantity": 113400,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30305,
+    "name": "Fullerene Intercalated Graphite",
+    "quantity": 78975,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30310,
+    "name": "Carbon-86 Epoxy Resin",
+    "quantity": 76950,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 3645,
+    "name": "Water",
+    "quantity": 65250,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2401,
+    "name": "Chiral Structures",
+    "quantity": 65250,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30311,
+    "name": "C3-FTM Acid",
+    "quantity": 52650,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30307,
+    "name": "Lanthanum Metallofullerene",
+    "quantity": 38475,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30306,
+    "name": "Methanofullerene",
+    "quantity": 38475,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30304,
+    "name": "PPD Fullerene Fibers",
+    "quantity": 38475,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 30308,
+    "name": "Scandium Metallofullerene",
+    "quantity": 26325,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 9842,
+    "name": "Miniature Electronics",
+    "quantity": 13500,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 11399,
+    "name": "Morphite",
+    "quantity": 12150,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 17317,
+    "name": "Fermionic Condensates",
+    "quantity": 8100,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57459,
+    "name": "Hypnagogic Neurolink Enhancer",
+    "quantity": 6228,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2463,
+    "name": "Nanites",
+    "quantity": 4833,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2319,
+    "name": "Test Cultures",
+    "quantity": 4833,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 3775,
+    "name": "Viral Agent",
+    "quantity": 3456,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2312,
+    "name": "Supertensile Plastics",
+    "quantity": 3456,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2346,
+    "name": "Synthetic Synapses",
+    "quantity": 2700,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2348,
+    "name": "Gel-Matrix Biopaste",
+    "quantity": 2430,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2869,
+    "name": "Nano-Factory",
+    "quantity": 2025,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2876,
+    "name": "Wetware Mainframe",
+    "quantity": 1755,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2868,
+    "name": "Integrity Response Drones",
+    "quantity": 1674,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2870,
+    "name": "Organic Mortar Applicators",
+    "quantity": 1620,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57464,
+    "name": "Isotropic Neofullerene Beta-6",
+    "quantity": 1377,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57465,
+    "name": "Isotropic Neofullerene Gamma-9",
+    "quantity": 1377,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2329,
+    "name": "Biocells",
+    "quantity": 1377,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57463,
+    "name": "Isotropic Neofullerene Alpha-3",
+    "quantity": 1377,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2872,
+    "name": "Self-Harmonizing Power Core",
+    "quantity": 1341,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2867,
+    "name": "Broadcast Node",
+    "quantity": 1305,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2875,
+    "name": "Sterile Conduits",
+    "quantity": 810,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2361,
+    "name": "Hermetic Membranes",
+    "quantity": 810,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2871,
+    "name": "Recursive Computing Module",
+    "quantity": 225,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57466,
+    "name": "Ultradian-Cycling Neurolink Stabilizer",
+    "quantity": 173,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57458,
+    "name": "Meta-Operant Neurolink Enhancer",
+    "quantity": 135,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57449,
+    "name": "Nano Regulation Gate",
+    "quantity": 18,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57444,
+    "name": "Nanoscale Filter Plate",
+    "quantity": 9,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57442,
+    "name": "Counter-Subversion Sensor Array",
+    "quantity": 9,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 57451,
+    "name": "Enhanced Electro-Neural Signaller",
+    "quantity": 9,
+    "average_price": null,
+    "value": null
+   }
+  ],
+  "steps": [],
+  "cost": null
+ },
+ "text": "Production chain for **Avatar** (1 run, ME 10):\n\nMaterial                                        Quantity\n--------------------------------------------------------\nPyerite                                      902,745,000\nTritanium                                    255,162,150\nMexallon                                     242,495,775\nIsogen                                        68,313,375\nNocxium                                        7,323,534\nZydrine                                        3,678,332\nMegacyte                                       1,837,323\nReinforced Carbon Fiber                          744,147\nPressurized Oxidizers                            327,807\nFulleroferrocene                                 133,650\nGraphene Nanoribbons                             113,400\nTerahertz Metamaterials                          113,400\nFullerene Intercalated Graphite                   78,975\nCarbon-86 Epoxy Resin                             76,950\nWater                                             65,250\nChiral Structures                                 65,250\nC3-FTM Acid                                       52,650\nLanthanum Metallofullerene                        38,475\nMethanofullerene                                  38,475\nPPD Fullerene Fibers                              38,475\nScandium Metallofullerene                         26,325\nMiniature Electronics                             13,500\nMorphite                                          12,150\nFermionic Condensates                              8,100\nHypnagogic Neurolink Enhancer                      6,228\nNanites                                            4,833\nTest Cultures                                      4,833\nViral Agent                                        3,456\nSupertensile Plastics                              3,456\nSynthetic Synapses                                 2,700\n... (20 more material types)\n\nTotal unique material types: 50\n\nNote: ME 10 fully-researched BPO; sub-component BPOs assumed at same ME. Rig 0 (~0% material savings)."
+}

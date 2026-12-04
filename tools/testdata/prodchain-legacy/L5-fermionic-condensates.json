@@ -1,0 +1,9 @@
+{
+ "call": {
+  "item_name": "Fermionic Condensates"
+ },
+ "case": "L5-fermionic-condensates",
+ "commit": "5a730ea",
+ "result": null,
+ "text": "No blueprint found that produces 'Fermionic Condensates' (typeID=17317)."
+}

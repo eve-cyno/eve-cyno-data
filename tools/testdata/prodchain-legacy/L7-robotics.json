@@ -1,0 +1,195 @@
+{
+ "call": {
+  "item_name": "Robotics"
+ },
+ "case": "L7-robotics",
+ "commit": "5a730ea",
+ "result": {
+  "item": "Robotics",
+  "type_id": 9848,
+  "kind": "planetary",
+  "runs": 1,
+  "me_level": null,
+  "materials": [
+   {
+    "type_id": 2267,
+    "name": "Base Metals",
+    "quantity": 12000,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2272,
+    "name": "Heavy Metals",
+    "quantity": 12000,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2270,
+    "name": "Noble Metals",
+    "quantity": 12000,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 2306,
+    "name": "Non-CS Crystals",
+    "quantity": 12000,
+    "average_price": null,
+    "value": null
+   }
+  ],
+  "steps": [
+   {
+    "tier": "P3",
+    "type_id": 9848,
+    "name": "Robotics",
+    "schematic_id": 97,
+    "output_per_cycle": 3,
+    "cycle_seconds": 3600,
+    "cycles": 1,
+    "inputs": [
+     {
+      "type_id": 3689,
+      "name": "Mechanical Parts",
+      "quantity": 10,
+      "average_price": null,
+      "value": null
+     },
+     {
+      "type_id": 9836,
+      "name": "Consumer Electronics",
+      "quantity": 10,
+      "average_price": null,
+      "value": null
+     }
+    ]
+   },
+   {
+    "tier": "P2",
+    "type_id": 9836,
+    "name": "Consumer Electronics",
+    "schematic_id": 76,
+    "output_per_cycle": 5,
+    "cycle_seconds": 3600,
+    "cycles": 2,
+    "inputs": [
+     {
+      "type_id": 2400,
+      "name": "Toxic Metals",
+      "quantity": 40,
+      "average_price": null,
+      "value": null
+     },
+     {
+      "type_id": 2401,
+      "name": "Chiral Structures",
+      "quantity": 40,
+      "average_price": null,
+      "value": null
+     }
+    ]
+   },
+   {
+    "tier": "P2",
+    "type_id": 3689,
+    "name": "Mechanical Parts",
+    "schematic_id": 73,
+    "output_per_cycle": 5,
+    "cycle_seconds": 3600,
+    "cycles": 2,
+    "inputs": [
+     {
+      "type_id": 2398,
+      "name": "Reactive Metals",
+      "quantity": 40,
+      "average_price": null,
+      "value": null
+     },
+     {
+      "type_id": 2399,
+      "name": "Precious Metals",
+      "quantity": 40,
+      "average_price": null,
+      "value": null
+     }
+    ]
+   },
+   {
+    "tier": "P1",
+    "type_id": 2401,
+    "name": "Chiral Structures",
+    "schematic_id": 129,
+    "output_per_cycle": 20,
+    "cycle_seconds": 1800,
+    "cycles": 4,
+    "inputs": [
+     {
+      "type_id": 2306,
+      "name": "Non-CS Crystals",
+      "quantity": 3000,
+      "average_price": null,
+      "value": null
+     }
+    ]
+   },
+   {
+    "tier": "P1",
+    "type_id": 2399,
+    "name": "Precious Metals",
+    "schematic_id": 127,
+    "output_per_cycle": 20,
+    "cycle_seconds": 1800,
+    "cycles": 4,
+    "inputs": [
+     {
+      "type_id": 2270,
+      "name": "Noble Metals",
+      "quantity": 3000,
+      "average_price": null,
+      "value": null
+     }
+    ]
+   },
+   {
+    "tier": "P1",
+    "type_id": 2398,
+    "name": "Reactive Metals",
+    "schematic_id": 126,
+    "output_per_cycle": 20,
+    "cycle_seconds": 1800,
+    "cycles": 4,
+    "inputs": [
+     {
+      "type_id": 2267,
+      "name": "Base Metals",
+      "quantity": 3000,
+      "average_price": null,
+      "value": null
+     }
+    ]
+   },
+   {
+    "tier": "P1",
+    "type_id": 2400,
+    "name": "Toxic Metals",
+    "schematic_id": 128,
+    "output_per_cycle": 20,
+    "cycle_seconds": 1800,
+    "cycles": 4,
+    "inputs": [
+     {
+      "type_id": 2272,
+      "name": "Heavy Metals",
+      "quantity": 3000,
+      "average_price": null,
+      "value": null
+     }
+    ]
+   }
+  ],
+  "cost": null
+ },
+ "text": "Planetary production chain for **Robotics** (1 run = 1 cycle of 3 units):\n\nP3  Robotics                  3 per 1h      1 cycle   from 10 Mechanical Parts, 10 Consumer Electronics\nP2  Consumer Electronics      5 per 1h      2 cycles  from 40 Toxic Metals, 40 Chiral Structures\nP2  Mechanical Parts          5 per 1h      2 cycles  from 40 Reactive Metals, 40 Precious Metals\nP1  Chiral Structures         20 per 30m    4 cycles  from 3,000 Non-CS Crystals\nP1  Precious Metals           20 per 30m    4 cycles  from 3,000 Noble Metals\nP1  Reactive Metals           20 per 30m    4 cycles  from 3,000 Base Metals\nP1  Toxic Metals              20 per 30m    4 cycles  from 3,000 Heavy Metals\n\nRaw resources (P0):\nMaterial                                        Quantity\n--------------------------------------------------------\nBase Metals                                       12,000\nHeavy Metals                                      12,000\nNoble Metals                                      12,000\nNon-CS Crystals                                   12,000\n\nNote: ME, rigs and cost indices do not apply to planetary production."
+}

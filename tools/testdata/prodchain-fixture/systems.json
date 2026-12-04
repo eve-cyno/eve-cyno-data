@@ -1,0 +1,23 @@
+[
+ {
+  "cost_indices": [
+   {
+    "activity": "manufacturing",
+    "cost_index": 0.05
+   },
+   {
+    "activity": "reaction",
+    "cost_index": 0.04
+   },
+   {
+    "activity": "invention",
+    "cost_index": 0.03
+   },
+   {
+    "activity": "copying",
+    "cost_index": 0.02
+   }
+  ],
+  "solar_system_id": 30004759
+ }
+]

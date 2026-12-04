@@ -1,0 +1,146 @@
+{
+ "call": {
+  "item_name": "Ishtar",
+  "runs": 10
+ },
+ "case": "L4-ishtar",
+ "commit": "5a730ea",
+ "result": {
+  "item": "Ishtar",
+  "type_id": 12005,
+  "kind": "blueprint",
+  "runs": 10,
+  "me_level": 10,
+  "materials": [
+   {
+    "type_id": 34,
+    "name": "Tritanium",
+    "quantity": 4861001,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 16670,
+    "name": "Crystalline Carbonide",
+    "quantity": 2450843,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 35,
+    "name": "Pyerite",
+    "quantity": 1620800,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 16678,
+    "name": "Sylramic Fibers",
+    "quantity": 533993,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 36,
+    "name": "Mexallon",
+    "quantity": 324400,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 37,
+    "name": "Isogen",
+    "quantity": 90148,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 16680,
+    "name": "Phenolic Composites",
+    "quantity": 67433,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 16679,
+    "name": "Fullerides",
+    "quantity": 40095,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 16681,
+    "name": "Nanotransistors",
+    "quantity": 29502,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 33359,
+    "name": "Photonic Metamaterials",
+    "quantity": 29160,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 38,
+    "name": "Nocxium",
+    "quantity": 13565,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 16682,
+    "name": "Hypersynaptic Fibers",
+    "quantity": 6448,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 16683,
+    "name": "Ferrogel",
+    "quantity": 4725,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 39,
+    "name": "Zydrine",
+    "quantity": 3150,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 3828,
+    "name": "Construction Blocks",
+    "quantity": 1350,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 11399,
+    "name": "Morphite",
+    "quantity": 1350,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 40,
+    "name": "Megacyte",
+    "quantity": 1260,
+    "average_price": null,
+    "value": null
+   },
+   {
+    "type_id": 17317,
+    "name": "Fermionic Condensates",
+    "quantity": 616,
+    "average_price": null,
+    "value": null
+   }
+  ],
+  "steps": [],
+  "cost": null
+ },
+ "text": "Production chain for **Ishtar** (10 runs, ME 10):\n\nMaterial                                        Quantity\n--------------------------------------------------------\nTritanium                                      4,861,001\nCrystalline Carbonide                          2,450,843\nPyerite                                        1,620,800\nSylramic Fibers                                  533,993\nMexallon                                         324,400\nIsogen                                            90,148\nPhenolic Composites                               67,433\nFullerides                                        40,095\nNanotransistors                                   29,502\nPhotonic Metamaterials                            29,160\nNocxium                                           13,565\nHypersynaptic Fibers                               6,448\nFerrogel                                           4,725\nZydrine                                            3,150\nConstruction Blocks                                1,350\nMorphite                                           1,350\nMegacyte                                           1,260\nFermionic Condensates                                616\n\nTotal unique material types: 18\n\nNote: ME 10 fully-researched BPO; sub-component BPOs assumed at same ME. Rig 0 (~0% material savings)."
+}

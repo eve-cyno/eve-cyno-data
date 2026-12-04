@@ -1,0 +1,57 @@
+{
+ "call": {
+  "include_cost": true,
+  "item_name": "Damage Control I",
+  "runs": 10,
+  "system_cost_index": 0.05
+ },
+ "case": "L6-damage-control-i",
+ "commit": "5a730ea",
+ "result": {
+  "item": "Damage Control I",
+  "type_id": 2046,
+  "kind": "blueprint",
+  "runs": 10,
+  "me_level": 10,
+  "materials": [
+   {
+    "type_id": 34,
+    "name": "Tritanium",
+    "quantity": 9558,
+    "average_price": 35,
+    "value": 334530
+   },
+   {
+    "type_id": 36,
+    "name": "Mexallon",
+    "quantity": 477,
+    "average_price": 37,
+    "value": 17649
+   },
+   {
+    "type_id": 35,
+    "name": "Pyerite",
+    "quantity": 18,
+    "average_price": 36,
+    "value": 648
+   }
+  ],
+  "steps": [],
+  "cost": {
+   "prices_as_of": "2026-12-04",
+   "materials_value": 352827,
+   "unpriced": [],
+   "system": null,
+   "cost_index": 0.05,
+   "cost_index_as_of": null,
+   "facility_tax_pct": 0.25,
+   "jobs": 1,
+   "estimated_item_value": 392030,
+   "job_fee": 36262.775,
+   "unpriced_inputs": [],
+   "total": 389089.775,
+   "product_average_price": 10
+  }
+ },
+ "text": "Production chain for **Damage Control I** (10 runs, ME 10 — cost index 0.0500):\n\nMaterial                                        Quantity\n--------------------------------------------------------\nTritanium                                          9,558\nMexallon                                             477\nPyerite                                               18\n\nTotal unique material types: 3\n\nMaterials (ESI average prices of 2026-12-04): 352,827.00 ISK\nJob fee (manufacturing cost index 0.0500, facility tax 0.25%, SCC surcharge 4%; 1 job, estimated item value 392,030.00 ISK): 36,262.78 ISK\nTotal: 389,089.78 ISK (10 units of Damage Control I at the average price of 10.00 ISK each: 100.00 ISK)\n\nNote: ME 10 fully-researched BPO; sub-component BPOs assumed at same ME. Rig 0 (~0% material savings)."
+}

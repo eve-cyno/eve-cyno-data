@@ -1,0 +1,351 @@
+{
+ "call": {
+  "include_cost": true,
+  "item_name": "Revelation",
+  "runs": 10,
+  "system": "1DQ1-A"
+ },
+ "case": "L3-revelation-1dq1a",
+ "commit": "5a730ea",
+ "result": {
+  "item": "Revelation",
+  "type_id": 19720,
+  "kind": "blueprint",
+  "runs": 10,
+  "me_level": 10,
+  "materials": [
+   {
+    "type_id": 35,
+    "name": "Pyerite",
+    "quantity": 63848250,
+    "average_price": 36,
+    "value": 2298537000
+   },
+   {
+    "type_id": 36,
+    "name": "Mexallon",
+    "quantity": 17909100,
+    "average_price": 37,
+    "value": 662636700
+   },
+   {
+    "type_id": 34,
+    "name": "Tritanium",
+    "quantity": 17726850,
+    "average_price": 35,
+    "value": 620439750
+   },
+   {
+    "type_id": 37,
+    "name": "Isogen",
+    "quantity": 4890375,
+    "average_price": 38,
+    "value": 185834250
+   },
+   {
+    "type_id": 38,
+    "name": "Nocxium",
+    "quantity": 486616,
+    "average_price": 39,
+    "value": 18978024
+   },
+   {
+    "type_id": 39,
+    "name": "Zydrine",
+    "quantity": 248736,
+    "average_price": 40,
+    "value": 9949440
+   },
+   {
+    "type_id": 57457,
+    "name": "Reinforced Carbon Fiber",
+    "quantity": 212346,
+    "average_price": 34,
+    "value": 7219764
+   },
+   {
+    "type_id": 57456,
+    "name": "Pressurized Oxidizers",
+    "quantity": 143046,
+    "average_price": 33,
+    "value": 4720518
+   },
+   {
+    "type_id": 40,
+    "name": "Megacyte",
+    "quantity": 122393,
+    "average_price": 41,
+    "value": 5018113
+   },
+   {
+    "type_id": 3645,
+    "name": "Water",
+    "quantity": 28350,
+    "average_price": 57,
+    "value": 1615950
+   },
+   {
+    "type_id": 2401,
+    "name": "Chiral Structures",
+    "quantity": 28350,
+    "average_price": 74,
+    "value": 2097900
+   },
+   {
+    "type_id": 11399,
+    "name": "Morphite",
+    "quantity": 13500,
+    "average_price": 51,
+    "value": 688500
+   },
+   {
+    "type_id": 30303,
+    "name": "Fulleroferrocene",
+    "quantity": 10692,
+    "average_price": 40,
+    "value": 427680
+   },
+   {
+    "type_id": 33360,
+    "name": "Terahertz Metamaterials",
+    "quantity": 9072,
+    "average_price": 90,
+    "value": 816480
+   },
+   {
+    "type_id": 30309,
+    "name": "Graphene Nanoribbons",
+    "quantity": 9072,
+    "average_price": 46,
+    "value": 417312
+   },
+   {
+    "type_id": 30305,
+    "name": "Fullerene Intercalated Graphite",
+    "quantity": 6318,
+    "average_price": 42,
+    "value": 265356
+   },
+   {
+    "type_id": 30310,
+    "name": "Carbon-86 Epoxy Resin",
+    "quantity": 6156,
+    "average_price": 47,
+    "value": 289332
+   },
+   {
+    "type_id": 2463,
+    "name": "Nanites",
+    "quantity": 5234,
+    "average_price": 39,
+    "value": 204126
+   },
+   {
+    "type_id": 2319,
+    "name": "Test Cultures",
+    "quantity": 5234,
+    "average_price": 89,
+    "value": 465826
+   },
+   {
+    "type_id": 57459,
+    "name": "Hypnagogic Neurolink Enhancer",
+    "quantity": 5184,
+    "average_price": 36,
+    "value": 186624
+   },
+   {
+    "type_id": 3775,
+    "name": "Viral Agent",
+    "quantity": 4320,
+    "average_price": 90,
+    "value": 388800
+   },
+   {
+    "type_id": 2312,
+    "name": "Supertensile Plastics",
+    "quantity": 4320,
+    "average_price": 82,
+    "value": 354240
+   },
+   {
+    "type_id": 30311,
+    "name": "C3-FTM Acid",
+    "quantity": 4212,
+    "average_price": 48,
+    "value": 202176
+   },
+   {
+    "type_id": 30304,
+    "name": "PPD Fullerene Fibers",
+    "quantity": 3078,
+    "average_price": 41,
+    "value": 126198
+   },
+   {
+    "type_id": 30307,
+    "name": "Lanthanum Metallofullerene",
+    "quantity": 3078,
+    "average_price": 44,
+    "value": 135432
+   },
+   {
+    "type_id": 30306,
+    "name": "Methanofullerene",
+    "quantity": 3078,
+    "average_price": 43,
+    "value": 132354
+   },
+   {
+    "type_id": 2346,
+    "name": "Synthetic Synapses",
+    "quantity": 2700,
+    "average_price": 19,
+    "value": 51300
+   },
+   {
+    "type_id": 2348,
+    "name": "Gel-Matrix Biopaste",
+    "quantity": 2700,
+    "average_price": 21,
+    "value": 56700
+   },
+   {
+    "type_id": 30308,
+    "name": "Scandium Metallofullerene",
+    "quantity": 2106,
+    "average_price": 45,
+    "value": 94770
+   },
+   {
+    "type_id": 57464,
+    "name": "Isotropic Neofullerene Beta-6",
+    "quantity": 914,
+    "average_price": 41,
+    "value": 37474
+   },
+   {
+    "type_id": 57465,
+    "name": "Isotropic Neofullerene Gamma-9",
+    "quantity": 914,
+    "average_price": 42,
+    "value": 38388
+   },
+   {
+    "type_id": 57463,
+    "name": "Isotropic Neofullerene Alpha-3",
+    "quantity": 914,
+    "average_price": 40,
+    "value": 36560
+   },
+   {
+    "type_id": 2329,
+    "name": "Biocells",
+    "quantity": 914,
+    "average_price": 2,
+    "value": 1828
+   },
+   {
+    "type_id": 2361,
+    "name": "Hermetic Membranes",
+    "quantity": 900,
+    "average_price": 34,
+    "value": 30600
+   },
+   {
+    "type_id": 9842,
+    "name": "Miniature Electronics",
+    "quantity": 675,
+    "average_price": 46,
+    "value": 31050
+   },
+   {
+    "type_id": 17317,
+    "name": "Fermionic Condensates",
+    "quantity": 648,
+    "average_price": 52,
+    "value": 33696
+   },
+   {
+    "type_id": 2876,
+    "name": "Wetware Mainframe",
+    "quantity": 306,
+    "average_price": 64,
+    "value": 19584
+   },
+   {
+    "type_id": 2872,
+    "name": "Self-Harmonizing Power Core",
+    "quantity": 270,
+    "average_price": 60,
+    "value": 16200
+   },
+   {
+    "type_id": 2868,
+    "name": "Integrity Response Drones",
+    "quantity": 216,
+    "average_price": 56,
+    "value": 12096
+   },
+   {
+    "type_id": 2870,
+    "name": "Organic Mortar Applicators",
+    "quantity": 162,
+    "average_price": 58,
+    "value": 9396
+   },
+   {
+    "type_id": 57466,
+    "name": "Ultradian-Cycling Neurolink Stabilizer",
+    "quantity": 144,
+    "average_price": 43,
+    "value": 6192
+   },
+   {
+    "type_id": 57458,
+    "name": "Meta-Operant Neurolink Enhancer",
+    "quantity": 90,
+    "average_price": 35,
+    "value": 3150
+   },
+   {
+    "type_id": 2867,
+    "name": "Broadcast Node",
+    "quantity": 69,
+    "average_price": 55,
+    "value": 3795
+   },
+   {
+    "type_id": 2871,
+    "name": "Recursive Computing Module",
+    "quantity": 36,
+    "average_price": 59,
+    "value": 2124
+   },
+   {
+    "type_id": 57450,
+    "name": "Electro-Neural Signaller",
+    "quantity": 10,
+    "average_price": 27,
+    "value": 270
+   }
+  ],
+  "steps": [],
+  "cost": {
+   "prices_as_of": "2026-12-04",
+   "materials_value": 3822633018,
+   "unpriced": [],
+   "system": "1DQ1-A",
+   "cost_index": 0.05,
+   "cost_index_as_of": "2026-12-04",
+   "facility_tax_pct": 0.25,
+   "jobs": 27,
+   "estimated_item_value": 4255888393,
+   "job_fee": 393669676.3525,
+   "unpriced_inputs": [],
+   "total": 4216302694.3525,
+   "product_average_price": 30
+  }
+ },
+ "text": "Production chain for **Revelation** (10 runs, ME 10):\n\nMaterial                                        Quantity\n--------------------------------------------------------\nPyerite                                       63,848,250\nMexallon                                      17,909,100\nTritanium                                     17,726,850\nIsogen                                         4,890,375\nNocxium                                          486,616\nZydrine                                          248,736\nReinforced Carbon Fiber                          212,346\nPressurized Oxidizers                            143,046\nMegacyte                                         122,393\nWater                                             28,350\nChiral Structures                                 28,350\nMorphite                                          13,500\nFulleroferrocene                                  10,692\nTerahertz Metamaterials                            9,072\nGraphene Nanoribbons                               9,072\nFullerene Intercalated Graphite                    6,318\nCarbon-86 Epoxy Resin                              6,156\nNanites                                            5,234\nTest Cultures                                      5,234\nHypnagogic Neurolink Enhancer                      5,184\nViral Agent                                        4,320\nSupertensile Plastics                              4,320\nC3-FTM Acid                                        4,212\nPPD Fullerene Fibers                               3,078\nLanthanum Metallofullerene                         3,078\nMethanofullerene                                   3,078\nSynthetic Synapses                                 2,700\nGel-Matrix Biopaste                                2,700\nScandium Metallofullerene                          2,106\nIsotropic Neofullerene Beta-6                        914\n... (15 more material types)\n\nTotal unique material types: 45\n\nMaterials (ESI average prices of 2026-12-04): 3,822,633,018.00 ISK\nJob fee in 1DQ1-A (manufacturing cost index 0.0500, facility tax 0.25%, SCC surcharge 4%; 27 jobs, estimated item value 4,255,888,393.00 ISK): 393,669,676.35 ISK\nTotal: 4,216,302,694.35 ISK (10 units of Revelation at the average price of 30.00 ISK each: 300.00 ISK)\n\nNote: ME 10 fully-researched BPO; sub-component BPOs assumed at same ME. Rig 0 (~0% material savings)."
+}
