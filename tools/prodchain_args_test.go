@@ -63,3 +63,22 @@ func TestProductionChainLevelRangeErrorNamesTheSkill(t *testing.T) {
 		assert.Contains(t, res.Text, "skills.levels[Mechanical Engineering]", "%v", lvl)
 	}
 }
+
+// The same rig named three times counts once: the engine installs a set of rig types, so the plan
+// equals the one with the rig named once (not three stacked bonuses). The tool accepts the list.
+func TestProductionChainDuplicateRigsCountOnce(t *testing.T) {
+	useIndustryPack(t)
+	deps := &Deps{SDE: testSDE(t)}
+	rig := "Standup M-Set Basic Small Ship Manufacturing Material Efficiency I"
+	call := func(rigs ...any) *ProductionChain {
+		res, err := chainCall(t, deps, map[string]any{"item_name": "Rifter", "system": "1DQ1-A", "system_cost_index": 0.05,
+			"facility": map[string]any{"structure": "Raitaru", "rigs": rigs}})
+		require.NoError(t, err)
+		chain, ok := res.Data.(*ProductionChain)
+		require.True(t, ok, "%s", res.Text)
+		return chain
+	}
+	none, one, three := call(), call(rig), call(rig, rig, rig)
+	assert.NotEqual(t, none.Materials, one.Materials, "the rig must matter, or this test proves nothing")
+	assert.Equal(t, one.Materials, three.Materials)
+}
