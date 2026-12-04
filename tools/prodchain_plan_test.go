@@ -245,6 +245,56 @@ func TestBuildPlanInputT2Default(t *testing.T) {
 	}
 }
 
+// A Standup T2 blueprint lists Outpost Construction (group 268) before its science skills; it
+// must not take a science slot.
+// A seeded T2 blueprint (an NPC corporation sells it) is not invented, so it gets no assumed
+// ME 2 / TE 4. The SDE has exactly one: Medium Industrial Core II.
+func TestBuildPlanInputT2DefaultSkipsSeeded(t *testing.T) {
+	s, d := testSDE(t), packForRequestTest(t)
+	id := typeIDByName(t, s, "Medium Industrial Core II")
+	p, ok := d.Producer(id)
+	require.True(t, ok)
+	_, isT2 := d.Inventor(p.BlueprintID)
+	require.True(t, isT2)
+	require.True(t, d.Seeded(p.BlueprintID))
+	_, in := mustPlanInput(t, s, d, map[string]any{"item_name": "Medium Industrial Core II"})
+	_, has := in.Blueprints[p.BlueprintID]
+	assert.False(t, has)
+}
+
+// P2-5 renders only the absent level as assumed.
+func TestT2AssumedFields(t *testing.T) {
+	for _, tc := range []struct {
+		r      productionRequestV2
+		me, te bool
+	}{
+		{productionRequestV2{}, true, true},
+		{productionRequestV2{MESet: true}, false, true},
+		{productionRequestV2{TESet: true}, true, false},
+		{productionRequestV2{MESet: true, TESet: true}, false, false},
+	} {
+		me, te := t2AssumedFields(tc.r)
+		assert.Equal(t, tc.me, me)
+		assert.Equal(t, tc.te, te)
+	}
+}
+
+func TestBuildPlanInputInventionSkillsStandup(t *testing.T) {
+	s, d := testSDE(t), packForRequestTest(t)
+	op := typeIDByName(t, s, "Outpost Construction")
+	np := typeIDByName(t, s, "Nuclear Physics")
+	rs := typeIDByName(t, s, "Rocket Science")
+	enc := typeIDByName(t, s, "Caldari Encryption Methods")
+	res, in := mustPlanInput(t, s, d, map[string]any{"item_name": "Standup Guided Bomb Launcher II", "invention": true,
+		"skills": map[string]any{"levels": map[string]any{"Nuclear Physics": 3, "Outpost Construction": 1}}})
+	assert.NotContains(t, res.InventionSkills[:2], op)
+	assert.ElementsMatch(t, []int32{np, rs}, res.InventionSkills[:2])
+	assert.Equal(t, enc, res.InventionSkills[2])
+	levels := map[int32]int64{res.InventionSkills[0]: in.Invention.Science1, res.InventionSkills[1]: in.Invention.Science2}
+	assert.Equal(t, map[int32]int64{np: 3, rs: 5}, levels)
+	assert.Equal(t, int64(5), in.Invention.Encryption)
+}
+
 func TestBuildPlanInputInventionSkills(t *testing.T) {
 	s, d := testSDE(t), packForRequestTest(t)
 
@@ -280,14 +330,20 @@ func TestBuildPlanInputPITarget(t *testing.T) {
 	_, in = mustPlanInput(t, s, d, map[string]any{"item_name": "Rifter", "pi": "build"})
 	assert.Equal(t, industry.PIPlanned, in.PI)
 
-	// UNVERIFIED in the plan: whether the engine plans a bought-PI target by itself. The override
-	// stays either way; this records what engine 2.0.0 does.
+	// Engine 2.0.0 with pi=bought on a PI target: the target is a bought leaf and no schematic
+	// runs. The override (pi: planned) stays; this pins what it protects against.
 	bought := in
 	bought.Targets = []industry.TargetInput{{TypeID: res.TypeID, Quantity: 1}}
 	bought.PI = industry.PIBought
 	plan, err = industry.Plan(d, bought, industry.Snapshots{})
 	require.NoError(t, err)
-	t.Logf("engine with pi=bought on a PI target: %d schematic cycles, %d jobs", plan.Totals.SchematicCycles, plan.Totals.Jobs)
+	assert.Zero(t, plan.Totals.SchematicCycles)
+	assert.Zero(t, plan.Totals.Jobs)
+	isBought := false
+	for _, b := range plan.BuyList {
+		isBought = isBought || b.TypeID == res.TypeID
+	}
+	assert.True(t, isBought, "the bought PI target is a bought leaf")
 }
 
 // Q5: system_cost_index without system uses the placeholder system id 1, on every facility and as

@@ -3,7 +3,6 @@ package tools
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"eve-cyno.dev/go/data/industry"
 	"eve-cyno.dev/go/data/sde"
@@ -25,6 +24,22 @@ const (
 	t2DefaultME = 2
 	t2DefaultTE = 4
 )
+
+// t2AssumedFields says which of the two T2 default levels are assumed for a request: only the
+// level the caller did not give. industry.BlueprintInput has a single Assumed flag (the engine
+// package is not ours to change), so P2-5 renders the per-field marks from this.
+func t2AssumedFields(r productionRequestV2) (me, te bool) {
+	return !r.MESet, !r.TESet
+}
+
+// Science skills are SDE group 270; Outpost Construction and Capital Ship Construction (group
+// 268) are extra required skills of some invention blueprints and never a science slot. The
+// encryption skills are fixed ids (also group 270).
+const skillGroupScience = 270
+
+var encryptionSkillIDs = map[int]bool{
+	3408: true, 21790: true, 21791: true, 23087: true, 23121: true, 52308: true, 55025: true,
+}
 
 // inventionSkillLevel is the level of an invention skill skills.levels does not name (plan 2.3).
 const inventionSkillLevel = 5
@@ -86,7 +101,9 @@ func resolveProductionItem(s *sde.SDE, d *industry.Data, res *resolved) error {
 // resolveInventionSkills finds the invention recipe of the target's blueprint (else the first
 // one in the chain), reads its three skills from the SDE (the pack does not carry them), and
 // takes each level from skills.levels when named there, else 5. The skill whose name ends in
-// "Encryption Methods" is the encryption skill; the other two are science 1 and 2 in SDE order.
+// "Encryption Methods" (by id set) is the encryption skill; science 1 and 2 are the first two other
+// skills of group 270 in SDE order. The engine takes one InventionInput per plan, so in a chain
+// with several invention steps the levels come from the target's recipe and apply to all.
 func resolveInventionSkills(s *sde.SDE, d *industry.Data, res *resolved, target industry.Producer) error {
 	g, err := industry.Expand(d, []industry.Target{{TypeID: res.TypeID, Quantity: 1}}, industry.ExpandOptions{
 		PI: piPolicyFor(res.Req, target), Invention: true, Decryptor: res.Invention.DecryptorTypeID, CutCycles: true})
@@ -112,11 +129,11 @@ func resolveInventionSkills(s *sde.SDE, d *industry.Data, res *resolved, target 
 	var ids [3]int32
 	science := 0
 	for _, sk := range s.GetBlueprintSkills(int(inv.Producer.BlueprintID), int(industry.ActInvention)) {
-		nm := s.GetTypeName(sk[0])
+		gid := s.GetGroupID(sk[0])
 		switch {
-		case nm != nil && strings.HasSuffix(*nm, "Encryption Methods") && ids[2] == 0:
+		case encryptionSkillIDs[sk[0]] && ids[2] == 0:
 			ids[2] = int32(sk[0])
-		case science < 2:
+		case gid != nil && *gid == skillGroupScience && !encryptionSkillIDs[sk[0]] && science < 2:
 			ids[science] = int32(sk[0])
 			science++
 		}
@@ -186,6 +203,8 @@ func buildPlanInput(d *industry.Data, res resolved) (industry.PlanInput, error) 
 	if err != nil {
 		return industry.PlanInput{}, fmt.Errorf("production chain of %s: %w", res.ItemName, err)
 	}
+	// Seeded T2 blueprints (an NPC corporation sells them; the SDE has one, Medium Industrial
+	// Core II) are not invented, so they get no assumed levels.
 	t2Default := !in.Invention.Enabled && (!r.MESet || !r.TESet)
 	for _, n := range g.Nodes {
 		if r.Reactions == "buy" && n.Activity == industry.ActReaction && n.TypeID != res.TypeID {
@@ -195,7 +214,7 @@ func buildPlanInput(d *industry.Data, res resolved) (industry.PlanInput, error) 
 			in.Decisions[n.Key()] = industry.NodeDecision{Choice: industry.ChoiceBuy, DecidedBy: "default"}
 		}
 		if t2Default && n.Kind == industry.KindManufacturing && n.Producer != nil {
-			if _, t2 := d.Inventor(n.Producer.BlueprintID); t2 {
+			if _, t2 := d.Inventor(n.Producer.BlueprintID); t2 && !d.Seeded(n.Producer.BlueprintID) {
 				if in.Blueprints == nil {
 					in.Blueprints = map[int32]industry.BlueprintInput{}
 				}
