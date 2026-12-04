@@ -142,6 +142,9 @@
 //	                          <DATAAPI_PUBLIC_URL>/auth/eve/callback; https, or http on a loopback
 //	                          host for a local run; the path must be /auth/eve/callback)
 //	EVE_CORE_*, QDRANT_*, DEEPINFRA_EMBED_*   the deterministic layer (config)
+//	GOMEMLIMIT                the Go runtime's soft memory limit. Unset: set at startup to 80% of
+//	                          the cgroup memory limit (cgroup v2 memory.max, else v1
+//	                          memory.limit_in_bytes) when there is one; one log line says which
 //
 // The SDE build id that /v1/health reports is read from the file "<EVE_CORE_SDE_PATH>.build"
 // (trimmed; a missing file leaves it empty).
@@ -168,6 +171,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -181,6 +185,7 @@ import (
 	"eve-cyno.dev/go/data/dataapi/keys"
 	"eve-cyno.dev/go/data/hubprices"
 	"eve-cyno.dev/go/data/internal/industrypack"
+	"eve-cyno.dev/go/data/internal/memlimit"
 	"eve-cyno.dev/go/data/mcpserver"
 	"eve-cyno.dev/go/data/sde"
 )
@@ -642,6 +647,9 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
+	// First, before the SDE and the industry pack are loaded: the soft limit makes the collector
+	// work harder before the container's hard limit (1g in prod) kills the process.
+	memlimit.Apply(os.Getenv, memlimit.DefaultPaths, debug.SetMemoryLimit, log)
 	// The SDE is this service's reason to exist, so failing to open it is fatal. A
 	// Qdrant outage at startup is not: the retriever is built anyway and fit search
 	// answers 502 per request until Qdrant is back. DATAAPI_SDE_ONLY builds no retriever
