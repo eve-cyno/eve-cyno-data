@@ -300,7 +300,7 @@
 // PlanResult JSON names: engineVersion, sdeBuild, packSha256, rules, targets,
 // nodes, jobs, buyList, surplus, haulList, totals, warnings, suggestions,
 // makespan, criticalPath, slotLoad, slotPeak, coveredJobs, stockTaken,
-// carried.
+// carried, frozen.
 //
 // PlanNode: key ("<typeId>:<activity>", always set and unique; a research node
 // uses its blueprint type and 3 or 4), activity (always set; 0 for a bought
@@ -343,6 +343,18 @@
 // PlanResult.carried maps every key of snapshots.wip, of any activity, to the
 // units the plan takes from it (0 when it takes none); a re-plan with stock =
 // stockTaken and wip = carried as {done: units} makes the same job ids.
+//
+// PlanInput.frozen and PlanResult.frozen are the decisions the live skills
+// and blueprint snapshots would re-derive (C13: skills are never stored, the
+// decisions are): attempts {"<typeId>:8": attempts}, runCaps
+// {"<typeId>:1|11": [run cap per blueprint segment]} and blueprints
+// {"<blueprintTypeId>": {original {me, te}, copies [{runs, me, te}]}}. Absent
+// input changes nothing and gives no output; a present one (even {}) is used
+// key by key, the rest derived, and every decision taken is returned, all
+// three maps on the wire. A non-nil frozen.blueprints is the whole ownership
+// in place of snapshots.blueprints. A re-plan with frozen, stock = stockTaken
+// and wip = carried makes the same job ids, runs and inputs whatever the live
+// skills and blueprints are.
 // makespan is the end of the last job, or the latest readyAt of the WIP units
 // the plan takes when that is later, also where a target takes them directly
 // with no job; delivered units have no readyAt.

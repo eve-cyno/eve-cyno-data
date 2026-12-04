@@ -135,6 +135,16 @@
     "canBuild": false,
     "warnings": null
   },
+  "industry.FrozenCopy": {
+    "runs": 0,
+    "me": 0,
+    "te": 0
+  },
+  "industry.FrozenLevels": {
+    "me": 0,
+    "te": 0
+  },
+  "industry.FrozenOwned": {},
   "industry.HaulItem": {
     "typeId": 0,
     "from": 0,
@@ -191,6 +201,11 @@
     "typeId": 0,
     "activity": 0,
     "units": 0
+  },
+  "industry.PlanFrozen": {
+    "attempts": null,
+    "runCaps": null,
+    "blueprints": null
   },
   "industry.PlanInput": {
     "targets": null,

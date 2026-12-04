@@ -212,6 +212,10 @@ type PlanInput struct {
 	// RigOverlap is read by the planner (facilityTerms); it is not a carried
 	// field.
 	RigOverlap RigOverlap `json:"rigOverlap,omitempty"`
+	// Frozen holds the decisions of an earlier plan to take again in place
+	// of the ones the live skills and blueprints give (PlanFrozen); nil
+	// derives every decision and returns none.
+	Frozen *PlanFrozen `json:"frozen,omitempty"`
 }
 
 // carriedFields names the carried input fields the plan sets, in a fixed
@@ -289,6 +293,9 @@ func validate(in PlanInput) error {
 		default:
 			return badf("decisions[%d:%d].decidedBy is none of user, default, assist", k.Type, k.Activity)
 		}
+	}
+	if err := validateFrozen(in.Frozen); err != nil {
+		return err
 	}
 	if err := validSplit("split", in.Split); err != nil {
 		return err

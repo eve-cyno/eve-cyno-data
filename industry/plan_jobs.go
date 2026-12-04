@@ -174,7 +174,7 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 	var base runSeg
 	if gn.Kind == KindReaction {
 		base = runSeg{runs: runsTotal}
-	} else if o := p.owned[bp]; o != nil && o.bpo != nil {
+	} else if o := p.ownedOf(bp); o != nil && o.bpo != nil {
 		me, te := p.levels(bp, o.bpo.ME, o.bpo.TE)
 		base, owned = runSeg{runs: runsTotal, me: me, te: te}, true
 	} else {
@@ -233,6 +233,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	segs, owned := p.segments(gn, runsTotal)
 	terms := make([]Terms, len(segs))
 	caps := make([]int64, len(segs))
+	fixed := p.frozenCaps(gn.Key(), len(segs))
 	var jobs int64
 	for si, sg := range segs {
 		terms[si] = p.facilityTerms(gn.TypeID, act, fac, sg.me, sg.te)
@@ -248,7 +249,11 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			}
 		}
 		var be *blockErr
-		if caps[si], be = p.runCap(gn, sg.runs, runsTotal, terms[si], sg.copyRuns); be != nil {
+		var fix int64
+		if fixed != nil {
+			fix = fixed[si]
+		}
+		if caps[si], be = p.runCap(gn, sg.runs, runsTotal, terms[si], sg.copyRuns, fix); be != nil {
 			return be
 		}
 		// Owned copies are one segment each, so the limit counts the jobs of
@@ -334,6 +339,9 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	// warning: a blocked node plans no job, so no job time is left untrained.
 	if act == 1 && runsTotal > 0 {
 		p.timeSkillsUnsetWarn(gn.TypeID, gn.Key())
+	}
+	if p.fz != nil && runsTotal > 0 {
+		p.fz.RunCaps[gn.Key()] = caps
 	}
 	return nil
 }
@@ -425,7 +433,15 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		rule = "confidence"
 	}
 	var attempts int64
-	if num > 0 {
+	fa, frozen := p.frozenAttempts(gn.Key())
+	if frozen {
+		// The revision's attempts stand, whatever the live skills give.
+		attempts = fa
+		if num <= 0 {
+			p.warns.addNode("invention_probability_zero", gn.TypeID, gn.Key(), "", "success probability is zero; the frozen attempts are kept")
+			p.res.Totals.Incomplete = true
+		}
+	} else if num > 0 {
 		if rule == "confidence" {
 			var why string
 			attempts, why = attemptsForConfidence(copies, num, den, int64(in.Invention.ConfidenceE4))
@@ -554,6 +570,9 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if feedsCopy {
 		p.copySizes[pr.BlueprintID] = append(p.copySizes[pr.BlueprintID], sizes...)
 	}
+	if p.fz != nil {
+		p.fz.Attempts[gn.Key()] = attempts
+	}
 	return nil
 }
 
@@ -588,7 +607,7 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if dem <= 0 {
 		return nil
 	}
-	if o := p.owned[gn.TypeID]; o != nil && o.bpo != nil {
+	if o := p.ownedOf(gn.TypeID); o != nil && o.bpo != nil {
 		me, te := p.levels(gn.TypeID, o.bpo.ME, o.bpo.TE)
 		pn.Blueprint = &PlanBlueprint{TypeID: gn.TypeID, Source: "owned", ME: me, TE: te}
 	} else {

@@ -307,7 +307,12 @@ func (p *planner) initSnap(snap Snapshots) {
 		listed[pl] = true
 	}
 	p.owned = map[int32]*ownedBP{}
-	for _, b := range snap.Blueprints {
+	bps := snap.Blueprints
+	if p.in.Frozen != nil && p.in.Frozen.Blueprints != nil {
+		// The frozen ownership stands in for the blueprint snapshots.
+		p.owned, bps = ownedFrozen(p.in.Frozen.Blueprints), nil
+	}
+	for _, b := range bps {
 		if !listed[b.Place] {
 			continue
 		}

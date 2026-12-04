@@ -207,7 +207,7 @@ func TestSplitOrder(t *testing.T) {
 	} {
 		p := &planner{rules: map[string]string{}, warns: warnSet{}}
 		p.in.Split = c.pol
-		got, be := p.runCap(gn, 1000, 0, neutral, c.copyCap)
+		got, be := p.runCap(gn, 1000, 0, neutral, c.copyCap, 0)
 		require.Nil(t, be, c.name)
 		require.Equal(t, c.want, got, c.name)
 	}

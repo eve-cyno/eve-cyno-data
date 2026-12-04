@@ -294,7 +294,9 @@ func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem, left int64) *block
 //
 // runsTotal is the runs of the segment the cap is for; nodeRuns is the runs of
 // the whole node (0 for the segment's own), which the Jobs policy divides.
-func (p *planner) runCap(gn GraphNode, runsTotal, nodeRuns int64, terms Terms, copyCap int64) (int64, *blockErr) {
+// fixed, when positive, is a frozen cap (PlanFrozen.RunCaps) that replaces
+// the derived one; the job limit still applies to it.
+func (p *planner) runCap(gn GraphNode, runsTotal, nodeRuns int64, terms Terms, copyCap, fixed int64) (int64, *blockErr) {
 	if nodeRuns <= 0 {
 		nodeRuns = runsTotal
 	}
@@ -335,6 +337,9 @@ func (p *planner) runCap(gn GraphNode, runsTotal, nodeRuns int64, terms Terms, c
 		cap = pr.MaxRuns
 	}
 	p.rules["time_rounding"] = "job seconds round " + RuleTimeRounding
+	if fixed > 0 {
+		cap = fixed
+	}
 	if cap < 1 {
 		cap = 1
 	}

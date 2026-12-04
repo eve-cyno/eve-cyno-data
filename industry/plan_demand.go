@@ -210,6 +210,9 @@ type planner struct {
 	// asg is PlanInput.Assign parsed (validate checked it); facilityFor
 	// reads it.
 	asg assignment
+	// fz is the frozen output being built (PlanFrozen), nil when the input
+	// has no Frozen.
+	fz *PlanFrozen
 }
 
 func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
@@ -238,6 +241,9 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 	}
 	// validate has rejected an Assign that does not parse.
 	p.asg, _ = parseAssign(in)
+	if in.Frozen != nil {
+		p.fz = &PlanFrozen{Attempts: map[NodeKey]int64{}, RunCaps: map[NodeKey][]int64{}, Blueprints: map[int32]FrozenOwned{}}
+	}
 	for i, n := range g.Nodes {
 		switch n.Kind {
 		case KindInvention:

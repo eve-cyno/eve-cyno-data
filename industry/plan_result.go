@@ -394,6 +394,10 @@ type PlanResult struct {
 	// invention, copy or research WIP), so a basis built from it keeps the
 	// ordinals of the new jobs. Absent with no WIP.
 	Carried map[string]int64 `json:"carried,omitempty"`
+	// Frozen is the decisions the plan took (attempts, run caps, owned
+	// blueprints read), present only when PlanInput.Frozen is set; with the
+	// claims and Carried it is the basis of a Track revision (PlanFrozen).
+	Frozen *PlanFrozen `json:"frozen,omitempty"`
 }
 
 // PlanCoveredJob is one job of the WIP snapshot that the plan counts on: the

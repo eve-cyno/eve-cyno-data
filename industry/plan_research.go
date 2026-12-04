@@ -217,7 +217,7 @@ func (p *planner) suggestResearch() {
 		}
 		bp := gn.Producer.BlueprintID
 		from, src := p.in.ME, "assumed"
-		if o := p.owned[bp]; o != nil {
+		if o := p.ownedOf(bp); o != nil {
 			if o.bpo == nil {
 				continue // copies only: a copy cannot be researched
 			}

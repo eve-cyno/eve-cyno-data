@@ -1,0 +1,189 @@
+package industry
+
+import (
+	"fmt"
+	"sort"
+)
+
+// PlanFrozen is the decisions a plan took that the live skills and the live
+// blueprint snapshots would otherwise re-derive (ruling C13: the decisions
+// are stored, never the skill levels). Track replays a revision from them,
+// so a skill trained or a copy used up after the revision leaves its job
+// ids, runs and inputs where they were.
+//
+// In PlanInput, a nil Frozen changes nothing and the plan returns no Frozen.
+// A non-nil Frozen (even {}) makes the plan use each decision it holds,
+// derive the rest as usual, and return every decision it took in
+// PlanResult.Frozen, which is a fixed point: planning again with it, the
+// claims as stock and the carried WIP gives the same decisions.
+//
+//   - Attempts maps an invention node (activity 8) to its attempts, in place
+//     of the attempts the invention skills and the confidence give. A node
+//     not named derives them.
+//   - RunCaps maps a manufacturing or reaction node (activity 1 or 11) to
+//     the run cap of each blueprint segment, in segment order (owned
+//     original or copies, then the invented or assumed blueprint), in place
+//     of the cap the split policy and the skills (the thirty-day cap) give.
+//     A list whose length is not the node's segment count is not used, and
+//     the node derives its caps.
+//   - Blueprints, when non-nil, is the whole ownership the plan reads in
+//     place of Snapshots.Blueprints: a blueprint it does not name is not
+//     owned. The levels are the raw ones of the snapshot; PlanInput.
+//     Blueprints still overrides them. The output names only the owned
+//     blueprints the plan read.
+//
+// Every map is on the wire in the output, also when empty.
+type PlanFrozen struct {
+	Attempts   map[NodeKey]int64     `json:"attempts"`
+	RunCaps    map[NodeKey][]int64   `json:"runCaps"`
+	Blueprints map[int32]FrozenOwned `json:"blueprints"`
+}
+
+// FrozenOwned is what the user owned of one blueprint: the best original
+// (nil for none) and the copies with runs left, in snapshot order.
+type FrozenOwned struct {
+	Original *FrozenLevels `json:"original,omitempty"`
+	Copies   []FrozenCopy  `json:"copies,omitempty"`
+}
+
+// FrozenLevels is the material and time efficiency of an owned original.
+type FrozenLevels struct {
+	ME int64 `json:"me"`
+	TE int64 `json:"te"`
+}
+
+// FrozenCopy is one owned copy: the runs it had left, and its levels.
+type FrozenCopy struct {
+	Runs int64 `json:"runs"`
+	ME   int64 `json:"me"`
+	TE   int64 `json:"te"`
+}
+
+// maxFrozenCopies bounds the copies of PlanFrozen.Blueprints together.
+const maxFrozenCopies = maxJobsPerNode
+
+// validateFrozen checks the shape of PlanInput.Frozen.
+func validateFrozen(fz *PlanFrozen) error {
+	if fz == nil {
+		return nil
+	}
+	for _, k := range sortedNodeKeys(fz.Attempts) {
+		if k.Activity != 8 {
+			return badf("frozen.attempts[%d:%d] is not an invention node", k.Type, k.Activity)
+		}
+		if v := fz.Attempts[k]; v < 0 || v > maxDemand {
+			return badf("frozen.attempts[%d:%d] %d out of range 0..%d", k.Type, k.Activity, v, int64(maxDemand))
+		}
+	}
+	for _, k := range sortedNodeKeys(fz.RunCaps) {
+		if k.Activity != 1 && k.Activity != 11 {
+			return badf("frozen.runCaps[%d:%d] is not a manufacturing or reaction node", k.Type, k.Activity)
+		}
+		caps := fz.RunCaps[k]
+		if len(caps) == 0 || len(caps) > maxJobsPerNode {
+			return badf("frozen.runCaps[%d:%d] has %d caps, 1..%d", k.Type, k.Activity, len(caps), maxJobsPerNode)
+		}
+		for i, c := range caps {
+			if c < 1 || c > maxDemand {
+				return badf("frozen.runCaps[%d:%d][%d] %d out of range 1..%d", k.Type, k.Activity, i, c, int64(maxDemand))
+			}
+		}
+	}
+	bps := make([]int32, 0, len(fz.Blueprints))
+	for bp := range fz.Blueprints {
+		bps = append(bps, bp)
+	}
+	sort.Slice(bps, func(i, j int) bool { return bps[i] < bps[j] })
+	copies := 0
+	for _, bp := range bps {
+		if bp <= 0 {
+			return badf("frozen.blueprints: blueprint type id %d is not valid", bp)
+		}
+		o := fz.Blueprints[bp]
+		if o.Original != nil {
+			if err := frozenLevels(fmt.Sprintf("frozen.blueprints[%d].original", bp), o.Original.ME, o.Original.TE); err != nil {
+				return err
+			}
+		}
+		if copies += len(o.Copies); copies > maxFrozenCopies {
+			return badf("frozen.blueprints: more than %d copies", maxFrozenCopies)
+		}
+		for i, c := range o.Copies {
+			n := fmt.Sprintf("frozen.blueprints[%d].copies[%d]", bp, i)
+			if c.Runs < 1 || c.Runs > maxDemand {
+				return badf("%s.runs %d out of range 1..%d", n, c.Runs, int64(maxDemand))
+			}
+			if err := frozenLevels(n, c.ME, c.TE); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func frozenLevels(name string, me, te int64) error {
+	if me < 0 || me > 10 {
+		return badf("%s.me %d out of range 0..10", name, me)
+	}
+	if te < 0 || te > 20 {
+		return badf("%s.te %d out of range 0..20", name, te)
+	}
+	return nil
+}
+
+// ownedFrozen is the ownership PlanFrozen.Blueprints names, in the form
+// initSnap builds from the snapshots.
+func ownedFrozen(bps map[int32]FrozenOwned) map[int32]*ownedBP {
+	out := make(map[int32]*ownedBP, len(bps))
+	for bp, fo := range bps {
+		o := &ownedBP{}
+		if fo.Original != nil {
+			o.bpo = &BlueprintSnap{Type: bp, ME: fo.Original.ME, TE: fo.Original.TE}
+		}
+		for _, c := range fo.Copies {
+			o.copies = append(o.copies, BlueprintSnap{Type: bp, ME: c.ME, TE: c.TE, Runs: c.Runs, IsCopy: true})
+		}
+		out[bp] = o
+	}
+	return out
+}
+
+// ownedOf is what the user owns of blueprint bp (nil for nothing). With
+// frozen input it records an owned blueprint the plan read in the frozen
+// output.
+func (p *planner) ownedOf(bp int32) *ownedBP {
+	o := p.owned[bp]
+	if p.fz != nil && o != nil && (o.bpo != nil || len(o.copies) > 0) {
+		if _, ok := p.fz.Blueprints[bp]; !ok {
+			var fo FrozenOwned
+			if o.bpo != nil {
+				fo.Original = &FrozenLevels{ME: o.bpo.ME, TE: o.bpo.TE}
+			}
+			for _, c := range o.copies {
+				fo.Copies = append(fo.Copies, FrozenCopy{Runs: c.Runs, ME: c.ME, TE: c.TE})
+			}
+			p.fz.Blueprints[bp] = fo
+		}
+	}
+	return o
+}
+
+// frozenCaps is the frozen run caps of a node with n segments, or nil.
+func (p *planner) frozenCaps(k NodeKey, n int) []int64 {
+	if p.in.Frozen == nil {
+		return nil
+	}
+	if caps := p.in.Frozen.RunCaps[k]; len(caps) == n {
+		return caps
+	}
+	return nil
+}
+
+// frozenAttempts is the frozen attempts of an invention node.
+func (p *planner) frozenAttempts(k NodeKey) (int64, bool) {
+	if p.in.Frozen == nil {
+		return 0, false
+	}
+	v, ok := p.in.Frozen.Attempts[k]
+	return v, ok
+}
