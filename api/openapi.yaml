@@ -3615,7 +3615,7 @@ components:
           type:
             - number
             - "null"
-          description: JobFee is EstimatedItemValue times (cost index + facility tax + 4% SCC surcharge), in ISK; null when no cost index is known and when no input has an adjusted price.
+          description: 'JobFee is the engine''s job fees summed over the jobs, in ISK (each job: EIV times the rig, structure and index factors plus tax, SCC surcharge and alpha tax); null when no cost index is known and when no input has an adjusted price.'
         unpriced_inputs:
           type: array
           description: UnpricedInputs names the job inputs that have no adjusted price and so are left out of EstimatedItemValue.
@@ -6133,12 +6133,12 @@ components:
           type:
             - integer
             - "null"
-          description: MELevel is the material efficiency level asked for, or the default of 10 (0-10); null for a planetary or reaction chain, which have none. The level of each job is in Jobs. A T2 blueprint without a level from the caller is planned at ME 2 and TE 4 (see Assumptions).
+          description: MELevel is the material efficiency level of the target's own job (the level asked for, the default of 10 (0-10), or ME 2 for a T2 blueprint planned on an assumed copy, see Assumptions, or the invented copy's level with invention); null for a planetary or reaction chain, which have none. The level of each job is in Jobs.
         te_level:
           type:
             - integer
             - "null"
-          description: TELevel is the time efficiency level asked for, or the default of 20 (0-20); null for a planetary or reaction chain.
+          description: TELevel is the time efficiency level of the target's own job (as MELevel; default 20, 0-20); null for a planetary or reaction chain.
         quantity:
           type: integer
           description: 'Quantity is the number of units the plan makes: Runs times the units one run makes.'
@@ -6153,12 +6153,12 @@ components:
           items:
             $ref: '#/components/schemas/PlanetaryStep'
         cost:
-          description: Cost is the build cost in ISK; null unless include_cost or system is set, and when the ESI price list could not be read.
+          description: Cost is the build cost in ISK; null unless include_cost is set, and when the ESI price list could not be read. (A system alone adds the job fee line to the text, not this block.)
           oneOf:
             - $ref: '#/components/schemas/ChainCost'
             - type: "null"
         facility:
-          description: 'Facility is where the manufacturing runs: the structure, its rigs and the system. A null structure in it means an NPC station.'
+          description: 'Facility is where the manufacturing runs: the structure, its rigs and the system. Its structure is the string "NPC station" when none was given. Null for a planetary chain, which has schematics and no facility.'
           oneOf:
             - $ref: '#/components/schemas/ChainFacility'
             - type: "null"
