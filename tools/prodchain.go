@@ -21,27 +21,11 @@ import (
 // and an unready industry pack answer as text with no typed data. A back-off of ESI is an error
 // (upstream_busy); any other ESI failure leaves the half out and the plan says what is missing.
 //
-// The whole call holds one of the planner's slots (prodChainLimit). A call that gets no slot within
-// the wait answers prodChainBusyText as text, the way a rejected argument answers; one whose
-// context ends while it waits returns the context's error.
+// Only the plan and its render hold one of the planner's slots (withPlannerSlot): parsing, resolving
+// and the live ESI reads run before it, so a rejected argument answers its rejection and a call stuck
+// on ESI keeps no slot. A call that gets no slot within the wait answers prodChainBusyText as text,
+// the way a rejected argument answers; one whose context ends first returns the context's error.
 func getProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[string]any) (string, *ProductionChain, error) {
-	l := prodChainLimit
-	ok, err := l.acquire(ctx)
-	if err != nil {
-		return "", nil, err
-	}
-	if !ok {
-		return prodChainBusyText, nil, nil
-	}
-	defer l.release()
-	if l.held != nil {
-		l.held(l.inFlight.Load())
-	}
-	return planProductionChain(ctx, c, s, args)
-}
-
-// planProductionChain is getProductionChain with a planner slot held.
-func planProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[string]any) (string, *ProductionChain, error) {
 	d, err := industryData()
 	if err != nil {
 		return industryDataMessage(err), nil, nil
@@ -103,16 +87,8 @@ func planProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[st
 	// Prices are priced into the plan when asked for (include_cost) or when a system makes the fee
 	// worth showing; either way buildSnapshots sends adjusted prices with them.
 	snaps := buildSnapshots(snap, indices, res.SystemID, req.IncludeCost || req.System != "")
-	plan, err := industry.Plan(d, in, snaps)
-	if err != nil {
-		return "", nil, fmt.Errorf("production chain: %w", err)
-	}
-	if err := checkPlanJobs(plan); err != nil {
-		return badRequestText(err)
-	}
-
 	ri := chainRenderInput{
-		SDE: s, Data: d, Req: res, Plan: plan, Removed: removed, Indices: indices,
+		SDE: s, Data: d, Req: res, Removed: removed, Indices: indices,
 		PricesAsOf: pricesAsOf, IndexAsOf: indexAsOf, SystemName: systemName,
 		WithCost: req.IncludeCost,
 	}
@@ -124,8 +100,18 @@ func planProductionChain(ctx context.Context, c *Client, s *sde.SDE, args map[st
 			ri.ProductAvg = &avg
 		}
 	}
-	text, chain := renderProductionChain(ri)
-	return text, chain, nil
+	return withPlannerSlot(ctx, func() (string, *ProductionChain, error) {
+		plan, err := industry.Plan(d, in, snaps)
+		if err != nil {
+			return "", nil, fmt.Errorf("production chain: %w", err)
+		}
+		if err := checkPlanJobs(plan); err != nil {
+			return badRequestText(err)
+		}
+		ri.Plan = plan
+		text, chain := renderProductionChain(ri)
+		return text, chain, nil
+	})
 }
 
 // badRequestText answers a rejected argument as plain text; any other error is a real error.

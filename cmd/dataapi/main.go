@@ -117,7 +117,9 @@
 //	                          cap and the key's quota; a caller already over one of them gets
 //	                          its 429 with the real Retry-After instead. The upstream limiter
 //	                          is deliberately not pre-checked, so a caller that only the
-//	                          upstream limiter would refuse still gets 503 busy
+//	                          upstream limiter would refuse still gets 503 busy. A
+//	                          get_production_chain call waiting for a planner slot keeps its
+//	                          slot here for up to 10 s
 //	DATAAPI_MAX_INFLIGHT_UPSTREAM  a second pool per route for the requests that wait on a third
 //	                          party (integer 0-10000, default 0 = no split): on /v1/mcp and
 //	                          /v1/tool/{name} a call of a live tool (or a live option, a Janice key,
