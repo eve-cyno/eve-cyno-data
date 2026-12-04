@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -251,4 +252,17 @@ func TestBuildRigRowWithoutEffectFails(t *testing.T) {
 	require.NoError(t, db.Close())
 	require.ErrorContains(t, err, "rig 37000")
 	require.ErrorContains(t, err, "2591")
+}
+
+// pinnedFixtureSHA is the sha256 of the gzip pack the builder writes for fixtureSDE with
+// build label "test-build". It guards the byte-identical output across the move into
+// internal/industrypack.
+const pinnedFixtureSHA = "72ddda87fd59f3d7f7264465ee44f9747b44f83d0faeec98536d50f7ec56afa2"
+
+func TestRunOutputShaPinned(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "pack.json.gz")
+	require.NoError(t, run(fixtureSDE(t), out, true, "test-build"))
+	b, err := os.ReadFile(out)
+	require.NoError(t, err)
+	require.Equal(t, pinnedFixtureSHA, fmt.Sprintf("%x", sha256.Sum256(b)))
 }

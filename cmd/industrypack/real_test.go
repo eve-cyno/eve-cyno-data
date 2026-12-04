@@ -3,7 +3,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"strconv"
@@ -191,4 +194,17 @@ func TestBuilderTypeVolumeReal(t *testing.T) {
 			return
 		}
 	}
+}
+
+// pinnedRealSHA is the sha256 of the pack JSON built from the real SDE build 3682781_20261110.
+const pinnedRealSHA = "66e8f193fdd841a889171e46962624835df9494f4adc625ec9b8844de63b4ddc"
+
+func TestBuilderRealJSONShaPinned(t *testing.T) {
+	p := realPack(t)
+	if p.SDEBuild != "3682781_20261110" {
+		t.Skipf("pinned for SDE build 3682781_20261110, have %s", p.SDEBuild)
+	}
+	raw, err := json.Marshal(p)
+	require.NoError(t, err)
+	require.Equal(t, pinnedRealSHA, fmt.Sprintf("%x", sha256.Sum256(raw)))
 }
