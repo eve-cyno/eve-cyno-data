@@ -75,7 +75,7 @@ func piPolicyFor(r productionRequestV2, target industry.Producer) industry.PIPol
 func resolveProductionItem(s *sde.SDE, d *industry.Data, res *resolved) error {
 	m := s.ResolveNameLoose(res.Req.Item, 5)
 	if m == nil {
-		return badRequest("Unknown item: %s. Try search_item_by_name first.", res.Req.Item)
+		return badRequest("Unknown item: %s. Try search_item_by_name first.", echoArg(res.Req.Item))
 	}
 	name, _ := m[0].(string)
 	id, _ := m[1].(int)

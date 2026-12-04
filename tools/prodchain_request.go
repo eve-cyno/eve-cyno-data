@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"eve-cyno.dev/go/data/industry"
 	"eve-cyno.dev/go/data/sde"
@@ -156,6 +157,36 @@ func stringParam(args map[string]any, key string) string {
 	return strings.TrimSpace(s)
 }
 
+// echoArg shortens a user value for an error message: at most maxEchoLen characters.
+func echoArg(s string) string {
+	r := []rune(s)
+	if len(r) <= maxEchoLen {
+		return s
+	}
+	return string(r[:maxEchoLen]) + "..."
+}
+
+// textParam reads a text argument: absent gives "", a non-string or one over maxArgStringLen
+// characters is a bad_request that does not repeat the value.
+func textParam(args map[string]any, key, label string) (string, error) {
+	v, present := args[key]
+	if !present || absentArg(v) {
+		return "", nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "", badRequest("%s: text.", label)
+	}
+	return checkTextLen(strings.TrimSpace(s), label)
+}
+
+func checkTextLen(s, label string) (string, error) {
+	if n := utf8.RuneCountInString(s); n > maxArgStringLen {
+		return "", badRequest("%s: at most %d characters (got %d).", label, maxArgStringLen, n)
+	}
+	return s, nil
+}
+
 // stringList reads a list of strings with a cap; blank entries are rejected.
 func stringList(raw any, label string, max int) ([]string, error) {
 	if absentArg(raw) {
@@ -181,7 +212,11 @@ func stringList(raw any, label string, max int) ([]string, error) {
 		if !ok || strings.TrimSpace(s) == "" {
 			return nil, badRequest("%s: a list of names.", label)
 		}
-		out = append(out, strings.TrimSpace(s))
+		t, err := checkTextLen(strings.TrimSpace(s), label)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
 	}
 	return out, nil
 }
@@ -197,8 +232,11 @@ func parseFacility(raw any, label string) (*facilityRequest, error) {
 	if !ok {
 		return nil, badRequest("%s: an object with structure, rigs and security.", label)
 	}
-	f := &facilityRequest{Structure: stringParam(m, "structure")}
+	f := &facilityRequest{}
 	var err error
+	if f.Structure, err = textParam(m, "structure", label+".structure"); err != nil {
+		return nil, err
+	}
 	if f.Rigs, err = stringList(m["rigs"], label+".rigs", 3); err != nil {
 		return nil, err
 	}
@@ -244,14 +282,18 @@ func parseSkills(raw any) (skillsRequest, bool, error) {
 		}
 		sk.Levels = make(map[string]int, len(lm))
 		for name, v := range lm {
-			if v == nil || blankString(v) {
-				return sk, false, badRequest("skills.levels: %q needs a level 0 to 5.", name)
-			}
-			n, _, err := intParam(map[string]any{name: v}, name, "skills.levels", 0, 5)
+			key, err := checkTextLen(strings.TrimSpace(name), "skills.levels name")
 			if err != nil {
 				return sk, false, err
 			}
-			sk.Levels[strings.TrimSpace(name)] = n
+			if v == nil || blankString(v) {
+				return sk, false, badRequest("skills.levels: %q needs a level 0 to 5.", echoArg(key))
+			}
+			n, _, err := intParam(map[string]any{name: v}, name, "skills.levels["+echoArg(key)+"]", 0, 5)
+			if err != nil {
+				return sk, false, err
+			}
+			sk.Levels[key] = n
 		}
 	}
 	return sk, true, nil
@@ -270,11 +312,13 @@ func parseProductionRequest(args map[string]any) (productionRequestV2, []removed
 		}
 	}
 
-	r.Item = stringParam(args, "item_name")
+	var err error
+	if r.Item, err = textParam(args, "item_name", "item_name"); err != nil {
+		return r, nil, err
+	}
 	if r.Item == "" {
 		return r, nil, badRequest("item_name: required.")
 	}
-	var err error
 	if v, ok, err := intParam(args, "runs", "runs", 1, maxProductionRuns); err != nil {
 		return r, nil, err
 	} else if ok {
@@ -290,7 +334,9 @@ func parseProductionRequest(args map[string]any) (productionRequestV2, []removed
 	} else if ok {
 		r.TE, r.TESet = v, true
 	}
-	r.System = stringParam(args, "system")
+	if r.System, err = textParam(args, "system", "system"); err != nil {
+		return r, nil, err
+	}
 	if r.CostIndex, r.CostIndexSet, err = floatParam(args, "system_cost_index", 0, 1); err != nil {
 		return r, nil, err
 	}
@@ -313,7 +359,9 @@ func parseProductionRequest(args map[string]any) (productionRequestV2, []removed
 		return r, nil, err
 	}
 	r.Invention = boolParam(args, "invention")
-	r.Decryptor = stringParam(args, "decryptor")
+	if r.Decryptor, err = textParam(args, "decryptor", "decryptor"); err != nil {
+		return r, nil, err
+	}
 	if r.Skills, r.SkillsSet, err = parseSkills(args["skills"]); err != nil {
 		return r, nil, err
 	}
@@ -430,7 +478,7 @@ func resolveRigs(s *sde.SDE, d *industry.Data, names []string, label string) ([]
 	for _, n := range names {
 		id, ok := ids[n]
 		if !ok || !known[int32(id)] {
-			return nil, badRequest("%s.rigs: %q is not a structure rig the industry data knows; give the full rig name.", label, n)
+			return nil, badRequest("%s.rigs: %q is not a structure rig the industry data knows; give the full rig name.", label, echoArg(n))
 		}
 		out = append(out, int32(id))
 	}
@@ -448,11 +496,11 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 	if r.System != "" {
 		id := s.ResolveSystemName(r.System)
 		if id == nil {
-			return out, badRequest("system: unknown solar system %q.", r.System)
+			return out, badRequest("system: unknown solar system %q.", echoArg(r.System))
 		}
 		sec, ok := s.SystemSecurity(*id)
 		if !ok && !(*id >= 31000000 && *id <= 31999999) {
-			return out, badRequest("system: %q has no security status in the data.", r.System)
+			return out, badRequest("system: %q has no security status in the data.", echoArg(r.System))
 		}
 		out.SystemID, band = int64(*id), securityBand(*id, sec)
 	} else if r.CostIndexSet {
@@ -468,7 +516,7 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 		if f != nil {
 			if f.Security != "" {
 				if band != "" && f.Security != band {
-					return fac, badRequest("%s.security: %s contradicts system %q, which is %s; drop one of them.", label, f.Security, r.System, band)
+					return fac, badRequest("%s.security: %s contradicts system %q, which is %s; drop one of them.", label, f.Security, echoArg(r.System), band)
 				}
 				fac.Security = f.Security
 			}
@@ -527,7 +575,7 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 		for _, n := range sk.Implants {
 			id, ok := ids[n]
 			if !ok || !known[int32(id)] {
-				return out, badRequest("skills.implants: %q is not a job-time implant the industry data knows.", n)
+				return out, badRequest("skills.implants: %q is not a job-time implant the industry data knows.", echoArg(n))
 			}
 			out.Skills.Implants = append(out.Skills.Implants, int32(id))
 		}
@@ -548,7 +596,7 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 				ok = cat != nil && *cat == categorySkill
 			}
 			if !ok {
-				return out, badRequest("skills.levels: unknown skill %q.", n)
+				return out, badRequest("skills.levels: unknown skill %q.", echoArg(n))
 			}
 			out.Skills.Levels[int32(id)] = int64(sk.Levels[n])
 		}
@@ -565,7 +613,7 @@ func resolveProductionRequest(ctx context.Context, s *sde.SDE, d *industry.Data,
 				found = found || (ok && dc.Type == int32(id))
 			}
 			if !found {
-				return out, badRequest("decryptor: %q is not a decryptor the industry data knows.", r.Decryptor)
+				return out, badRequest("decryptor: %q is not a decryptor the industry data knows.", echoArg(r.Decryptor))
 			}
 			out.Invention.DecryptorTypeID = int32(id)
 		}

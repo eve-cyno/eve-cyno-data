@@ -31,6 +31,10 @@ const (
 	// plan (blueprint run limits honoured). The runs cap alone lets an Avatar plan 147,733 jobs at 1000
 	// runs, 2.3 GB of allocation: a request over the budget is a bad_request before the plan is built.
 	maxProductionJobs = 5_000
+	// maxArgStringLen caps every free-text argument of get_production_chain (names, systems, rigs, skills);
+	// maxEchoLen is how much of an offending value a bad_request repeats.
+	maxArgStringLen   = 200
+	maxEchoLen        = 80
 	maxCostIndex      = 1  // get_production_chain: system_cost_index (a fraction; real indices stay well below it)
 	maxFacilityTaxPct = 10 // get_production_chain: facility_tax_pct (EVE University: industry taxes are capped at 10%)
 	// maxItemFacts is conditional (names with details), so the schema has no maxItems for it:
