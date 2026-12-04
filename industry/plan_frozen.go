@@ -30,9 +30,10 @@ import (
 //     place of Snapshots.Blueprints: a blueprint it does not name is not
 //     owned. It holds only what the plan used (C12: bounded by the plan's
 //     demand, C13: levels, never item ids, places or the runs a copy has
-//     left): per blueprint type, the original's levels when a job uses it,
-//     or one entry per owned copy the plan assigns to jobs with the runs it
-//     takes from that copy. A blueprint or a copy the plan does not use has
+//     left): per blueprint type, the original's levels when a node of the
+//     plan uses it, or one entry per owned copy a node of the plan uses with
+//     the runs it takes from that copy (recorded when the node's segments
+//     are built, so a node blocked later keeps them; replay is unaffected). A blueprint or a copy the plan does not use has
 //     no entry. The levels are the raw ones of the snapshot; PlanInput.
 //     Blueprints still overrides them.
 //
@@ -44,8 +45,8 @@ type PlanFrozen struct {
 }
 
 // FrozenOwned is what the plan used of one owned blueprint: the original
-// (nil when no job uses one) or the copies it assigns to jobs, in snapshot
-// order; never both, since an owned original makes every run of its node.
+// (nil when no node of the plan uses one) or the copies a node of the plan
+// uses, in snapshot order; never both, since an owned original makes every run of its node.
 type FrozenOwned struct {
 	Original *FrozenLevels `json:"original,omitempty"`
 	Copies   []FrozenCopy  `json:"copies,omitempty"`
@@ -66,8 +67,11 @@ type FrozenCopy struct {
 	TE   int64 `json:"te"`
 }
 
-// maxFrozenCopies bounds the copies of PlanFrozen.Blueprints together.
-const maxFrozenCopies = maxJobsPerNode
+// maxFrozenCopies bounds the copies of PlanFrozen.Blueprints together. Each
+// maps to one owned copy of the snapshot, so it never exceeds the snapshot's
+// own bound (a node blocked later with job_limit keeps its copies, and the
+// copies of all nodes add up, so maxJobsPerNode would be too small).
+const maxFrozenCopies = maxSnapBlueprints
 
 // validateFrozen checks the shape of PlanInput.Frozen.
 func validateFrozen(fz *PlanFrozen) error {

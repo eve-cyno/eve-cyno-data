@@ -395,8 +395,9 @@ type PlanResult struct {
 	// ordinals of the new jobs. Absent with no WIP.
 	Carried map[string]int64 `json:"carried,omitempty"`
 	// Frozen is the decisions the plan took (attempts, run caps, the owned
-	// blueprints and copy runs its jobs use), present only when PlanInput.Frozen is set; with the
-	// claims and Carried it is the basis of a Track revision (PlanFrozen).
+	// blueprints and copy runs its nodes use), present only when
+	// PlanInput.Frozen is set; with the claims and Carried it is the basis of
+	// a Track revision (PlanFrozen).
 	Frozen *PlanFrozen `json:"frozen,omitempty"`
 }
 

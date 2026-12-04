@@ -164,15 +164,15 @@ func TestTrackBasisIgnoresInputFrozen(t *testing.T) {
 	requireSameJobs(t, want, got)
 }
 
-// More copies than the frozen bound are owned, the plan uses one: Plan's
+// More copies than maxJobsPerNode are owned, the plan uses one: Plan's
 // frozen output holds that one and passes the Track basis validation, so a
 // large blueprint snapshot round-trips into a revision.
 func TestTrackBasisManyOwnedCopies(t *testing.T) {
 	d := loadTestPack(t, "mini.json")
 	in := miniInput(Target{1001, 10})
 	in.StockPlaces = []int64{placeA}
-	bps := make([]BlueprintSnap, 0, maxFrozenCopies+1)
-	for range maxFrozenCopies + 1 {
+	bps := make([]BlueprintSnap, 0, maxJobsPerNode+1)
+	for range maxJobsPerNode + 1 {
 		bps = append(bps, BlueprintSnap{Type: 2001, ME: 10, TE: 20, Runs: 300, IsCopy: true, Place: placeA})
 	}
 	r, tin := revisionOf(t, d, in, Snapshots{Blueprints: bps})
@@ -296,4 +296,43 @@ func TestTrackBasisDriftPlan(t *testing.T) {
 	liveIn.Decisions = tin.Input.Decisions
 	want = planSnap(t, liveIn, Snapshots{Stock: stockAt(placeA, 3001, 3000)})
 	requireSameJobs(t, want, info.Live)
+}
+
+func oneRunCopies(typ int32, n int) []BlueprintSnap {
+	bps := make([]BlueprintSnap, 0, n)
+	for range n {
+		bps = append(bps, BlueprintSnap{Type: typ, ME: 10, TE: 20, Runs: 1, IsCopy: true, Place: placeA})
+	}
+	return bps
+}
+
+// A node blocked with job_limit keeps the copies its segments recorded: 100,001
+// one-run owned copies of 2001 for 100,001 runs of 1001 give more frozen
+// copies than maxJobsPerNode, yet Plan's frozen passes validateFrozen and the
+// Track basis validation (the bound is the snapshot's, maxSnapBlueprints).
+func TestTrackBasisBlockedNodeManyCopies(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, maxJobsPerNode + 1})
+	in.StockPlaces = []int64{placeA}
+	in.Split = SplitPolicy{MaxProductionLimit: true}
+	r, tin := revisionOf(t, d, in, Snapshots{Blueprints: oneRunCopies(2001, maxJobsPerNode+1)})
+	requireBlocked(t, r, "job_limit", 1001)
+	require.Greater(t, len(r.Frozen.Blueprints[2001].Copies), maxJobsPerNode)
+	require.NoError(t, validateFrozen(r.Frozen))
+	require.NoError(t, validateTrack(tin))
+}
+
+// Two nodes that each use 60,000 owned copies exceed maxJobsPerNode in total
+// with no node blocked; the frozen still validates.
+func TestTrackBasisTwoNodesManyCopies(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := miniInput(Target{1001, 60_000}, Target{1002, 60_000})
+	in.StockPlaces = []int64{placeA}
+	in.Split = SplitPolicy{MaxProductionLimit: true}
+	bps := append(oneRunCopies(2001, 60_000), oneRunCopies(2002, 60_000)...)
+	r, tin := revisionOf(t, d, in, Snapshots{Blueprints: bps})
+	require.Empty(t, blockingCodes(r, "job_limit"))
+	require.Greater(t, len(r.Frozen.Blueprints[2001].Copies)+len(r.Frozen.Blueprints[2002].Copies), maxJobsPerNode)
+	require.NoError(t, validateFrozen(r.Frozen))
+	require.NoError(t, validateTrack(tin))
 }
