@@ -107,3 +107,13 @@ func TestIndustryCostIndices_Errors(t *testing.T) {
 	_, _, _, err = industryCostIndices(context.Background(), c, 30000142)
 	require.ErrorContains(t, err, "decode")
 }
+
+func TestIndustryCostIndices_ResearchActivities(t *testing.T) {
+	body := `[{"solar_system_id":30000142,"cost_indices":[{"activity":"researching_time_efficiency","cost_index":0.0123},` +
+		`{"activity":"researching_material_efficiency","cost_index":0.0456}]}]`
+	c, _ := newFakeESIClient(t, industryHandler(industryPricesBody, body, http.StatusOK))
+	got, _, ok, err := industryCostIndices(context.Background(), c, 30000142)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, map[int8]int64{3: 123, 4: 456}, got)
+}

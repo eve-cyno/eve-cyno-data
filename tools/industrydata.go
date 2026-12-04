@@ -50,12 +50,13 @@ func industryData() (*industry.Data, error) {
 }
 
 // industryDataMessage is the answer text for an industryData error.
+// A build error can carry a server path, so it never reaches the answer; it stays in the server log.
 func industryDataMessage(err error) string {
 	switch {
 	case errors.Is(err, errIndustryDataMissing), errors.Is(err, errIndustryDataLoading):
 		return err.Error()
 	}
-	return "industry data failed to build: " + err.Error()
+	return "industry data failed to build"
 }
 
 // BeginIndustryDataBuild marks the startup build as running: the tool answers

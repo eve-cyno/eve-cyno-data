@@ -61,14 +61,16 @@ func industryCostIndex(ctx context.Context, c *Client, systemID int) (index floa
 // Activity IDs of the engine (industry.ActManufacturing and the others), keyed by ESI's activity name.
 // ESI also lists "duplicating", which the engine has no use for: it is ignored.
 var costIndexActivities = map[string]int8{
-	"manufacturing": 1,
-	"copying":       5,
-	"invention":     8,
-	"reaction":      11,
+	"manufacturing":                   1,
+	"researching_time_efficiency":     3,
+	"researching_material_efficiency": 4,
+	"copying":                         5,
+	"invention":                       8,
+	"reaction":                        11,
 }
 
 // industryCostIndices returns every cost index of a system the engine uses, in E4 (0.0512 is
-// 512), keyed by activity ID (1 manufacturing, 5 copying, 8 invention, 11 reaction), from the same
+// 512), keyed by activity ID (1 manufacturing, 3 and 4 research, 5 copying, 8 invention, 11 reaction), from the same
 // shared ESI list as industryCostIndex. Values round half up; an index ESI sends as null is left out.
 // asOf is the list's Last-Modified (the read time when ESI sends none). ok is false when the
 // system is not in the list; a listed system with no known activity is ok with an empty map.

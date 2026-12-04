@@ -30,7 +30,8 @@ func TestIndustryDataLifecycle(t *testing.T) {
 	_, err = industryData()
 	require.ErrorIs(t, err, boom)
 	require.NotErrorIs(t, err, errIndustryDataLoading)
-	require.Contains(t, industryDataMessage(err), "industry data failed to build")
+	require.Equal(t, "industry data failed to build", industryDataMessage(err))
+	require.Equal(t, "industry data failed to build", industryDataMessage(errors.New("open /srv/sde/sde.sqlite: denied")))
 
 	want := &industry.Data{}
 	SetIndustryData(want)
