@@ -7,9 +7,9 @@ import (
 
 // The node cost pass gives every node what buying it and what building it
 // costs (PlanNode.BuyCost and BuildCost), in hundredths of ISK. It reports the
-// two values; it decides nothing (the cheapest policy still compares one run,
-// cheapestBuys). It runs inside the cost pass, after the job fees and the buy
-// list are priced, so it reads both.
+// two values, and pass 1 of a two-pass plan reads them to decide the cheapest
+// nodes (plan_decide.go). It runs inside the cost pass, after the job fees and
+// the buy list are priced, so it reads both.
 //
 // BuyCost is the node's net need (its demand less the stock and WIP that meet
 // it) priced on the market ladder (pricedCost, with the buy list's
@@ -23,7 +23,14 @@ import (
 //
 //	HalfUp(chosen x take / demand)
 //
-// rounded once per (consumer, input) pair. A job input the graph has no node
+// rounded once per (consumer, input) pair. In pass 1 every node is built, and
+// a node chooses its BuyCost when its decision, the policy or the cheapest
+// rule buys it (decider.pass1Buys). A leaf pass 2 bought instead of building
+// keeps its pass-1 BuildCost a unit times its pass-2 need:
+//
+//	HalfUp(pass-1 BuildCost x pass-2 need / pass-1 need)
+//
+// A job input the graph has no node
 // for is neither bought nor built by the plan and costs nothing here. A
 // research node's materials are bought directly, so they are priced at their
 // quantity. Every product and sum is checked: past int64 the value is nil
@@ -44,6 +51,67 @@ func (p *planner) nodeCosts() {
 	}
 	for i := ng; i < len(p.res.Nodes); i++ {
 		p.res.Nodes[i].BuildCost = p.researchBuildCost(i, jobAt)
+	}
+	if p.dc != nil && p.dc.pass == 2 {
+		for i, gn := range p.g.Nodes {
+			if gn.Kind == KindLeaf && gn.Rebuild != nil && !p.blocked[i] {
+				p.res.Nodes[i].BuildCost = p.leafBuildCost(i, *gn.Rebuild)
+			}
+		}
+		p.unstable()
+	}
+}
+
+// leafBuildCost is the BuildCost of leaf i, which pass 1 built under key k:
+// its pass-1 BuildCost scaled from the pass-1 need to the pass-2 one, nil
+// when pass 1 had none.
+func (p *planner) leafBuildCost(i int, k NodeKey) *int64 {
+	pc, ok := p.dc.prior[k]
+	if !ok || pc.build == nil {
+		return nil
+	}
+	left := p.left[i]
+	if pc.left <= 0 {
+		if left == 0 {
+			v := *pc.build
+			return &v
+		}
+		return nil
+	}
+	v, ok := halfUpDiv(new(big.Int).Mul(bi(*pc.build), bi(left)), bi(pc.left))
+	if !ok {
+		p.nodeOverflow(p.res.Nodes[i], "building the node's need")
+		return nil
+	}
+	return &v
+}
+
+// unstable adds cheapest_unstable for every node the cheapest rule decided in
+// pass 1 whose pass-2 values would choose the other way. The plan keeps the
+// pass-1 choice: there is no third pass.
+func (p *planner) unstable() {
+	for i, gn := range p.g.Nodes {
+		k := gn.Key()
+		switch {
+		case gn.Kind == KindManufacturing || gn.Kind == KindReaction:
+		case gn.Kind == KindLeaf && gn.Rebuild != nil:
+			k = *gn.Rebuild
+		default:
+			continue
+		}
+		f, ok := p.dc.fixed[k]
+		n := p.res.Nodes[i]
+		if !ok || f.fallback || p.blocked[i] || n.BuildCost == nil || n.BuyCost == nil {
+			continue
+		}
+		if now := cheapestBuy(n.BuildCost, n.BuyCost); now != f.buy {
+			kept, other := "build", "buy"
+			if f.buy {
+				kept, other = "buy", "build"
+			}
+			p.warns.addNode("cheapest_unstable", gn.TypeID, k, "",
+				"at the pass-2 demand cheapest would "+other+" this node; the plan keeps the pass-1 choice to "+kept)
+		}
 	}
 }
 
@@ -68,13 +136,14 @@ func (p *planner) nodeBuyCost(i int) *int64 {
 	return &v
 }
 
-// chosenCost is the cost node i chose: its BuyCost when it is a leaf, else
-// its BuildCost; nil for a blocked node.
+// chosenCost is the cost node i chose: its BuyCost when it is a leaf (or, in
+// pass 1, when it would be bought), else its BuildCost; nil for a blocked node.
 func (p *planner) chosenCost(i int) *int64 {
 	if p.blocked[i] {
 		return nil
 	}
-	if p.res.Nodes[i].Kind == KindLeaf {
+	n := p.res.Nodes[i]
+	if n.Kind == KindLeaf || (p.dc != nil && p.dc.pass == 1 && (n.Kind == KindManufacturing || n.Kind == KindReaction) && p.dc.pass1Buys(n)) {
 		return p.res.Nodes[i].BuyCost
 	}
 	return p.res.Nodes[i].BuildCost

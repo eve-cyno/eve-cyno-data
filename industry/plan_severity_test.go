@@ -193,7 +193,7 @@ func TestWarningSeverityByCode(t *testing.T) {
 		"adjusted_price_missing": SeverityBlocking,
 		"price_top_of_book":      SeverityWarn, "price_depth_short": SeverityWarn,
 		"fee_rule_unverified": SeverityWarn, "tax_capped": SeverityWarn,
-		"cheapest_price_only": SeverityWarn,
+		"cheapest_unstable": SeverityWarn,
 		// the validate pass (T23): the placement rules block, a rig that
 		// the product's filter excludes only warns.
 		"facility_activity_unsupported": SeverityBlocking, "supercap_requires_sotiyo": SeverityBlocking,

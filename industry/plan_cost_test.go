@@ -353,72 +353,38 @@ func TestPriceMissingIncomplete(t *testing.T) {
 	require.True(t, r.Totals.Incomplete)
 }
 
-// Cheapest compares one run: 1001 is built from 173 x 3001 at 1.00 ISK (100
-// hundredths), 173 x 100 = 17,300 per unit of 1001. Buying at 172.99 ISK is
-// cheaper (17,299 < 17,300): 1002 buys its 2 x 1001. At 173.00 the two tie
-// and the node is built. At ME 10 the build is 173 x 0.9 x 100 = 15,570,
-// cheaper than 17,299: built. With no price for 1001 the node is built with a
-// blocking price_missing.
-//
-// Every node cheapest decides by price, bought or built, gets the non-blocking
-// cheapest_price_only; the node it builds for lack of a price does not. A
-// target is never bought: 1002 at 1.00 ISK is far below one run's build
-// (50 x 100 + 3 x 700 + 2 x 17,299 = 41,698), yet it is built, with no
-// cheapest_price_only of its own.
+// Cheapest never buys a target: 1002 at 1.00 ISK is far below any build, yet
+// it is built. Without fee snapshots no node has a buildCost, so cheapest has
+// nothing to compare: 1001, priced, is bought with a blocking price_missing;
+// unpriced, it is built with one. The two-pass rule itself is in
+// plan_cheapest_test.go.
 func TestCheapestDecision(t *testing.T) {
-	priceOnly := func(r *PlanResult) {
-		t.Helper()
-		ws := warnCodes(r, "cheapest_price_only")
-		require.Len(t, ws, 1)
-		require.Equal(t, int32(1001), ws[0].TypeID)
-		require.Equal(t, SeverityWarn, ws[0].Severity)
-		require.Contains(t, ws[0].Detail, "fees")
-	}
-	plan := func(me int64, prices map[int32]PriceEntry) *PlanResult {
+	plan := func(prices map[int32]PriceEntry) *PlanResult {
 		in := miniInput(Target{1002, 1})
 		in.DefaultPolicy = PolicyCheapest
-		in.ME = me
 		prices[57442] = PriceEntry{Unit: 700}
 		r, err := Plan(chainPack(t), in, Snapshots{Prices: prices})
 		require.NoError(t, err)
 		return r
 	}
-	r := plan(0, map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17299}, 1002: {Unit: 100}})
+	r := plan(map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17299}, 1002: {Unit: 100}})
 	require.Len(t, jobsOf(r, 1002), 1, "the target is built")
 	require.Equal(t, int64(-1), buyOf(r.BuyList, 1002), "the target is never bought")
 	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
 	require.Empty(t, jobsOf(r, 1001))
-	require.Empty(t, warnCodes(r, "price_missing"))
-	require.False(t, r.Totals.Incomplete)
-	priceOnly(r)
-
-	r = plan(0, map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17300}})
-	require.Equal(t, int64(-1), buyOf(r.BuyList, 1001))
-	require.Len(t, jobsOf(r, 1001), 1)
-	require.False(t, r.Totals.Incomplete)
-	priceOnly(r)
-
-	r = plan(10, map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 17299}})
-	require.Equal(t, int64(-1), buyOf(r.BuyList, 1001))
-
-	// The ladder's cheapest step stands in for a missing unit price.
-	r = plan(0, map[int32]PriceEntry{3001: {Unit: 100},
-		1001: {Ladder: []PriceStep{{Price: 20000, Qty: 1}, {Price: 17299, Qty: 1}}}})
-	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
-
-	r = plan(0, map[int32]PriceEntry{3001: {Unit: 100}})
-	require.Len(t, jobsOf(r, 1001), 1)
 	ws := warnCodes(r, "price_missing")
 	require.Len(t, ws, 1)
 	require.Equal(t, int32(1001), ws[0].TypeID)
+	require.Contains(t, ws[0].Detail, "no build cost")
 	require.True(t, r.Totals.Incomplete)
-	require.Empty(t, warnCodes(r, "cheapest_price_only"))
 
-	// Without the cheapest policy there is no price comparison to note.
-	in := miniInput(Target{1002, 1})
-	r, err := Plan(chainPack(t), in, Snapshots{Prices: map[int32]PriceEntry{3001: {Unit: 100}, 1001: {Unit: 1}}})
-	require.NoError(t, err)
-	require.Empty(t, warnCodes(r, "cheapest_price_only"))
+	r = plan(map[int32]PriceEntry{3001: {Unit: 100}})
+	require.Len(t, jobsOf(r, 1001), 1)
+	ws = warnCodes(r, "price_missing")
+	require.Len(t, ws, 1)
+	require.Equal(t, int32(1001), ws[0].TypeID)
+	require.Contains(t, ws[0].Detail, "no price")
+	require.True(t, r.Totals.Incomplete)
 }
 
 // A ladder step out of range or an unknown source is malformed input.

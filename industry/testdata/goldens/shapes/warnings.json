@@ -3,7 +3,7 @@
   "blueprint_assumed": "warn",
   "blueprint_runs_short": "warn",
   "capital_requires_35881": "blocking",
-  "cheapest_price_only": "warn",
+  "cheapest_unstable": "warn",
   "confidence_unreachable": "blocking",
   "copy_recipe_missing": "warn",
   "demand_implausible": "blocking",

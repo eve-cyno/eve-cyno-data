@@ -84,10 +84,12 @@ type TargetInput struct {
 }
 
 // Policy is the default for every node no decision names: "build" (or empty)
-// builds, "buy" buys, "cheapest" compares the snapshot's prices (see
-// cheapestBuys): it buys only when buying is strictly cheaper, and builds and
-// warns price_missing when a price it needs is missing. A policy never touches a target (a target is built unless a decision says
-// otherwise) and never a planetary product, which the pi policy rules.
+// builds, "buy" buys, "cheapest" compares each node's buyCost with its
+// buildCost on the demand of a first pass that builds everything (see
+// decider): it buys only when buying is strictly cheaper (a tie builds), and
+// warns price_missing when one of the two values is missing. A policy never
+// touches a target (a target is built unless a decision says otherwise) and
+// never a planetary product, which the pi policy rules.
 type Policy string
 
 const (

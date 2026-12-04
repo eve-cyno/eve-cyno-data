@@ -33,7 +33,27 @@ func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 			piNodes[k.Type] = v
 		}
 	}
-	dcd := newDecider(d, in, snap, targets)
+	dcd := newDecider(in, targets)
+	if dcd.twoPass() {
+		// Pass 1 prices the plan with every node built; its result is
+		// dropped once fix has its choices and costs (ruling 8).
+		dcd.pass = 1
+		p1, err := runPass(d, in, snap, targets, piNodes, dcd)
+		if err != nil {
+			return nil, err
+		}
+		dcd.fix(p1)
+		dcd.pass = 2
+	}
+	p, err := runPass(d, in, snap, targets, piNodes, dcd)
+	if err != nil {
+		return nil, err
+	}
+	return p.res, nil
+}
+
+// runPass expands the graph under the decider's choices and plans it.
+func runPass(d *Data, in PlanInput, snap Snapshots, targets []Target, piNodes map[int32]PIPolicy, dcd *decider) (*planner, error) {
 	g, err := Expand(d, targets, ExpandOptions{PI: in.PI, PINodes: piNodes, Leaf: dcd.leaf,
 		Invention: in.Invention.Enabled,
 		Decryptor: in.Invention.DecryptorTypeID, Products: in.Invention.Products, CutCycles: true})
@@ -41,8 +61,11 @@ func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 		return nil, err
 	}
 	p := newPlanner(d, in, g, targets)
+	p.dc = dcd
 	p.initSnap(snap)
-	dcd.notes(p)
+	if dcd.pass != 1 {
+		dcd.notes(p)
+	}
 	for _, f := range carriedFields(in) {
 		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
 	}
@@ -55,7 +78,7 @@ func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 	p.planResearch()
 	p.linkJobs()
 	p.finish()
-	return p.res, nil
+	return p, nil
 }
 
 // splitKeysUnused adds input_not_used (non-blocking) for each key of Splits

@@ -1,7 +1,5 @@
 package industry
 
-import "math/big"
-
 // resolution is how one node was decided. Fallback is set when the default
 // policy was cheapest and the engine had no price to compare, so it built.
 type resolution struct {
@@ -32,107 +30,126 @@ func resolveChoice(dec NodeDecision, has bool, policy Policy, target bool) resol
 }
 
 // decider holds the decisions of a plan.
+//
+// The cheapest policy, and any plan that buys a node it could build, plans in
+// two passes (ruling 8). Pass 1 builds every node it can (PI follows the PI
+// setting, a market-only type stays bought) and prices the plan bottom-up:
+// each node's buildCost and buyCost on the pass-1 demand. A cheapest node buys
+// when its buyCost is strictly below its buildCost (cheapestBuy): a tie
+// builds, a node with no buyCost builds and one with only a buyCost buys. A
+// consumer's buildCost takes each input at the cost that input chose, so the
+// inputs are decided before their consumers.
+//
+// Pass 2 plans again with every decision fixed: the explicit decisions, the
+// policy and the pass-1 choices. Its values are the ones reported. A node
+// bought in pass 2 is a leaf; its buildCost is its pass-1 buildCost a unit
+// times its pass-2 need, rounded half up once. When the pass-2 values would
+// flip a pass-1 choice the plan keeps the choice (there is no third pass) and
+// warns cheapest_unstable.
 type decider struct {
-	d         *Data
-	in        PlanInput
-	prices    map[int32]PriceEntry
 	decisions map[NodeKey]NodeDecision
 	policy    Policy
 	targets   map[int32]bool
-	// priced holds the nodes the cheapest policy decided by price. A node it
-	// bought becomes a leaf of the graph, so notes reads them here.
-	priced map[NodeKey]bool
+	// pass is 0 for a plan of one pass, else 1 or 2.
+	pass int
+	// fixed is the pass-1 choice of every manufacturing or reaction node the
+	// cheapest policy decided; prior its pass-1 buildCost and need.
+	fixed map[NodeKey]pick
+	prior map[NodeKey]priorCost
 }
 
-func newDecider(d *Data, in PlanInput, snap Snapshots, targets []Target) *decider {
+// pick is a pass-1 cheapest choice; fallback is set when one of the two
+// values was missing, so the plan may not be the cheapest one.
+type pick struct {
+	buy, fallback bool
+}
+
+type priorCost struct {
+	build *int64
+	left  int64
+}
+
+func newDecider(in PlanInput, targets []Target) *decider {
 	t := make(map[int32]bool, len(targets))
 	for _, x := range targets {
 		t[x.TypeID] = true
 	}
-	return &decider{d: d, in: in, prices: snap.Prices, decisions: in.Decisions,
-		policy: in.DefaultPolicy, targets: t, priced: map[NodeKey]bool{}}
+	return &decider{decisions: in.Decisions, policy: in.DefaultPolicy, targets: t,
+		fixed: map[NodeKey]pick{}, prior: map[NodeKey]priorCost{}}
+}
+
+// twoPass reports whether the plan can buy a node it could build: the buy or
+// cheapest policy, or a decision that buys or stocks a node.
+func (c *decider) twoPass() bool {
+	if c.policy == PolicyBuy || c.policy == PolicyCheapest {
+		return true
+	}
+	for k, dec := range c.decisions {
+		if k.Activity != 0 && (dec.Choice == ChoiceBuy || dec.Choice == ChoiceStock) {
+			return true
+		}
+	}
+	return false
 }
 
 // resolve decides the manufacturing or reaction node with this key. Under the
-// cheapest policy a node with every price it needs is decided by
-// cheapestBuys; one without keeps the fallback (built, price_missing).
+// cheapest policy pass 1 builds it (Fallback set) and pass 2 takes the pass-1
+// choice; a node pass 1 did not decide builds, with Fallback set.
 func (c *decider) resolve(k NodeKey) resolution {
 	dec, has := c.decisions[k]
 	r := resolveChoice(dec, has, c.policy, c.targets[k.Type])
-	if r.Fallback {
-		if buy, ok := c.cheapestBuys(k); ok {
-			c.priced[k] = true
-			if buy {
-				return resolution{Choice: ChoiceBuy}
+	if r.Fallback && c.pass == 2 {
+		if f, ok := c.fixed[k]; ok {
+			if f.buy {
+				return resolution{Choice: ChoiceBuy, Fallback: f.fallback}
 			}
-			return resolution{Choice: ChoiceBuild}
+			return resolution{Choice: ChoiceBuild, Fallback: f.fallback}
 		}
 	}
 	return r
 }
 
-// unitPrice is the price cheapest compares for one unit of a type: the unit
-// price, or the cheapest ladder step when there is none; false when the
-// snapshot has neither.
-func (c *decider) unitPrice(typeID int32) (int64, bool) {
-	e, ok := c.prices[typeID]
-	if !ok {
-		return 0, false
-	}
-	if e.Unit > 0 {
-		return e.Unit, true
-	}
-	best := int64(0)
-	for _, s := range e.Ladder {
-		if best == 0 || s.Price < best {
-			best = s.Price
-		}
-	}
-	return best, best > 0
+// cheapestBuy is the cheapest rule: buy only when buying is strictly cheaper
+// than building; a tie builds. With no buyCost the node builds, with only a
+// buyCost it buys.
+func cheapestBuy(build, buy *int64) bool {
+	return buy != nil && (build == nil || *buy < *build)
 }
 
-// cheapestBuys compares one run of the node's recipe with buying its output:
-// buy = unit(product) x output x 100 against build = sum of N x (100 - ME) x
-// unit(input), exact in big.Int (the 100 scales the ME percent). The node is
-// bought only when buying is strictly cheaper; a tie builds. ME is the
-// blueprint's input level (Blueprints, else the plan's ME), none for a
-// reaction. The comparison leaves out job fees, structure and rig bonuses and
-// an owned blueprint's snapshot levels: it is a first cut, not the plan's
-// cost. ok is false when a price it needs is missing.
-func (c *decider) cheapestBuys(k NodeKey) (buy, ok bool) {
-	for _, pr := range c.d.Producers(k.Type) {
-		if ActivityID(pr.Activity) != k.Activity {
+// pass1Buys reports whether pass 1 counts manufacturing or reaction node n as
+// bought in its consumers' buildCost: a node its decision or the policy buys,
+// or a cheapest node the rule buys.
+func (c *decider) pass1Buys(n PlanNode) bool {
+	r := c.resolve(n.Key)
+	if !r.Fallback {
+		return r.Choice != ChoiceBuild
+	}
+	return cheapestBuy(n.BuildCost, n.BuyCost)
+}
+
+// fix records the pass-1 choices and costs that pass 2 reads.
+func (c *decider) fix(p1 *planner) {
+	for i, gn := range p1.g.Nodes {
+		if gn.Kind != KindManufacturing && gn.Kind != KindReaction {
 			continue
 		}
-		out, ok := c.unitPrice(k.Type)
-		if !ok {
-			return false, false
+		n := p1.res.Nodes[i]
+		k := gn.Key()
+		c.prior[k] = priorCost{build: n.BuildCost, left: p1.left[i]}
+		if c.resolve(k).Fallback {
+			c.fixed[k] = pick{buy: cheapestBuy(n.BuildCost, n.BuyCost), fallback: n.BuildCost == nil || n.BuyCost == nil}
 		}
-		me := int64(0)
-		if pr.Kind != ProducerReaction {
-			me = c.in.ME
-			if b, has := c.in.Blueprints[pr.BlueprintID]; has {
-				me = b.ME
-			}
-		}
-		build := new(big.Int)
-		for _, q := range pr.Inputs {
-			u, ok := c.unitPrice(q.Type)
-			if !ok {
-				return false, false
-			}
-			t := new(big.Int).Mul(bi(q.N), bi(100-me))
-			build.Add(build, t.Mul(t, bi(u)))
-		}
-		cost := new(big.Int).Mul(bi(out), bi(pr.OutQty))
-		cost.Mul(cost, bi(100))
-		return cost.Cmp(build) < 0, true
 	}
-	return false, false
 }
 
-// leaf reports whether the node is bought (or stocked) instead of built.
-func (c *decider) leaf(k NodeKey) bool { return c.resolve(k).Choice != ChoiceBuild }
+// leaf reports whether the node is bought (or stocked) instead of built. Pass
+// 1 builds every node.
+func (c *decider) leaf(k NodeKey) bool {
+	if c.pass == 1 {
+		return false
+	}
+	return c.resolve(k).Choice != ChoiceBuild
+}
 
 // piPolicy is the planetary policy the decision of one product sets, empty
 // for none: build plans it, buy and stock buy it.
@@ -147,23 +164,31 @@ func piPolicy(dec NodeDecision) PIPolicy {
 }
 
 // notes adds the warnings of the decisions: price_missing for a node the
-// cheapest policy built for lack of a price. The warning is blocking: the plan
-// may not be the cheapest one. Every node the cheapest policy decided by price,
-// bought or built, gets the non-blocking cheapest_price_only: the comparison
-// is a first cut (cheapestBuys). A node whose decision is stock is a leaf:
+// cheapest policy decided without both values to compare (built for lack of a
+// price, or bought for lack of a build cost). The warning is blocking: the
+// plan may not be the cheapest one. A node pass 2 buys is a leaf that names
+// its producer in Rebuild. A node whose decision is stock is a leaf:
 // decideNodes nets it against the stock and buys the rest.
 func (c *decider) notes(p *planner) {
 	for _, gn := range p.g.Nodes {
-		if gn.Kind != KindManufacturing && gn.Kind != KindReaction {
+		k := gn.Key()
+		switch {
+		case gn.Kind == KindManufacturing || gn.Kind == KindReaction:
+		case gn.Kind == KindLeaf && gn.Rebuild != nil && gn.Rebuild.Activity != 0:
+			k = *gn.Rebuild
+		default:
 			continue
 		}
-		if c.resolve(gn.Key()).Fallback {
-			p.warns.addNode("price_missing", gn.TypeID, gn.Key(), "", "cheapest has no price to compare; the node is built")
-			p.res.Totals.Incomplete = true
+		r := c.resolve(k)
+		if !r.Fallback {
+			continue
 		}
-	}
-	for k := range c.priced {
-		p.warns.addNode("cheapest_price_only", k.Type, k, "", "cheapest compared market prices only; it ignores job fees, structure and rig bonuses and owned ME")
+		detail := "cheapest has no price to compare; the node is built"
+		if r.Choice != ChoiceBuild {
+			detail = "cheapest has no build cost to compare (a price or fee is missing); the node is bought"
+		}
+		p.warns.addNode("price_missing", gn.TypeID, k, "", detail)
+		p.res.Totals.Incomplete = true
 	}
 }
 

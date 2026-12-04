@@ -148,6 +148,7 @@ type afterRef struct {
 // planner holds the state the passes of Plan share.
 type planner struct {
 	d     *Data
+	dc    *decider
 	in    PlanInput
 	g     *Graph
 	res   *PlanResult
