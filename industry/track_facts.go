@@ -1,0 +1,253 @@
+package industry
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+)
+
+// factMark is the latest mark a fact put on a step or a job. A step is
+// "done" (Quantity the units done) or "skipped"; a job is "delivered" or
+// "cancelled". At is the time of the fact that set it.
+type factMark struct {
+	State    string
+	Quantity int64
+	At       int64
+}
+
+// foldedFacts is the state the facts leave (plan 3.1): the ESI job id linked
+// to each job key, the marks on the steps (by step key) and the jobs (by job
+// key), and the indices, in the sorted list, of the facts that were ignored.
+// The maps and Ignored are never nil.
+type foldedFacts struct {
+	Links   map[string]int64
+	Steps   map[string]factMark
+	Jobs    map[string]factMark
+	Ignored []int
+}
+
+// buyStepKey and haulStepKey are the step keys of a buy and a haul step.
+func buyStepKey(t int32) string { return "buy:" + strconv.FormatInt(int64(t), 10) }
+
+func haulStepKey(t int32, from, to int64) string {
+	return "haul:" + strconv.FormatInt(int64(t), 10) + ":" + strconv.FormatInt(from, 10) + ":" + strconv.FormatInt(to, 10)
+}
+
+// foldFacts folds a project's facts over the basis list (plan 3.1, rules
+// 1-8). jobs, buy and haul are the basis plan's jobs, buy list and haul list:
+// a fact naming a job key or a step outside them is ignored. The caller's
+// facts are never written to.
+func foldFacts(facts []TrackFact, jobs []PlanJob, buy []BuyItem, haul []HaulItem) foldedFacts {
+	out := foldedFacts{Links: map[string]int64{}, Steps: map[string]factMark{}, Jobs: map[string]factMark{}, Ignored: []int{}}
+
+	// Rule 1: the facts fold in (at, id) order.
+	fs := slices.Clone(facts)
+	slices.SortStableFunc(fs, func(a, b TrackFact) int {
+		return cmp.Or(cmp.Compare(a.At, b.At), cmp.Compare(a.ID, b.ID))
+	})
+
+	inList := make(map[string]bool, len(jobs))
+	for _, j := range jobs {
+		inList[j.ID] = true
+	}
+	stepQty := map[string]int64{}
+	for _, b := range buy {
+		stepQty[buyStepKey(b.TypeID)] += b.Quantity
+	}
+	for _, h := range haul {
+		stepQty[haulStepKey(h.TypeID, h.From, h.To)] += h.Quantity
+	}
+
+	ignored := map[int]bool{}
+
+	// Rule 2: a correction voids the fact its ref names, which must be a
+	// strictly earlier fact in the sorted list (so no cycle); a correction of
+	// a correction restores the original. Walking from the last fact, a
+	// correction acts only when no later correction voided it.
+	pos := make(map[string]int, len(fs))
+	for i, f := range fs {
+		pos[f.ID] = i
+	}
+	target := make([]int, len(fs))
+	for i, f := range fs {
+		target[i] = -1
+		if f.Kind != "correction" {
+			continue
+		}
+		if k, ok := pos[f.Ref]; ok && k < i {
+			target[i] = k
+		} else {
+			ignored[i] = true
+		}
+	}
+	voided := make([]bool, len(fs))
+	for i := len(fs) - 1; i >= 0; i-- {
+		if !voided[i] && target[i] >= 0 {
+			voided[target[i]] = true
+		}
+	}
+
+	byESI := map[int64]string{}
+	markJob := func(key string, m factMark) { out.Jobs[key] = m }
+	for i, f := range fs {
+		if voided[i] || f.Kind == "correction" {
+			continue
+		}
+		// Rule 8: a job key outside the basis list is ignored.
+		if f.JobKey != "" && !inList[f.JobKey] {
+			ignored[i] = true
+			continue
+		}
+		switch f.Kind {
+		case "job_linked":
+			// Rule 3: a later link of a key replaces it; a link of an ESI job
+			// id linked to another key moves it.
+			if f.JobKey == "" || f.ESIJobID == 0 {
+				ignored[i] = true
+				continue
+			}
+			if old, ok := out.Links[f.JobKey]; ok {
+				delete(byESI, old)
+			}
+			if other, ok := byESI[f.ESIJobID]; ok {
+				delete(out.Links, other)
+			}
+			out.Links[f.JobKey] = f.ESIJobID
+			byESI[f.ESIJobID] = f.JobKey
+		case "job_unlinked":
+			// Rule 4.
+			if f.JobKey == "" {
+				ignored[i] = true
+				continue
+			}
+			if old, ok := out.Links[f.JobKey]; ok {
+				delete(byESI, old)
+				delete(out.Links, f.JobKey)
+			}
+		case "step_done_manual", "step_skipped":
+			// Rules 5 and 6: a step, or a job, never both.
+			switch {
+			case f.Step != "" && f.JobKey != "":
+				ignored[i] = true
+			case f.Step != "":
+				q, ok := stepQty[f.Step]
+				if !ok {
+					ignored[i] = true
+					continue
+				}
+				if f.Kind == "step_skipped" {
+					out.Steps[f.Step] = factMark{State: "skipped", At: f.At}
+					continue
+				}
+				if f.Quantity != nil {
+					q = *f.Quantity
+				}
+				out.Steps[f.Step] = factMark{State: "done", Quantity: q, At: f.At}
+			case f.JobKey != "":
+				if f.Kind == "step_skipped" {
+					markJob(f.JobKey, factMark{State: "cancelled", At: f.At})
+				} else {
+					markJob(f.JobKey, factMark{State: "delivered", At: f.At})
+				}
+			case f.Kind == "step_skipped" && f.NodeKey != "":
+				var nk NodeKey
+				if nk.UnmarshalText([]byte(f.NodeKey)) != nil {
+					ignored[i] = true
+					continue
+				}
+				n := 0
+				for _, j := range jobs {
+					if j.TypeID == nk.Type && j.Activity == int8(nk.Activity) {
+						markJob(j.ID, factMark{State: "cancelled", At: f.At})
+						n++
+					}
+				}
+				if n == 0 {
+					ignored[i] = true
+				}
+			default:
+				ignored[i] = true
+			}
+		case "delivered_seen":
+			// Rule 7.
+			if f.JobKey == "" {
+				ignored[i] = true
+				continue
+			}
+			markJob(f.JobKey, factMark{State: "delivered", At: f.At})
+		}
+	}
+	for i := range fs {
+		if ignored[i] {
+			out.Ignored = append(out.Ignored, i)
+		}
+	}
+	return out
+}
+
+// linkedWIP is the WIP of the linked jobs: each linked job of the list as
+// done units of its product, delivered too when a fact marked it delivered;
+// a cancelled job feeds nothing. The place stays unset (the sync owns it).
+// Nil with no link.
+func linkedWIP(jobs []PlanJob, f foldedFacts) map[string]WIPEntry {
+	var out map[string]WIPEntry
+	for _, j := range jobs {
+		if _, ok := f.Links[j.ID]; !ok {
+			continue
+		}
+		m := f.Jobs[j.ID]
+		if m.State == "cancelled" {
+			continue
+		}
+		var e WIPEntry
+		for _, o := range j.Outputs {
+			if o.TypeID == j.TypeID {
+				e.Done += o.Quantity
+			}
+		}
+		if m.State == "delivered" {
+			e.Delivered = e.Done
+		}
+		if out == nil {
+			out = map[string]WIPEntry{}
+		}
+		out[j.ID] = e
+	}
+	return out
+}
+
+// trackPlans is the basis plan and the drift plan of a Track call with the
+// links the facts made.
+func trackPlans(d *Data, in TrackInput) (*PlanResult, basisInfo, error) {
+	plan, info, _, err := trackFold(d, in)
+	return plan, info, err
+}
+
+// trackFold plans the basis with no link, folds the facts over its list,
+// then re-plans with the linked WIP: with a basis only the drift plan reads
+// it; with none (the fallback) the basis plan reads it too, so the linked
+// jobs leave its job list and become WIP.
+func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, error) {
+	plan, info, err := trackBasis(d, in, nil)
+	if err != nil {
+		return nil, info, foldedFacts{}, err
+	}
+	f := foldFacts(in.Facts, plan.Jobs, plan.BuyList, plan.HaulList)
+	linked := linkedWIP(plan.Jobs, f)
+	if linked == nil {
+		return plan, info, f, nil
+	}
+	if in.Revision.Basis == nil {
+		plan, info, err = trackBasis(d, in, linked)
+		if err != nil {
+			return nil, info, f, err
+		}
+		return plan, info, f, nil
+	}
+	live, err := livePlan(d, in, linked)
+	if err != nil {
+		return nil, info, f, err
+	}
+	info.Live = live
+	return plan, info, f, nil
+}

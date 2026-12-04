@@ -555,6 +555,11 @@ var warningSeverity = map[string]string{
 	// a basis claim above what the basis plan takes at its place and type
 	// (a type the plan does not need takes nothing).
 	"claim_beyond_demand": SeverityWarn,
+	// a Track fact the fold could not apply (plan 3.1): a correction whose
+	// ref names no earlier fact, a job key outside the basis list, a step
+	// outside the buy and haul lists, or a fact naming nothing it can mark.
+	// The detail is the fact's index in the (at, id) order, never its id.
+	"fact_ignored": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

@@ -48,6 +48,19 @@ func trackBasis(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult
 		claimWarnings(warns, in.Input.StockPlaces, b.Claims, plan.StockTaken)
 	}
 
+	live, err := livePlan(d, in, linked)
+	if err != nil {
+		return nil, info, err
+	}
+	info.Live = live
+	info.Warnings = warns.sorted()
+	return plan, info, nil
+}
+
+// livePlan is the drift plan (basisInfo.Live): the revision's input with no
+// frozen decisions and without the defaults' decisions, on the live snapshot
+// and the linked WIP.
+func livePlan(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult, error) {
 	lin := copyPlanInput(in.Input)
 	lin.Frozen = nil
 	for k, dc := range lin.Decisions {
@@ -55,13 +68,7 @@ func trackBasis(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult
 			delete(lin.Decisions, k)
 		}
 	}
-	live, err := Plan(d, lin, liveSnapshots(in, linked))
-	if err != nil {
-		return nil, info, err
-	}
-	info.Live = live
-	info.Warnings = warns.sorted()
-	return plan, info, nil
+	return Plan(d, lin, liveSnapshots(in, linked))
 }
 
 // claimWarnings checks the claims against the basis plan, whose stockTaken

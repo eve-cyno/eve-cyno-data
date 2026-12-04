@@ -12,6 +12,7 @@
   "demand_implausible": "blocking",
   "facility_activity_unsupported": "blocking",
   "facility_place_unknown": "warn",
+  "fact_ignored": "warn",
   "fee_incomplete": "blocking",
   "fee_rule_unverified": "warn",
   "implant_slot_conflict": "warn",
