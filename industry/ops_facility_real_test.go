@@ -18,6 +18,29 @@ func warnCodes(r industry.FacilityTermsRow) []string {
 	return out
 }
 
+// planProfile resolves a job's facility id the way the planner does.
+func planProfile(in industry.PlanInput, id string) industry.Facility {
+	switch id {
+	case "manufacturing":
+		return in.Manufacturing
+	case "reactions":
+		return in.Reactions
+	}
+	return in.Facilities[id]
+}
+
+// A blocked row carries no term warnings, as a blocked plan node does not.
+func TestFacilityTermsOpBlockedRowSkipsTermWarnings(t *testing.T) {
+	d := realPack(t)
+	f := industry.Facility{StructureTypeID: 35825, Security: "null", RigTypeIDs: []int32{43919, 43860}, Services: []int32{}}
+	res, err := industry.FacilityTermsOp(d, industry.FacilityTermsInput{ProductTypeID: 89607, Activity: 1, Facility: f})
+	require.NoError(t, err)
+	row := res.Rows[0]
+	require.False(t, row.CanBuild)
+	require.Contains(t, warnCodes(row), "service_missing")
+	require.NotContains(t, warnCodes(row), "rig_overlap")
+}
+
 // (a) Every job of the two-facility Nyx plan: the op with the job's facility,
 // product, activity and ME/TE gives the job's material and time blocks.
 func TestFacilityTermsOpEqualsNyxJobs(t *testing.T) {
@@ -37,10 +60,7 @@ func TestFacilityTermsOpEqualsNyxJobs(t *testing.T) {
 	r := realPlan(t, d, in)
 	kinds := map[int8]int{}
 	for _, j := range r.Jobs {
-		fac := in.Reactions
-		if p, ok := profiles[j.Facility]; ok {
-			fac = p
-		}
+		fac := planProfile(in, j.Facility)
 		res, err := industry.FacilityTermsOp(d, industry.FacilityTermsInput{ProductTypeID: j.TypeID, Activity: j.Activity,
 			Facility: fac, ME: j.ME, TE: j.TE, Skills: in.Skills, RigOverlap: in.RigOverlap})
 		require.NoError(t, err, "job %s", j.ID)

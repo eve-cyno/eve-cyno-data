@@ -661,15 +661,20 @@ func (d *Data) facilityTermsRow(in FacilityTermsInput, typeID int32) FacilityTer
 	if be == nil {
 		be = p.rigGuard(typeID, act, terms)
 	}
-	p.termWarnings(terms, gn.Key())
-	if len(fac.RigTypeIDs) > 0 && len(terms.RigTypeIDs) == 0 {
-		p.noRigWarn(typeID, act, fac)
-	}
-	if act == 1 {
-		p.timeSkillsUnsetWarn(typeID, gn.Key())
-	}
-	if be != nil {
+	// A blocked node has no job, so it carries no term warnings (as in produce).
+	if be == nil {
+		p.termWarnings(terms, gn.Key())
+		if len(fac.RigTypeIDs) > 0 && len(terms.RigTypeIDs) == 0 {
+			p.noRigWarn(typeID, act, fac)
+		}
+		if act == 1 {
+			p.timeSkillsUnsetWarn(typeID, gn.Key())
+		}
+	} else {
 		p.warns.addNode(be.code, typeID, gn.Key(), "", be.detail)
+	}
+	for n, text := range p.rules {
+		p.warns.add("rule_unverified", 0, "", n+": "+text)
 	}
 	row := FacilityTermsRow{GroupID: d.types[typeID].Group, TypeID: typeID,
 		Material: terms.MaterialBlock(), Time: terms.TimeBlock(), CanBuild: be == nil,

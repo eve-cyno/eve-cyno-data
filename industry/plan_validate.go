@@ -183,7 +183,8 @@ const (
 	// groupMolecularForgedMaterials is the product group of the formula
 	// group 4097 (Molecular-Forged): it has no known reactor, so it maps to the
 	// biochemical reactor (its rig filter covers the Molecular-Forged
-	// materials) and warns.
+	// materials) and warns. The rule is warn-only: it never blocks, with or
+	// without the module (coordinator ruling), and no other group is blamed.
 	groupMolecularForgedMaterials int32 = 4096
 )
 
@@ -243,6 +244,9 @@ func (p *planner) serviceMissing(typeID int32, act int8, fac Facility) *blockErr
 		}
 		mod, known := reactionReactor[tr.Group]
 		if !known {
+			if tr.Group != groupMolecularForgedMaterials {
+				return nil // no known reactor and no rule to blame: not judged
+			}
 			p.rules[fmt.Sprintf("reactor_group_%d", tr.Group)] = fmt.Sprintf(
 				"the reactor of a product in group %d (formula group 4097, Molecular-Forged, for group %d) is UNVERIFIED: "+
 					"the biochemical reactor %d is assumed, no other is known; the node plans whatever the services say",

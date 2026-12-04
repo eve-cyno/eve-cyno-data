@@ -96,8 +96,8 @@ func TestServicesReactorByProductGroup(t *testing.T) {
 	}
 }
 
-// Formula group 4097 (Molecular-Forged, product group 4096) maps to 45539 but is unverified: it warns and
-// still plans, with or without the module.
+// Formula group 4097 (Molecular-Forged, product group 4096) maps to 45539 but is unverified: it warns
+// (warn-only, never blocks: coordinator ruling, plan T10) and still plans, with or without the module.
 func TestServicesReactorGroup4097Unverified(t *testing.T) {
 	for _, s := range [][]int32{{}, {45539}} {
 		r := reactionPlan(t, 4096, s)
@@ -182,4 +182,34 @@ func TestActivityTaxE4Bounds(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"activityTaxE4":{"1":500},"services":[]}`), &f))
 	require.Equal(t, int64(500), f.ActivityTaxE4[1])
 	require.NotNil(t, f.Services)
+}
+
+// Any other product group outside reactionReactor is not 4096: no rule entry and no block.
+func TestServicesReactorOtherUnknownGroupSilent(t *testing.T) {
+	r := reactionPlan(t, 9999, []int32{})
+	requireNotBlocked(t, r, "service_missing", 1101)
+	require.Empty(t, ruleWarnings(r, "reactor_group_9999"), "%+v", r.Warnings)
+	require.Empty(t, ruleWarnings(r, "reactor_group_4097"), "%+v", r.Warnings)
+}
+
+// The facility-terms op reports the same rule_unverified warnings as the Plan job.
+func TestFacilityTermsOpReactorRuleMatchesPlan(t *testing.T) {
+	fac := Facility{StructureTypeID: vRefinry, Security: "null", Services: []int32{}}
+	d := reactionGroupPack(t, 4096)
+	in := miniInput(Target{1101, 1})
+	in.Reactions = fac
+	r, err := Plan(d, in, Snapshots{})
+	require.NoError(t, err)
+	want := ruleWarnings(r, "reactor_group_4096")
+	require.Len(t, want, 1)
+	res, err := FacilityTermsOp(d, FacilityTermsInput{ProductTypeID: 1101, Activity: 11, Facility: fac})
+	require.NoError(t, err)
+	var got []PlanWarning
+	for _, w := range res.Rows[0].Warnings {
+		if w.Code == "rule_unverified" && strings.HasPrefix(w.Detail, "reactor_group_4096: ") {
+			got = append(got, w)
+		}
+	}
+	require.Equal(t, want, got)
+	require.True(t, res.Rows[0].CanBuild)
 }
