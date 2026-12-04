@@ -33,14 +33,16 @@ const (
 	// jobCostBase plus its input lines (estimateProductionJobs). A request over either is a bad_request
 	// before the plan is built. The cost limit is derived from measurement against one request's share
 	// of the dataapi container (mem_limit 1g in eve-cyno-infra deploy/docker-compose.yml): at most 25%,
-	// 256 MB peak, leaving room for concurrent requests and the SDE. At cost 1.5M the worst accepted
-	// requests (Avatar buy x447, Keepstar buy x193, Nyx buy x1522) peak at 94-144 MB heap, 176-216 MB
-	// Sys, 0.5 GB allocated and under 0.6 s; at 2.0M an Avatar reached 273 MB Sys, over the share. See
-	// TestProductionChainBudgetEdge.
+	// 256 MB, and the largest accepted request keeps 25% headroom under that share (192 MB) for both
+	// its peak heap and the memory the runtime takes from the OS. At cost 1.2M the worst accepted
+	// requests (policy buy at ME 0: Avatar x358, Keepstar x154, Bane x3175, Rhea x3472, Simurgh x4012)
+	// peak at 109-177 MB heap and a 125-182 MB rise of held memory, allocate 0.46-0.51 GB and finish
+	// under 0.5 s; at 1.5M a Rhea at ME 0 peaked at 216 MB heap and an Avatar at 192 MB held, over the
+	// headroom. See TestProductionChainBudgetEdge.
 	// The process itself still needs a soft ceiling (GOMEMLIMIT) in the deployment: the budget bounds one
 	// request, not many at once.
 	maxProductionJobs = 5_000
-	maxProductionCost = 1_500_000
+	maxProductionCost = 1_200_000
 	// maxArgStringLen caps every free-text argument of get_production_chain (names, systems, rigs, skills);
 	// maxEchoLen is how much of an offending value a bad_request repeats.
 	maxArgStringLen   = 200
