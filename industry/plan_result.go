@@ -54,9 +54,14 @@ type PlanNode struct {
 	// Key is the node's identity, "<typeId>:<activity>", always set and unique
 	// in the plan. A research node uses its blueprint type and 3 or 4; a bought
 	// leaf uses activity 0. Activity repeats the activity of the key.
-	Key         NodeKey  `json:"key"`
-	Activity    int8     `json:"activity"`
-	TypeID      int32    `json:"typeId"`
+	Key      NodeKey `json:"key"`
+	Activity int8    `json:"activity"`
+	TypeID   int32   `json:"typeId"`
+	// Name, GroupID and CategoryID come from the pack's type row of TypeID
+	// (what Search returns); empty and 0 for a type the pack does not list.
+	Name        string   `json:"name"`
+	GroupID     int32    `json:"groupId"`
+	CategoryID  int32    `json:"categoryId"`
 	Kind        NodeKind `json:"kind"`
 	Depth       int      `json:"depth"`
 	Demand      int64    `json:"demand"`

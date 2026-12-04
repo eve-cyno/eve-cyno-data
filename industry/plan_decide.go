@@ -221,6 +221,7 @@ func (p *planner) decideNodes() {
 		dem := p.demand[i]
 		pn := PlanNode{Key: gn.Key(), Activity: int8(gn.Activity), TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
 			JobIDs: []string{}, MarketOnly: gn.MarketOnly, RebuildKey: gn.Rebuild}
+		p.identify(&pn)
 		left := dem
 		if gn.Kind != KindInvention && gn.Kind != KindCopy && dem <= maxDemand {
 			left = p.net(gn, &pn, dem)
@@ -236,6 +237,7 @@ func (p *planner) decideNodes() {
 			p.takes[i], p.blocked[i] = nil, true
 			pn = PlanNode{Key: gn.Key(), Activity: int8(gn.Activity), TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
 				JobIDs: []string{}, MarketOnly: gn.MarketOnly, RebuildKey: gn.Rebuild, Stock: pn.Stock, WIP: pn.WIP}
+			p.identify(&pn)
 			p.warns.addNode(be.code, gn.TypeID, gn.Key(), "", be.detail)
 			p.res.Totals.Incomplete = true
 		}
@@ -243,6 +245,14 @@ func (p *planner) decideNodes() {
 		p.res.Nodes = append(p.res.Nodes, pn)
 	}
 	p.cur = -1
+}
+
+// identify fills the name, group and category of a node from the pack's type
+// row (the source of Search).
+func (p *planner) identify(pn *PlanNode) {
+	if t, ok := p.d.Type(pn.TypeID); ok {
+		pn.Name, pn.GroupID, pn.CategoryID = t.Name, t.Group, t.Category
+	}
 }
 
 // decideNode decides one node, or says why it is blocked: dem is its demand,

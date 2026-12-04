@@ -151,10 +151,12 @@ func (p *planner) planResearch() {
 			p.buyAdd(q)
 		}
 		p.res.Jobs = append(p.res.Jobs, job)
-		p.res.Nodes = append(p.res.Nodes, PlanNode{
+		rn := PlanNode{
 			Key: NodeKey{rq.Blueprint, ActivityID(rq.Activity)}, Activity: rq.Activity, TypeID: rq.Blueprint, Kind: KindResearch, Runs: 1, UnitsPerRun: 1, JobIDs: []string{id},
 			Research: &PlanResearchInfo{Activity: rq.Activity, FromLevel: rq.FromLevel, ToLevel: rq.ToLevel},
-		})
+		}
+		p.identify(&rn)
+		p.res.Nodes = append(p.res.Nodes, rn)
 	}
 	if len(out) > 0 {
 		p.researchRules(true)
