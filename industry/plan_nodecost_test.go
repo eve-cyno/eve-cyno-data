@@ -130,13 +130,28 @@ func TestNodeCostNilWhenMissing(t *testing.T) {
 	}
 }
 
-// A node without a ladder is priced at its unit price with
-// price_top_of_book, as a buy line is.
-func TestNodeCostTopOfBookWarns(t *testing.T) {
-	r := costTree(t, costTreeSnap())
-	tob := map[int32]bool{}
-	for _, w := range warnCodes(r, "price_top_of_book") {
-		tob[w.TypeID] = true
+// A node without a ladder, or with a ladder short of its need, still gets its
+// buyCost, but price_top_of_book and price_depth_short warn only for a node
+// the plan buys (as in 1.0): here 57442 alone. 1001 (one order for its need of
+// 2) and the target 1002 are built.
+func TestNodeCostPriceWarnsOnlyBought(t *testing.T) {
+	snap := costTreeSnap()
+	snap.Prices[1001] = PriceEntry{Source: "depth", Ladder: []PriceStep{{Price: 17_000, Qty: 1, OrderID: 1}}}
+	r := costTree(t, snap)
+	require.Equal(t, ptr(int64(34_000)), nodeOf(t, r, 1001).BuyCost)
+	require.Equal(t, ptr(int64(900_000)), nodeOf(t, r, 1002).BuyCost)
+	warned := func(r *PlanResult, code string) map[int32]bool {
+		out := map[int32]bool{}
+		for _, w := range warnCodes(r, code) {
+			out[w.TypeID] = true
+		}
+		return out
 	}
-	require.Equal(t, map[int32]bool{57442: true, 1001: true, 1002: true}, tob)
+	require.Equal(t, map[int32]bool{57442: true}, warned(r, "price_top_of_book"))
+	require.Empty(t, warned(r, "price_depth_short"))
+
+	// Bought, 1001 warns: cheapest buys it at 500.00 ISK a unit.
+	r = cheapPlan(t, PriceEntry{Unit: 50_000})
+	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
+	require.Equal(t, map[int32]bool{57442: true, 1001: true}, warned(r, "price_top_of_book"))
 }

@@ -133,8 +133,8 @@ func (p *planner) buyCosts() int64 {
 func hasPrice(e PriceEntry) bool { return len(e.Ladder) > 0 || e.Unit > 0 }
 
 // priceWarns adds the warnings of one priced type (pricedCost):
-// price_top_of_book without a ladder, price_depth_short past its end. The buy
-// list and the node costs share them, so a type warns once.
+// price_top_of_book without a ladder, price_depth_short past its end. Only
+// the buy list warns, so a type warns once and only when it is bought.
 func (p *planner) priceWarns(typeID int32, e PriceEntry, short bool) {
 	if len(e.Ladder) == 0 {
 		p.warns.add("price_top_of_book", typeID, "", "no order depth; every unit is priced at the best price")

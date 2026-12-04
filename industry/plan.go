@@ -74,6 +74,12 @@ func runPass(d *Data, in PlanInput, snap Snapshots, targets []Target, piNodes ma
 	}
 	p.splitKeysUnused()
 	p.decideNodes()
+	if dcd.pass == 1 {
+		// fix reads only the jobs and the node costs, which the fees and the
+		// prices give; research, job links and the schedule do not move them.
+		p.cost()
+		return p, nil
+	}
 	p.suggestResearch()
 	p.planResearch()
 	p.linkJobs()

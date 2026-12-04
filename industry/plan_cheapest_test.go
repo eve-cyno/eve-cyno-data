@@ -328,3 +328,63 @@ func TestCheapestConsumerTakesChosenCost(t *testing.T) {
 		require.Less(t, *n.BuildCost, *n.BuyCost, "decision %q", dec)
 	}
 }
+
+// cheapest_unstable compares a bought leaf exactly: buy2 x left1 < B1 x left2,
+// not against its rounded pass-2 buildCost. Pass 1 bought 4 units at 5 each
+// (20) against a buildCost of 21; pass 2 needs 1 at 5. The rounded buildCost
+// HalfUp(21 / 4) = 5 would read as a tie (build) and warn; exactly 5 x 4 = 20
+// < 21 x 1, so buying stays cheaper and nothing warns. At 19 it would flip.
+func TestCheapestUnstableExact(t *testing.T) {
+	for _, tc := range []struct {
+		b1   int64
+		warn bool
+	}{{21, false}, {19, true}} {
+		k := key1001
+		p := &planner{
+			g:       &Graph{Nodes: []GraphNode{{Kind: KindLeaf, TypeID: 1001, Rebuild: &k}}},
+			res:     &PlanResult{Nodes: []PlanNode{{Kind: KindLeaf, TypeID: 1001, BuyCost: ptr(int64(5)), BuildCost: ptr(int64(5))}}},
+			warns:   warnSet{},
+			left:    []int64{1},
+			blocked: []bool{false},
+			dc: &decider{pass: 2, fixed: map[NodeKey]pick{k: {buy: true}},
+				prior: map[NodeKey]priorCost{k: {build: ptr(tc.b1), left: 4}}},
+		}
+		p.unstable()
+		got := 0
+		for _, w := range p.warns.sorted() {
+			if w.Code == "cheapest_unstable" {
+				got++
+			}
+		}
+		require.Equal(t, tc.warn, got == 1, "B1 %d", tc.b1)
+	}
+}
+
+// Pass 1 needs only the jobs and the node costs: it plans no research, links
+// no jobs and runs no schedule. The full plan does all three.
+func TestCheapestPassOneIsLight(t *testing.T) {
+	snap := costTreeSnap()
+	in := miniInput(Target{1002, 1})
+	in.Manufacturing = Facility{Security: "high", SystemID: costSystem}
+	in.DefaultPolicy = PolicyCheapest
+	in.Research = []ResearchRequest{{Blueprint: 2001, Activity: 4, FromLevel: 0, ToLevel: 1}}
+	d := costPack(t, 100, func(tree map[string]any) {
+		act := activityOf(blueprintOf(tree, 2002), 1)
+		act["Mats"] = append(act["Mats"].([]any), map[string]any{"Type": 1001.0, "N": 2.0})
+	})
+	targets, err := mergeTargets(in.Targets)
+	require.NoError(t, err)
+	dcd := newDecider(in, targets)
+	dcd.pass = 1
+	p, err := runPass(d, in, snap, targets, nil, dcd)
+	require.NoError(t, err)
+	require.Equal(t, ptr(int64(205_001)), nodeOf(t, p.res, 1001).BuildCost)
+	require.Nil(t, p.ready, "no job links")
+	require.Nil(t, p.res.CriticalPath, "no schedule")
+	require.Len(t, p.res.Nodes, len(p.g.Nodes), "no research node")
+
+	r, err := Plan(d, in, snap)
+	require.NoError(t, err)
+	require.NotNil(t, r.CriticalPath)
+	require.Len(t, jobsOf(r, 2001), 1, "the research job")
+}

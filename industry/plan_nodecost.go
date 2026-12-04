@@ -12,8 +12,9 @@ import (
 // the buy list are priced, so it reads both.
 //
 // BuyCost is the node's net need (its demand less the stock and WIP that meet
-// it) priced on the market ladder (pricedCost, with the buy list's
-// price_top_of_book and price_depth_short).
+// it) priced on the market ladder (pricedCost). It adds no warning:
+// price_top_of_book and price_depth_short come from the buy list, so only a
+// node the plan buys warns (as in 1.0), not a built node or a target.
 //
 // BuildCost is computed bottom-up (the graph puts a consumer before its
 // inputs): the fees of the node's jobs, plus, for every node it pushed demand
@@ -104,7 +105,14 @@ func (p *planner) unstable() {
 		if !ok || f.fallback || p.blocked[i] || n.BuildCost == nil || n.BuyCost == nil {
 			continue
 		}
-		if now := cheapestBuy(n.BuildCost, n.BuyCost); now != f.buy {
+		now := cheapestBuy(n.BuildCost, n.BuyCost)
+		if pc := p.dc.prior[k]; gn.Kind == KindLeaf && pc.build != nil && pc.left > 0 {
+			// A bought leaf compares exactly, not on its rounded BuildCost:
+			// buy2 / left2 < B1 / left1, that is buy2 x left1 < B1 x left2.
+			lhs := new(big.Int).Mul(bi(*n.BuyCost), bi(pc.left))
+			now = lhs.Cmp(new(big.Int).Mul(bi(*pc.build), bi(p.left[i]))) < 0
+		}
+		if now != f.buy {
 			kept, other := "build", "buy"
 			if f.buy {
 				kept, other = "buy", "build"
@@ -127,12 +135,11 @@ func (p *planner) nodeBuyCost(i int) *int64 {
 	if !has || !hasPrice(e) {
 		return nil
 	}
-	v, short, ok := pricedCost(e, p.left[i])
+	v, _, ok := pricedCost(e, p.left[i])
 	if !ok {
 		p.nodeOverflow(*n, "buying the node's need")
 		return nil
 	}
-	p.priceWarns(n.TypeID, e, short)
 	return &v
 }
 
@@ -240,7 +247,8 @@ func (p *planner) researchBuildCost(i int, jobAt map[string]int) *int64 {
 			if !has || !hasPrice(e) {
 				return nil
 			}
-			v, short, ok := pricedCost(e, q.Quantity)
+			// The materials are on the buy list, which warns their prices.
+			v, _, ok := pricedCost(e, q.Quantity)
 			if ok {
 				sum, ok = addChecked(sum, v)
 			}
@@ -248,7 +256,6 @@ func (p *planner) researchBuildCost(i int, jobAt map[string]int) *int64 {
 				p.nodeOverflow(n, "the research node's materials")
 				return nil
 			}
-			p.priceWarns(q.TypeID, e, short)
 		}
 	}
 	return &sum
