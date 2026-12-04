@@ -70,7 +70,18 @@ func (p *planner) addDemand(k int, n int64, what string) *blockErr {
 	}
 	p.undo = append(p.undo, undoRec{k, p.demand[k]})
 	p.demand[k] = s
+	if p.cur >= 0 && p.cur < len(p.takes) && n > 0 {
+		p.takes[p.cur] = append(p.takes[p.cur], take{node: k, qty: n})
+	}
 	return nil
+}
+
+// take is one demand edge: the node whose demand a consumer added to and the
+// quantity. The node cost pass (nodeCosts) shares the producer's cost out by
+// them.
+type take struct {
+	node int
+	qty  int64
 }
 
 // demandAdd adds a job input to the demand of its node. A type outside byType
@@ -181,6 +192,14 @@ type planner struct {
 	// undo journals the demand changes of the node being decided, so a
 	// blocked node pushes no demand (decideNodes rolls them back).
 	undo []undoRec
+	// cur is the graph node decideNodes is deciding, -1 outside it; takes are
+	// the demand edges each graph node pushed (addDemand), left the need of
+	// each one after stock and WIP, and blocked whether it was blocked. The
+	// node cost pass reads them.
+	cur     int
+	takes   [][]take
+	left    []int64
+	blocked []bool
 	// asg is PlanInput.Assign parsed (validate checked it); facilityFor
 	// reads it.
 	asg assignment
@@ -203,6 +222,10 @@ func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {
 		copySizes: map[int32][]int64{},
 		buy:       map[int32]int64{},
 		nodeJobs:  make([][]string, len(g.Nodes)),
+		cur:       -1,
+		takes:     make([][]take, len(g.Nodes)),
+		left:      make([]int64, len(g.Nodes)),
+		blocked:   make([]bool, len(g.Nodes)),
 		rules:     map[string]string{"material_tie": "round(x, 2) in the material rule uses " + string(RuleTie)},
 	}
 	// validate has rejected an Assign that does not parse.

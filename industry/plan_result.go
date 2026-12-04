@@ -79,6 +79,16 @@ type PlanNode struct {
 	Invention *PlanInventionInfo `json:"invention,omitempty"`
 	Blueprint *PlanBlueprint     `json:"blueprint,omitempty"`
 	Research  *PlanResearchInfo  `json:"research,omitempty"`
+	// BuildCost is what building the node costs, in hundredths of ISK: the
+	// fees of its jobs plus each input at the cost its producer node chose
+	// (its BuildCost when built, its BuyCost when bought), times the share of
+	// that node's demand this node takes, rounded half up. Nil for a node that
+	// is bought or blocked, or when a fee or price it needs is missing.
+	BuildCost *int64 `json:"buildCost,omitempty"`
+	// BuyCost is what buying the node's net need (demand less stock and WIP)
+	// costs on the market ladder, in hundredths of ISK. Nil without a price, and
+	// for invention, copy, research and blocked nodes.
+	BuyCost *int64 `json:"buyCost,omitempty"`
 }
 
 // PlanResearchInfo is the research block of a research node: the activity (3

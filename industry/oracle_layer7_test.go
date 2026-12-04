@@ -398,3 +398,39 @@ func TestRealPlanGoldens(t *testing.T) {
 	ish0 := realPlan(t, d, base(industry.PIPlanned, industry.Target{TypeID: 12005, Quantity: 1}))
 	cross("ishtar-me0-schematic-cycles", 681, ish0.Totals.SchematicCycles)
 }
+
+// TestLayer7BuyCost prices every node type of the five golden plans at 1.00
+// ISK (top of book) and checks that every node a market can sell, the leaves
+// and the built types, has a buyCost: its net need at that price. Invention,
+// copy and research nodes make blueprints and research, not market goods, and
+// have none.
+func TestLayer7BuyCost(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	for _, c := range layer7Cases() {
+		t.Run(c.name, func(t *testing.T) {
+			bare := realPlan(t, d, c.in)
+			prices := map[int32]industry.PriceEntry{}
+			for _, n := range bare.Nodes {
+				prices[n.TypeID] = industry.PriceEntry{Unit: 100}
+			}
+			r, err := industry.Plan(d, c.in, industry.Snapshots{Prices: prices})
+			require.NoError(t, err)
+			require.Equal(t, len(bare.Nodes), len(r.Nodes), "prices do not change the graph")
+			priced := 0
+			for _, n := range r.Nodes {
+				switch n.Kind {
+				case industry.KindInvention, industry.KindCopy, industry.KindResearch:
+					require.Nil(t, n.BuyCost, "%s", n.Key)
+					continue
+				}
+				require.NotNil(t, n.BuyCost, "%s", n.Key)
+				net := n.Demand - n.Stock - n.WIP
+				require.Equal(t, net*100, *n.BuyCost, "%s", n.Key)
+				priced++
+			}
+			require.Positive(t, priced)
+		})
+	}
+}

@@ -58,6 +58,7 @@ func (p *planner) cost() {
 	if buyOn {
 		c.Buy = p.buyCosts()
 	}
+	p.nodeCosts()
 	total, ok := addChecked(c.Buy, c.Fees)
 	if !ok {
 		p.warns.add("int64_overflow", 0, "", "the plan's total cost does not fit int64; no total")
@@ -103,7 +104,7 @@ func (p *planner) buyCosts() int64 {
 	for i := range p.res.BuyList {
 		it := &p.res.BuyList[i]
 		e, has := p.snap.Prices[it.TypeID]
-		if !has || (len(e.Ladder) == 0 && e.Unit <= 0) {
+		if !has || !hasPrice(e) {
 			p.warns.add("price_missing", it.TypeID, "", "no market price; the item is left out of the cost")
 			p.res.Totals.Incomplete = true
 			continue
@@ -114,12 +115,7 @@ func (p *planner) buyCosts() int64 {
 			p.res.Totals.Incomplete = true
 			continue
 		}
-		if len(e.Ladder) == 0 {
-			p.warns.add("price_top_of_book", it.TypeID, "", "no order depth; every unit is priced at the best price")
-		}
-		if short {
-			p.warns.add("price_depth_short", it.TypeID, "", "the order depth is short of the quantity; the rest is priced at the last order's price")
-		}
+		p.priceWarns(it.TypeID, e, short)
 		s, ok := addChecked(sum, v)
 		if !ok {
 			p.warns.add("int64_overflow", it.TypeID, "", "the buy total does not fit int64; the item is left out of the cost")
@@ -130,6 +126,22 @@ func (p *planner) buyCosts() int64 {
 		it.Cost = &v
 	}
 	return sum
+}
+
+// hasPrice reports whether a price entry prices anything: a ladder, or a unit
+// price above zero.
+func hasPrice(e PriceEntry) bool { return len(e.Ladder) > 0 || e.Unit > 0 }
+
+// priceWarns adds the warnings of one priced type (pricedCost):
+// price_top_of_book without a ladder, price_depth_short past its end. The buy
+// list and the node costs share them, so a type warns once.
+func (p *planner) priceWarns(typeID int32, e PriceEntry, short bool) {
+	if len(e.Ladder) == 0 {
+		p.warns.add("price_top_of_book", typeID, "", "no order depth; every unit is priced at the best price")
+	}
+	if short {
+		p.warns.add("price_depth_short", typeID, "", "the order depth is short of the quantity; the rest is priced at the last order's price")
+	}
 }
 
 // pricedCost is the cost of qty units at a price entry. With a ladder it walks

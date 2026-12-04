@@ -189,11 +189,13 @@ func (p *planner) decideNodes() {
 		}
 		jobs, deps, totals := len(p.res.Jobs), len(p.deps), p.res.Totals
 		p.undo = p.undo[:0]
+		p.cur, p.left[i] = i, left
 		if be := p.decideNode(gn, &pn, dem, left); be != nil {
 			p.res.Jobs = p.res.Jobs[:jobs]
 			p.deps = p.deps[:deps]
 			p.res.Totals = totals
 			p.rollbackDemand()
+			p.takes[i], p.blocked[i] = nil, true
 			pn = PlanNode{Key: gn.Key(), Activity: int8(gn.Activity), TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
 				JobIDs: []string{}, MarketOnly: gn.MarketOnly, RebuildKey: gn.Rebuild, Stock: pn.Stock, WIP: pn.WIP}
 			p.warns.addNode(be.code, gn.TypeID, gn.Key(), "", be.detail)
@@ -202,6 +204,7 @@ func (p *planner) decideNodes() {
 		p.nodeJobs[i] = pn.JobIDs
 		p.res.Nodes = append(p.res.Nodes, pn)
 	}
+	p.cur = -1
 }
 
 // decideNode decides one node, or says why it is blocked: dem is its demand,
