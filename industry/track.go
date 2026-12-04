@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -31,7 +32,8 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	for _, i := range folded.Ignored {
 		warns.add("fact_ignored", 0, "", "fact "+strconv.Itoa(i))
 	}
-	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings} {
+	states := jobStates(info.Jobs, match.Links, folded, in.Jobs, in.Now)
+	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings, states.Warnings} {
 		for _, w := range ws {
 			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
 		}
@@ -40,10 +42,10 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		EngineVersion: EngineVersion,
 		Rev:           in.Revision.Rev,
 		Plan:          *plan,
-		Jobs:          []TrackJobState{},
+		Jobs:          states.States,
 		Steps:         []TrackStep{},
 		Next:          []TrackNext{},
-		Record:        nonNil(match.Records),
+		Record:        trackRecords(info.Jobs, match.Records, states.Records),
 		Ask:           nonNil(match.Asks),
 		InsideJobs:    []TrackInside{},
 		Drift:         []TrackDrift{},
@@ -53,6 +55,24 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		StockAsOf:     in.StockAsOf,
 		JobsAsOf:      in.JobsAsOf,
 	}, nil
+}
+
+// trackRecords is the matching's records and the states' records in one
+// list, by the job's place in the list; one job's link comes before what its
+// row showed (stable). Never nil.
+func trackRecords(jobs []PlanJob, lists ...[]TrackRecord) []TrackRecord {
+	at := make(map[string]int, len(jobs))
+	for i, j := range jobs {
+		at[j.ID] = i
+	}
+	out := []TrackRecord{}
+	for _, l := range lists {
+		out = append(out, l...)
+	}
+	slices.SortStableFunc(out, func(a, b TrackRecord) int {
+		return cmp.Compare(at[a.JobKey], at[b.JobKey])
+	})
+	return out
 }
 
 // copyNested copies a map of maps (stock, indices).
@@ -429,16 +449,22 @@ type TrackOptions struct {
 // TrackResult is the derived view of one project. Every list is on the wire,
 // empty when there is nothing.
 type TrackResult struct {
-	EngineVersion string          `json:"engineVersion"`
-	Rev           int64           `json:"rev"`
-	Plan          PlanResult      `json:"plan"`       // the basis plan; its jobs are the fixed list
-	Jobs          []TrackJobState `json:"jobs"`       // one per basis job, in Plan.Jobs order
-	Steps         []TrackStep     `json:"steps"`      // buy then haul steps
-	Next          []TrackNext     `json:"next"`       // the ordered list of 10.5
-	Record        []TrackRecord   `json:"record"`     // facts the caller should record
-	Ask           []TrackAsk      `json:"ask"`        // "Is this your job?"
-	InsideJobs    []TrackInside   `json:"insideJobs"` // unmatched running jobs, input estimate
-	Drift         []TrackDrift    `json:"drift"`      // node-level difference to the live plan
+	EngineVersion string     `json:"engineVersion"`
+	Rev           int64      `json:"rev"`
+	Plan          PlanResult `json:"plan"` // the basis plan; its jobs are the fixed list
+	// Jobs is one state per job of the list facts and matching work on, in
+	// its order: Plan.Jobs with a basis; in the fallback the jobs planned
+	// before the links, so a linked job that left Plan.Jobs for
+	// Plan.CoveredJobs keeps its state. State "" is a job no link and no fact
+	// decided, open until the netting makes it planned, blocked or
+	// materials_ready.
+	Jobs       []TrackJobState `json:"jobs"`
+	Steps      []TrackStep     `json:"steps"`      // buy then haul steps
+	Next       []TrackNext     `json:"next"`       // the ordered list of 10.5
+	Record     []TrackRecord   `json:"record"`     // facts the caller should record
+	Ask        []TrackAsk      `json:"ask"`        // "Is this your job?"
+	InsideJobs []TrackInside   `json:"insideJobs"` // unmatched running jobs, input estimate
+	Drift      []TrackDrift    `json:"drift"`      // node-level difference to the live plan
 	// ClaimsOpen are the basis claims less the inputs this project's linked
 	// started jobs took (floor 0), sorted by place then type (ruling C12): the
 	// stock the project still reserves.

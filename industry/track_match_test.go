@@ -2,6 +2,7 @@ package industry
 
 import (
 	"math/rand/v2"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -489,7 +490,7 @@ func TestTrackMatchPassKeysFallback(t *testing.T) {
 	in.Facts = []TrackFact{linked("f1", 2_000, "1001:1:3", 77)}
 	plan, info, _, _, err := trackFold(d, in)
 	require.NoError(t, err)
-	require.Equal(t, "1001:1:4", plan.Jobs[0].ID)
+	require.Equal(t, "1001:1:1", plan.Jobs[0].ID, "the fallback plan carries the pass-1 keys")
 	want := map[string]string{"1001:1:4": "1001:1:1", "1001:1:5": "1001:1:2"}
 	for k := int64(6); k <= 13; k++ {
 		want["1001:1:"+itoa(k)] = "1001:1:" + itoa(k-2)
@@ -509,4 +510,103 @@ func TestTrackMatchPassKeysFallback(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, plan.Jobs, info.Jobs)
 	require.Nil(t, info.KeyOf)
+}
+
+// relabelPlan renames the pass-2 jobs to their pass-1 keys everywhere the
+// plan names a job, and gives a pass-2 job with no pass-1 key a fresh one
+// past every pass-1 ordinal of its node, in ordinal order.
+func TestTrackRelabelPlan(t *testing.T) {
+	pass1 := []PlanJob{mjob("1001:1:1", 1001, 1, 2001, 40, ""), mjob("1001:1:2", 1001, 1, 2001, 40, ""),
+		mjob("1001:1:3", 1001, 1, 2001, 40, ""), mjob("2001:1:1", 2001, 1, 2201, 1, "")}
+	linked := map[string]WIPEntry{"1001:1:2": {Done: 40}}
+	pass2 := []PlanJob{mjob("1001:1:4", 1001, 1, 2001, 40, ""), mjob("1001:1:5", 1001, 1, 2001, 40, ""),
+		mjob("1001:1:6", 1001, 1, 2001, 40, ""), mjob("1001:1:7", 1001, 1, 2001, 40, ""),
+		mjob("2001:1:1", 2001, 1, 2201, 1, ""), mjob("3001:1:2", 3001, 1, 2301, 1, "")}
+	pass2[4].Needs = []Need{{Node: "1001:1", Through: 3}}
+	plan := &PlanResult{
+		Jobs: pass2,
+		Nodes: []PlanNode{{JobIDs: []string{"1001:1:4", "1001:1:5", "1001:1:6", "1001:1:7"}},
+			{JobIDs: []string{"2001:1:1"}}, {JobIDs: []string{"3001:1:2"}}},
+		CriticalPath: []string{"1001:1:7", "2001:1:1"},
+		CoveredJobs:  []PlanCoveredJob{{ID: "1001:1:2"}},
+		Warnings: []PlanWarning{
+			{Code: "fee_incomplete", JobID: "1001:1:7"}, {Code: "fee_incomplete", JobID: "1001:1:4"},
+			{Code: "basis_missing"},
+		},
+	}
+	keyOf := passKeys(pass1, pass2, linked)
+	require.Equal(t, map[string]string{"1001:1:4": "1001:1:1", "1001:1:5": "1001:1:3", "2001:1:1": "2001:1:1"}, keyOf)
+	relabelPlan(plan, pass1, keyOf)
+	require.Equal(t, []string{"1001:1:1", "1001:1:3", "1001:1:4", "1001:1:5", "2001:1:1", "3001:1:1"}, planJobIDs(plan))
+	require.Equal(t, []Need{{Node: "1001:1", Through: 3}}, plan.Jobs[4].Needs, "the job order and the prefixes stay")
+	require.Equal(t, [][]string{{"1001:1:1", "1001:1:3", "1001:1:4", "1001:1:5"}, {"2001:1:1"}, {"3001:1:1"}},
+		[][]string{plan.Nodes[0].JobIDs, plan.Nodes[1].JobIDs, plan.Nodes[2].JobIDs})
+	require.Equal(t, []string{"1001:1:5", "2001:1:1"}, plan.CriticalPath)
+	require.Equal(t, []PlanWarning{{Code: "basis_missing"}, {Code: "fee_incomplete", JobID: "1001:1:1"},
+		{Code: "fee_incomplete", JobID: "1001:1:5"}}, plan.Warnings)
+	require.Equal(t, []PlanCoveredJob{{ID: "1001:1:2"}}, plan.CoveredJobs)
+
+	// No mapping (a basis, or no link) leaves the plan as it is.
+	before := planJobIDs(plan)
+	relabelPlan(plan, pass1, nil)
+	require.Equal(t, before, planJobIDs(plan))
+}
+
+// In the fallback every key Track hands out (a state, a record, an ask) is a
+// job of the returned plan with the same node, or a linked job it covers;
+// no plan job reuses a linked key, and every plan job is an unlinked pass-1
+// job or a fresh key past the pass-1 ordinals.
+func TestTrackFallbackKeysInPlan(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	in.Revision.Basis = nil
+	in.Facts = []TrackFact{linked("f1", 2_000, "1001:1:3", 77)}
+	in.Jobs = append(in.Jobs, mfg(90, 40), mfg(91, 40))
+	in.Input.Manufacturing.PlaceID = placeA
+	r, err := Track(d, in)
+	require.NoError(t, err)
+	_, info, _, _, err := trackFold(d, in)
+	require.NoError(t, err)
+	require.NotNil(t, info.KeyOf)
+	node := func(id string) string { return id[:strings.LastIndexByte(id, ':')] }
+
+	inPlan := map[string]bool{}
+	for _, j := range r.Plan.Jobs {
+		inPlan[j.ID] = true
+	}
+	covered := map[string]bool{}
+	for _, c := range r.Plan.CoveredJobs {
+		covered[c.ID] = true
+	}
+	pass1 := map[string]bool{}
+	maxOrd := map[string]int64{}
+	for _, j := range info.Jobs {
+		pass1[j.ID] = true
+		maxOrd[node(j.ID)] = max(maxOrd[node(j.ID)], ordinalOf(j.ID))
+	}
+	keys := []string{}
+	for _, s := range r.Jobs {
+		keys = append(keys, s.ID)
+		if s.ESIJobID == 0 {
+			require.True(t, inPlan[s.ID], "open job %s is a plan job", s.ID)
+		}
+	}
+	for _, rc := range r.Record {
+		keys = append(keys, rc.JobKey)
+	}
+	for _, a := range r.Ask {
+		keys = append(keys, a.JobKey)
+	}
+	require.NotEmpty(t, r.Record, "the fixture links by match too")
+	for _, k := range keys {
+		require.True(t, inPlan[k] || covered[k], "key %s is in the plan", k)
+	}
+	require.True(t, covered["1001:1:3"])
+	for _, j := range r.Plan.Jobs {
+		require.False(t, covered[j.ID], "plan job %s reuses a linked key", j.ID)
+		if !pass1[j.ID] {
+			require.Greater(t, ordinalOf(j.ID), maxOrd[node(j.ID)], "fresh key %s", j.ID)
+		}
+	}
+	require.Len(t, r.Jobs, len(info.Jobs), "one state per pass-1 job")
 }

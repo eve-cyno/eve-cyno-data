@@ -692,7 +692,69 @@
       "reactions": 1
     }
   },
-  "jobs": [],
+  "jobs": [
+    {
+      "id": "1001:1:1",
+      "state": "running",
+      "esiJobId": 102,
+      "linkedBy": "fact",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:2",
+      "state": "running",
+      "esiJobId": 104,
+      "linkedBy": "match",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:3",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:4",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:5",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:6",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:7",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:8",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:9",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:10",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1101:11:1",
+      "state": "running",
+      "esiJobId": 106,
+      "linkedBy": "match",
+      "slack": 0
+    }
+  ],
   "steps": [],
   "next": [],
   "record": [

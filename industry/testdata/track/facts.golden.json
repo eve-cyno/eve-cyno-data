@@ -35,6 +35,8 @@
         "produced": 387,
         "surplus": 0,
         "jobIds": [
+          "1001:1:1",
+          "1001:1:2",
           "1001:1:4",
           "1001:1:5",
           "1001:1:6",
@@ -42,9 +44,7 @@
           "1001:1:8",
           "1001:1:9",
           "1001:1:10",
-          "1001:1:11",
-          "1001:1:12",
-          "1001:1:13"
+          "1001:1:11"
         ],
         "me": 9,
         "te": 0
@@ -68,6 +68,96 @@
       }
     ],
     "jobs": [
+      {
+        "id": "1001:1:1",
+        "typeId": 1001,
+        "activity": 1,
+        "blueprintTypeId": 2001,
+        "runs": 40,
+        "me": 9,
+        "te": 0,
+        "inputs": [
+          {
+            "typeId": 3001,
+            "quantity": 6298
+          }
+        ],
+        "outputs": [
+          {
+            "typeId": 1001,
+            "quantity": 40
+          }
+        ],
+        "material": {
+          "me": 9,
+          "structureE4": 10000,
+          "securityE4": 10000,
+          "rigs": [],
+          "rigOverlap": "multiply",
+          "rigFactorsE10": []
+        },
+        "time": {
+          "te": 0,
+          "skillsE4": [
+            10000
+          ],
+          "structureE4": 10000,
+          "securityE4": 10000,
+          "rigs": [],
+          "rigOverlap": "multiply",
+          "rigFactorsE10": []
+        },
+        "seconds": 24000,
+        "facility": "manufacturing",
+        "needs": [],
+        "start": 0,
+        "end": 24000
+      },
+      {
+        "id": "1001:1:2",
+        "typeId": 1001,
+        "activity": 1,
+        "blueprintTypeId": 2001,
+        "runs": 40,
+        "me": 9,
+        "te": 0,
+        "inputs": [
+          {
+            "typeId": 3001,
+            "quantity": 6298
+          }
+        ],
+        "outputs": [
+          {
+            "typeId": 1001,
+            "quantity": 40
+          }
+        ],
+        "material": {
+          "me": 9,
+          "structureE4": 10000,
+          "securityE4": 10000,
+          "rigs": [],
+          "rigOverlap": "multiply",
+          "rigFactorsE10": []
+        },
+        "time": {
+          "te": 0,
+          "skillsE4": [
+            10000
+          ],
+          "structureE4": 10000,
+          "securityE4": 10000,
+          "rigs": [],
+          "rigOverlap": "multiply",
+          "rigFactorsE10": []
+        },
+        "seconds": 24000,
+        "facility": "manufacturing",
+        "needs": [],
+        "start": 0,
+        "end": 24000
+      },
       {
         "id": "1001:1:4",
         "typeId": 1001,
@@ -388,96 +478,6 @@
         "typeId": 1001,
         "activity": 1,
         "blueprintTypeId": 2001,
-        "runs": 40,
-        "me": 9,
-        "te": 0,
-        "inputs": [
-          {
-            "typeId": 3001,
-            "quantity": 6298
-          }
-        ],
-        "outputs": [
-          {
-            "typeId": 1001,
-            "quantity": 40
-          }
-        ],
-        "material": {
-          "me": 9,
-          "structureE4": 10000,
-          "securityE4": 10000,
-          "rigs": [],
-          "rigOverlap": "multiply",
-          "rigFactorsE10": []
-        },
-        "time": {
-          "te": 0,
-          "skillsE4": [
-            10000
-          ],
-          "structureE4": 10000,
-          "securityE4": 10000,
-          "rigs": [],
-          "rigOverlap": "multiply",
-          "rigFactorsE10": []
-        },
-        "seconds": 24000,
-        "facility": "manufacturing",
-        "needs": [],
-        "start": 0,
-        "end": 24000
-      },
-      {
-        "id": "1001:1:12",
-        "typeId": 1001,
-        "activity": 1,
-        "blueprintTypeId": 2001,
-        "runs": 40,
-        "me": 9,
-        "te": 0,
-        "inputs": [
-          {
-            "typeId": 3001,
-            "quantity": 6298
-          }
-        ],
-        "outputs": [
-          {
-            "typeId": 1001,
-            "quantity": 40
-          }
-        ],
-        "material": {
-          "me": 9,
-          "structureE4": 10000,
-          "securityE4": 10000,
-          "rigs": [],
-          "rigOverlap": "multiply",
-          "rigFactorsE10": []
-        },
-        "time": {
-          "te": 0,
-          "skillsE4": [
-            10000
-          ],
-          "structureE4": 10000,
-          "securityE4": 10000,
-          "rigs": [],
-          "rigOverlap": "multiply",
-          "rigFactorsE10": []
-        },
-        "seconds": 24000,
-        "facility": "manufacturing",
-        "needs": [],
-        "start": 0,
-        "end": 24000
-      },
-      {
-        "id": "1001:1:13",
-        "typeId": 1001,
-        "activity": 1,
-        "blueprintTypeId": 2001,
         "runs": 27,
         "me": 9,
         "te": 0,
@@ -549,7 +549,7 @@
     ],
     "makespan": 24000,
     "criticalPath": [
-      "1001:1:4"
+      "1001:1:1"
     ],
     "slotLoad": {
       "manufacturing": [
@@ -589,7 +589,66 @@
       "1001:1:3": 40
     }
   },
-  "jobs": [],
+  "jobs": [
+    {
+      "id": "1001:1:1",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:2",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:3",
+      "state": "delivered",
+      "esiJobId": 77,
+      "linkedBy": "fact",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:4",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:5",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:6",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:7",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:8",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:9",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:10",
+      "state": "",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:11",
+      "state": "cancelled",
+      "action": "restart",
+      "slack": 0
+    }
+  ],
   "steps": [],
   "next": [],
   "record": [],

@@ -73,3 +73,32 @@ func TestTrackMatchGolden(t *testing.T) {
 		})
 	}
 }
+
+// TestTrackStatesGolden runs Track on a revision with a basis whose eleven
+// jobs cover the job states of plan 3.3 rows 1-4: fact links to an active,
+// a paused (past endAt), a ready, an active past its endAt, a delivered, a
+// cancelled and a reverted row; a link whose row is gone (running,
+// linked_job_missing) and one kept by a delivered_seen fact (delivered, no
+// warning); a skipped job; and an open job a row of other runs asks about.
+// Rewrite with -update -run TestTrackStatesGolden.
+func TestTrackStatesGolden(t *testing.T) {
+	d := miniPack(t, "mini.json")
+	dir := filepath.Join("testdata", "track")
+	raw, err := os.ReadFile(filepath.Join(dir, "states.json"))
+	require.NoError(t, err)
+	var in industry.TrackInput
+	require.NoError(t, json.Unmarshal(raw, &in))
+	r, err := industry.Track(d, in)
+	require.NoError(t, err)
+	got, err := json.MarshalIndent(r, "", "  ")
+	require.NoError(t, err)
+	got = append(got, '\n')
+	path := filepath.Join(dir, "states.golden.json")
+	if *update {
+		require.NoError(t, os.WriteFile(path, got, 0o644))
+		return
+	}
+	want, err := os.ReadFile(path)
+	require.NoError(t, err, "missing %s: run with -update -run TestTrackStatesGolden", path)
+	require.Equal(t, string(want), string(got))
+}

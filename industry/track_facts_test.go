@@ -3,6 +3,8 @@ package industry
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -183,7 +185,7 @@ func TestTrackFactsRule6Skipped(t *testing.T) {
 		{"job", []TrackFact{skip("s", 3, "", j2, "")},
 			folded(nil, nil, map[string]factMark{j2: cancelled(3)})},
 		{"node", []TrackFact{skip("s", 3, "", "", "1001:1")},
-			folded(nil, nil, map[string]factMark{j1: cancelled(3), j2: cancelled(3)})},
+			folded(nil, nil, map[string]factMark{j1: {State: "cancelled", At: 3, Node: true}, j2: {State: "cancelled", At: 3, Node: true}})},
 		{"job key wins over node key", []TrackFact{skip("s", 3, "", j2, "2001:1")},
 			folded(nil, nil, map[string]factMark{j2: cancelled(3)})},
 		{"node with no job", []TrackFact{skip("s", 3, "", "", "1001:11")}, folded(nil, nil, nil, 0)},
@@ -340,14 +342,12 @@ func TestTrackFactsDeterministic(t *testing.T) {
 		return b
 	}
 	want := enc(base)
-	perms := [][]int{{6, 5, 4, 3, 2, 1, 0}, {3, 0, 6, 1, 5, 2, 4}, {1, 0, 2, 4, 3, 6, 5}}
-	for _, p := range perms {
-		in := trackInput()
-		in.Facts = make([]TrackFact, len(p))
-		for i, k := range p {
-			in.Facts[i] = base.Facts[k]
-		}
-		in.Jobs[0], in.Jobs[1] = in.Jobs[1], in.Jobs[0]
-		require.Equal(t, string(want), string(enc(in)), "facts order %v", p)
+	rng := rand.New(rand.NewPCG(7, 8))
+	for range 20 {
+		in := base
+		in.Facts, in.Jobs = slices.Clone(base.Facts), slices.Clone(base.Jobs)
+		rng.Shuffle(len(in.Facts), func(i, k int) { in.Facts[i], in.Facts[k] = in.Facts[k], in.Facts[i] })
+		rng.Shuffle(len(in.Jobs), func(i, k int) { in.Jobs[i], in.Jobs[k] = in.Jobs[k], in.Jobs[i] })
+		require.Equal(t, string(want), string(enc(in)))
 	}
 }

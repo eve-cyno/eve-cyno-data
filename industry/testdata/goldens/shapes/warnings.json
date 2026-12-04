@@ -23,6 +23,7 @@
   "invention_probability_zero": "blocking",
   "job_activity_unknown": "info",
   "job_limit": "blocking",
+  "linked_job_missing": "warn",
   "market_only": "warn",
   "no_rig": "warn",
   "price_depth_short": "warn",

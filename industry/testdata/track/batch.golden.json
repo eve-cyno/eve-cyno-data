@@ -385,7 +385,50 @@
       "manufacturing": 6
     }
   },
-  "jobs": [],
+  "jobs": [
+    {
+      "id": "1001:1:1",
+      "state": "running",
+      "esiJobId": 301,
+      "linkedBy": "match",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:2",
+      "state": "running",
+      "esiJobId": 302,
+      "linkedBy": "match",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:3",
+      "state": "running",
+      "esiJobId": 303,
+      "linkedBy": "match",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:4",
+      "state": "running",
+      "esiJobId": 304,
+      "linkedBy": "match",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:5",
+      "state": "running",
+      "esiJobId": 305,
+      "linkedBy": "match",
+      "slack": 0
+    },
+    {
+      "id": "1001:1:6",
+      "state": "running",
+      "esiJobId": 306,
+      "linkedBy": "match",
+      "slack": 0
+    }
+  ],
   "steps": [],
   "next": [],
   "record": [

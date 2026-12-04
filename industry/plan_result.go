@@ -563,6 +563,10 @@ var warningSeverity = map[string]string{
 	// an ESI job row whose activity id ActivityFromESI does not know: the row
 	// is never matched. The detail is "job <jobId>".
 	"job_activity_unknown": SeverityInfo,
+	// a job linked by a fact whose ESI row the sync no longer lists (ESI
+	// drops a finished job after a while): the job stays running until a
+	// delivered_seen or a skip fact decides it. The detail is "job <jobId>".
+	"linked_job_missing": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

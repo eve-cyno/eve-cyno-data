@@ -8,11 +8,14 @@ import (
 
 // factMark is the latest mark a fact put on a step or a job. A step is
 // "done" (Quantity the units done) or "skipped"; a job is "delivered" or
-// "cancelled". At is the time of the fact that set it.
+// "cancelled". At is the time of the fact that set it. Node is set on a job
+// a node-level step_skipped cancelled: the node was skipped, so a restart
+// cannot bring the job back (its consumers are blocked producer_skipped).
 type factMark struct {
 	State    string
 	Quantity int64
 	At       int64
+	Node     bool
 }
 
 // foldedFacts is the state the facts leave (plan 3.1): the ESI job id linked
@@ -158,7 +161,7 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, buy []BuyItem, haul []HaulItem
 				n := 0
 				for _, j := range jobs {
 					if j.TypeID == nk.Type && j.Activity == int8(nk.Activity) {
-						markJob(j.ID, factMark{State: "cancelled", At: f.At})
+						markJob(j.ID, factMark{State: "cancelled", At: f.At, Node: true})
 						n++
 					}
 				}
@@ -228,7 +231,9 @@ func trackPlans(d *Data, in TrackInput) (*PlanResult, basisInfo, error) {
 // WIP of both: with a basis only the drift plan reads it; with none (the
 // fallback) the basis plan reads it too, so the linked jobs leave its job
 // list and become WIP. info.Jobs is the list the facts and the matching
-// worked on (pass 1) and info.KeyOf maps the re-planned jobs to its keys.
+// worked on (pass 1) and info.KeyOf maps the re-planned jobs to its keys;
+// the returned plan carries those keys (relabelPlan). info.Live, the drift
+// plan, is planned once here, on the linked WIP.
 func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, trackMatch, error) {
 	plan, info, err := trackBasis(d, in, nil)
 	if err != nil {
@@ -243,22 +248,18 @@ func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, tra
 		all.Links[k] = l.ESIJobID
 	}
 	linked := linkedWIP(plan.Jobs, all)
-	if linked == nil {
-		return plan, info, f, m, nil
-	}
-	if in.Revision.Basis == nil {
+	if linked != nil && in.Revision.Basis == nil {
 		pass1 := plan.Jobs
 		plan, info, err = trackBasis(d, in, linked)
 		if err != nil {
 			return nil, info, f, m, err
 		}
 		info.Jobs, info.KeyOf = pass1, passKeys(pass1, plan.Jobs, linked)
-		return plan, info, f, m, nil
+		relabelPlan(plan, pass1, info.KeyOf)
 	}
-	live, err := livePlan(d, in, linked)
+	info.Live, err = livePlan(d, in, linked)
 	if err != nil {
 		return nil, info, f, m, err
 	}
-	info.Live = live
 	return plan, info, f, m, nil
 }

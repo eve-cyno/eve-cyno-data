@@ -283,6 +283,9 @@ func TestTrackBasisDriftPlan(t *testing.T) {
 
 	_, info, err := trackBasis(d, tin, nil)
 	require.NoError(t, err)
+	require.Nil(t, info.Live, "trackFold plans the drift once, after the links")
+	_, info, err = trackPlans(d, tin)
+	require.NoError(t, err)
 	require.NotNil(t, info.Live)
 	require.Nil(t, info.Live.Frozen, "the drift plan holds no frozen decisions")
 	liveIn := in
@@ -291,7 +294,7 @@ func TestTrackBasisDriftPlan(t *testing.T) {
 	requireSameJobs(t, want, info.Live)
 
 	tin.Input.Decisions = map[NodeKey]NodeDecision{k: {Choice: ChoiceBuy, DecidedBy: "user"}}
-	_, info, err = trackBasis(d, tin, nil)
+	_, info, err = trackPlans(d, tin)
 	require.NoError(t, err)
 	liveIn.Decisions = tin.Input.Decisions
 	want = planSnap(t, liveIn, Snapshots{Stock: stockAt(placeA, 3001, 3000)})

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 // basisInfo is what trackBasis learned besides the basis plan.
@@ -15,6 +17,7 @@ type basisInfo struct {
 	// Live is the drift plan (10.3): the revision's input on the live stock
 	// and the linked WIP, with no frozen decisions and without the decisions
 	// the defaults took, so a node the user never chose follows the live data.
+	// trackFold sets it once the links are known; trackBasis leaves it nil.
 	Live *PlanResult
 	// Warnings are the basis warnings: basis_missing, claims_not_ticked and
 	// claim_beyond_demand.
@@ -64,6 +67,79 @@ func passKeys(pass1, pass2 []PlanJob, linked map[string]WIPEntry) map[string]str
 	return out
 }
 
+// relabelPlan renames the fallback's pass-2 jobs to the pass-1 keys, so the
+// returned plan, the states, the records and the asks share one key space:
+// each job in keyOf takes its pass-1 key; a job with no pass-1 key (pass 2
+// planned more jobs of its node than pass 1 left unlinked, or a node pass 1
+// did not have) takes a fresh key, per node in ordinal order, past the
+// largest pass-1 ordinal of the node (max + 1, max + 2, ...), so it never
+// reuses a linked key or a key a fact names. Both maps are monotone in the
+// ordinal within a node, so the job order and every Need.Through stay valid.
+// The job ids are renamed in Jobs, Nodes[].JobIDs, CriticalPath and the
+// warnings' JobID (re-sorted); CoveredJobs already holds pass-1 keys. A nil
+// keyOf (a basis, or no link) leaves the plan as it is.
+func relabelPlan(plan *PlanResult, pass1 []PlanJob, keyOf map[string]string) {
+	if keyOf == nil {
+		return
+	}
+	maxOrd := map[string]int64{}
+	for _, j := range pass1 {
+		n := nodeOfJob(j.ID)
+		maxOrd[n] = max(maxOrd[n], ordinalOf(j.ID))
+	}
+	rename := make(map[string]string, len(plan.Jobs))
+	fresh := map[string][]string{}
+	for _, j := range plan.Jobs {
+		if k, ok := keyOf[j.ID]; ok {
+			rename[j.ID] = k
+			continue
+		}
+		n := nodeOfJob(j.ID)
+		fresh[n] = append(fresh[n], j.ID)
+	}
+	for _, n := range sortedMapKeys(fresh) {
+		ids := fresh[n]
+		slices.SortFunc(ids, func(a, b string) int { return cmp.Compare(ordinalOf(a), ordinalOf(b)) })
+		for i, id := range ids {
+			rename[id] = n + ":" + strconv.FormatInt(maxOrd[n]+int64(i)+1, 10)
+		}
+	}
+	to := func(id string) string {
+		if k, ok := rename[id]; ok {
+			return k
+		}
+		return id
+	}
+	for i := range plan.Jobs {
+		plan.Jobs[i].ID = to(plan.Jobs[i].ID)
+	}
+	for i := range plan.Nodes {
+		for k, id := range plan.Nodes[i].JobIDs {
+			plan.Nodes[i].JobIDs[k] = to(id)
+		}
+	}
+	for i, id := range plan.CriticalPath {
+		plan.CriticalPath[i] = to(id)
+	}
+	if len(plan.Warnings) == 0 {
+		return
+	}
+	ws := make(warnSet, len(plan.Warnings))
+	for _, w := range plan.Warnings {
+		w.JobID = to(w.JobID)
+		ws[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
+	}
+	plan.Warnings = ws.sorted()
+}
+
+// nodeOfJob is the node key text of a job id: the id without its ordinal.
+func nodeOfJob(id string) string {
+	if i := strings.LastIndexByte(id, ':'); i >= 0 {
+		return id[:i]
+	}
+	return id
+}
+
 // trackBasis plans the revision's basis (Track plan, option C): the stored
 // input with the revision's frozen decisions, the claims as the only stock
 // and the carried units as done WIP, on the live blueprints, prices, indices,
@@ -92,11 +168,6 @@ func trackBasis(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult
 		claimWarnings(warns, in.Input.StockPlaces, b.Claims, plan.StockTaken)
 	}
 
-	live, err := livePlan(d, in, linked)
-	if err != nil {
-		return nil, info, err
-	}
-	info.Live = live
 	info.Warnings = warns.sorted()
 	return plan, info, nil
 }
