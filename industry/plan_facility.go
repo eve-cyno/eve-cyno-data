@@ -123,14 +123,18 @@ func parseAssign(in PlanInput) (assignment, error) {
 // The ids are checked by validate, so an unknown id does not reach here
 // except the empty id of a job with no facility (PI), which gets the zero
 // Facility.
-func (p *planner) profile(id string) Facility {
+func (p *planner) profile(id string) Facility { return profileOf(&p.in, id) }
+
+// profileOf is planner.profile on an input: Track reads a job's facility
+// with it.
+func profileOf(in *PlanInput, id string) Facility {
 	switch id {
 	case profileManufacturing:
-		return p.in.Manufacturing
+		return in.Manufacturing
 	case profileReactions:
-		return p.in.Reactions
+		return in.Reactions
 	}
-	return p.in.Facilities[id]
+	return in.Facilities[id]
 }
 
 // facilityFor is the one resolver of the facility a node runs at: its node

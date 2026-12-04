@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -18,6 +19,49 @@ type basisInfo struct {
 	// Warnings are the basis warnings: basis_missing, claims_not_ticked and
 	// claim_beyond_demand.
 	Warnings []PlanWarning
+	// Jobs is the job list facts, matching and states work on: the basis
+	// plan's jobs, and in the fallback the jobs planned before the links
+	// (pass 1, what the revision showed), whose keys stay stable while the
+	// basis plan, re-planned with the linked WIP (pass 2), renumbers its own.
+	Jobs []PlanJob
+	// KeyOf maps a pass-2 job id to the pass-1 key it stands for (passKeys);
+	// nil with a basis or with no link.
+	KeyOf map[string]string
+}
+
+// passKeys maps the fallback's pass-2 jobs to the pass-1 keys: per (type,
+// activity), the k-th pass-2 job in ordinal order to the k-th pass-1 job not
+// in linked, in ordinal order. A job left over on either side stays
+// unmapped. Nil with no link (pass 2 is pass 1 then).
+func passKeys(pass1, pass2 []PlanJob, linked map[string]WIPEntry) map[string]string {
+	if len(linked) == 0 {
+		return nil
+	}
+	group := func(jobs []PlanJob, skip map[string]WIPEntry) map[NodeKey][]*PlanJob {
+		out := map[NodeKey][]*PlanJob{}
+		for i := range jobs {
+			j := &jobs[i]
+			if _, ok := skip[j.ID]; ok {
+				continue
+			}
+			k := NodeKey{Type: j.TypeID, Activity: ActivityID(j.Activity)}
+			out[k] = append(out[k], j)
+		}
+		for _, js := range out {
+			slices.SortFunc(js, func(a, b *PlanJob) int { return cmp.Compare(ordinalOf(a.ID), ordinalOf(b.ID)) })
+		}
+		return out
+	}
+	from, to := group(pass1, linked), group(pass2, nil)
+	out := map[string]string{}
+	for k, js := range to {
+		for i, j := range js {
+			if i < len(from[k]) {
+				out[j.ID] = from[k][i].ID
+			}
+		}
+	}
+	return out
 }
 
 // trackBasis plans the revision's basis (Track plan, option C): the stored

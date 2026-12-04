@@ -38,3 +38,36 @@ func TestTrackFactsGolden(t *testing.T) {
 	require.NoError(t, err, "missing %s: run with -update -run TestTrackFactsGolden", path)
 	require.Equal(t, string(want), string(got))
 }
+
+// TestTrackMatchGolden runs Track on the matching fixtures (plan 4.1):
+// match-rules.json is the rule table (a row started before the revision, a
+// row linked by a fact, one linked elsewhere, a counted and an uncounted
+// corporation row, ESI activity 9 on a reaction, a nil field and an unknown
+// activity); ambiguous.json has three identical jobs with two exact rows
+// (auto by jobId and ordinal), a job with two exact rows (several) and one
+// with a row of other runs. Rewrite with -update -run TestTrackMatchGolden.
+func TestTrackMatchGolden(t *testing.T) {
+	d := miniPack(t, "mini.json")
+	dir := filepath.Join("testdata", "track")
+	for _, name := range []string{"match-rules", "ambiguous"} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join(dir, name+".json"))
+			require.NoError(t, err)
+			var in industry.TrackInput
+			require.NoError(t, json.Unmarshal(raw, &in))
+			r, err := industry.Track(d, in)
+			require.NoError(t, err)
+			got, err := json.MarshalIndent(r, "", "  ")
+			require.NoError(t, err)
+			got = append(got, '\n')
+			path := filepath.Join(dir, name+".golden.json")
+			if *update {
+				require.NoError(t, os.WriteFile(path, got, 0o644))
+				return
+			}
+			want, err := os.ReadFile(path)
+			require.NoError(t, err, "missing %s: run with -update -run TestTrackMatchGolden", path)
+			require.Equal(t, string(want), string(got))
+		})
+	}
+}

@@ -1,0 +1,189 @@
+{
+  "input": {
+    "targets": [
+      {
+        "typeId": 1001,
+        "quantity": 400
+      },
+      {
+        "typeId": 1101,
+        "quantity": 250
+      }
+    ],
+    "pi": "planned",
+    "me": 9,
+    "te": 0,
+    "split": {
+      "maxProductionLimit": true,
+      "thirtyDays": false
+    },
+    "manufacturing": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": "high",
+      "placeId": 60003760
+    },
+    "reactions": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": "null",
+      "systemId": 30000142
+    },
+    "skills": {
+      "industry": 0,
+      "advancedIndustry": 0,
+      "reactions": 0
+    },
+    "invention": {
+      "enabled": false,
+      "science1": 0,
+      "science2": 0,
+      "encryption": 0,
+      "decryptorTypeId": 0
+    },
+    "stockPlaces": [
+      60003760
+    ]
+  },
+  "snapshots": {
+    "stock": {
+      "60003760": {
+        "3001": 5000
+      }
+    }
+  },
+  "revision": {
+    "rev": 3,
+    "createdAt": 1000,
+    "basis": {
+      "claims": []
+    }
+  },
+  "facts": [
+    {
+      "id": "f1",
+      "at": 1500,
+      "kind": "job_linked",
+      "jobKey": "1001:1:1",
+      "esiJobId": 102
+    }
+  ],
+  "jobs": [
+    {
+      "jobId": 101,
+      "activity": 1,
+      "status": "active",
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": false,
+      "blueprintTypeId": 2001,
+      "productTypeId": 1001,
+      "runs": 40,
+      "startAt": 900,
+      "facilityId": 60003760
+    },
+    {
+      "jobId": 102,
+      "activity": 1,
+      "status": "active",
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": false,
+      "blueprintTypeId": 2001,
+      "productTypeId": 1001,
+      "runs": 40,
+      "startAt": 2000,
+      "facilityId": 60003760
+    },
+    {
+      "jobId": 103,
+      "activity": 1,
+      "status": "active",
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": false,
+      "blueprintTypeId": 2001,
+      "productTypeId": 1001,
+      "runs": 40,
+      "startAt": 2000,
+      "facilityId": 60003760
+    },
+    {
+      "jobId": 104,
+      "activity": 1,
+      "status": "active",
+      "holder": "corporation",
+      "ownerKey": "k1",
+      "installedByCountedCharacter": true,
+      "blueprintTypeId": 2001,
+      "productTypeId": 1001,
+      "runs": 40,
+      "startAt": 2000,
+      "facilityId": 60003760
+    },
+    {
+      "jobId": 105,
+      "activity": 1,
+      "status": "active",
+      "holder": "corporation",
+      "ownerKey": "k1",
+      "installedByCountedCharacter": false,
+      "blueprintTypeId": 2001,
+      "productTypeId": 1001,
+      "runs": 40,
+      "startAt": 2000,
+      "facilityId": 60003760
+    },
+    {
+      "jobId": 106,
+      "activity": 9,
+      "status": "active",
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": false,
+      "blueprintTypeId": 2101,
+      "productTypeId": 1101,
+      "runs": 2,
+      "startAt": 2000,
+      "facilityId": 60011866
+    },
+    {
+      "jobId": 107,
+      "activity": 1,
+      "status": "active",
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": false,
+      "blueprintTypeId": 2001,
+      "productTypeId": 1001,
+      "startAt": 2000,
+      "facilityId": 60003760
+    },
+    {
+      "jobId": 108,
+      "activity": 99,
+      "status": "active",
+      "holder": "character",
+      "ownerKey": "c1",
+      "installedByCountedCharacter": false,
+      "blueprintTypeId": 2001,
+      "productTypeId": 1001,
+      "runs": 40,
+      "startAt": 2000,
+      "facilityId": 60003760
+    }
+  ],
+  "now": 10000,
+  "stockAsOf": 4000,
+  "jobsAsOf": 5000,
+  "options": {},
+  "places": {
+    "60011866": {
+      "systemId": 30000142,
+      "structureTypeId": 0
+    }
+  },
+  "linkedElsewhere": [
+    103
+  ]
+}

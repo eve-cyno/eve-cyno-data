@@ -23,15 +23,15 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	if len(in.Snapshots.WIP) > 0 {
 		warns.add("track_wip_ignored", 0, "", "snapshots.wip is not read by Track: the basis carries the revision's units and the live job rows give the rest")
 	}
-	// The links come from the facts only; job matching (T5) adds its own.
-	plan, info, folded, err := trackFold(d, in)
+	// The links come from the facts and the job matching (T5).
+	plan, info, folded, match, err := trackFold(d, in)
 	if err != nil {
 		return nil, err
 	}
 	for _, i := range folded.Ignored {
 		warns.add("fact_ignored", 0, "", "fact "+strconv.Itoa(i))
 	}
-	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings} {
+	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings} {
 		for _, w := range ws {
 			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
 		}
@@ -43,8 +43,8 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		Jobs:          []TrackJobState{},
 		Steps:         []TrackStep{},
 		Next:          []TrackNext{},
-		Record:        []TrackRecord{},
-		Ask:           []TrackAsk{},
+		Record:        nonNil(match.Records),
+		Ask:           nonNil(match.Asks),
 		InsideJobs:    []TrackInside{},
 		Drift:         []TrackDrift{},
 		ClaimsOpen:    []StockClaim{},

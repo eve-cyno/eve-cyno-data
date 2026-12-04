@@ -217,37 +217,48 @@ func linkedWIP(jobs []PlanJob, f foldedFacts) map[string]WIPEntry {
 }
 
 // trackPlans is the basis plan and the drift plan of a Track call with the
-// links the facts made.
+// links the facts and the matching made.
 func trackPlans(d *Data, in TrackInput) (*PlanResult, basisInfo, error) {
-	plan, info, _, err := trackFold(d, in)
+	plan, info, _, _, err := trackFold(d, in)
 	return plan, info, err
 }
 
 // trackFold plans the basis with no link, folds the facts over its list,
-// then re-plans with the linked WIP: with a basis only the drift plan reads
-// it; with none (the fallback) the basis plan reads it too, so the linked
-// jobs leave its job list and become WIP.
-func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, error) {
+// matches the job rows to the jobs left open, then re-plans with the linked
+// WIP of both: with a basis only the drift plan reads it; with none (the
+// fallback) the basis plan reads it too, so the linked jobs leave its job
+// list and become WIP. info.Jobs is the list the facts and the matching
+// worked on (pass 1) and info.KeyOf maps the re-planned jobs to its keys.
+func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, trackMatch, error) {
 	plan, info, err := trackBasis(d, in, nil)
 	if err != nil {
-		return nil, info, foldedFacts{}, err
+		return nil, info, foldedFacts{}, trackMatch{}, err
 	}
+	info.Jobs = plan.Jobs
 	f := foldFacts(in.Facts, plan.Jobs, plan.BuyList, plan.HaulList)
-	linked := linkedWIP(plan.Jobs, f)
+	m := matchJobs(plan.Jobs, f, in)
+	all := f
+	all.Links = make(map[string]int64, len(m.Links))
+	for k, l := range m.Links {
+		all.Links[k] = l.ESIJobID
+	}
+	linked := linkedWIP(plan.Jobs, all)
 	if linked == nil {
-		return plan, info, f, nil
+		return plan, info, f, m, nil
 	}
 	if in.Revision.Basis == nil {
+		pass1 := plan.Jobs
 		plan, info, err = trackBasis(d, in, linked)
 		if err != nil {
-			return nil, info, f, err
+			return nil, info, f, m, err
 		}
-		return plan, info, f, nil
+		info.Jobs, info.KeyOf = pass1, passKeys(pass1, plan.Jobs, linked)
+		return plan, info, f, m, nil
 	}
 	live, err := livePlan(d, in, linked)
 	if err != nil {
-		return nil, info, f, err
+		return nil, info, f, m, err
 	}
 	info.Live = live
-	return plan, info, f, nil
+	return plan, info, f, m, nil
 }

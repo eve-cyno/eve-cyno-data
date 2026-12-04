@@ -21,6 +21,7 @@
   "input_not_used": "warn",
   "int64_overflow": "blocking",
   "invention_probability_zero": "blocking",
+  "job_activity_unknown": "info",
   "job_limit": "blocking",
   "market_only": "warn",
   "no_rig": "warn",
