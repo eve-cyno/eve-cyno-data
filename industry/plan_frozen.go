@@ -1,9 +1,6 @@
 package industry
 
-import (
-	"fmt"
-	"sort"
-)
+import "sort"
 
 // PlanFrozen is the decisions a plan took that the live skills and the live
 // blueprint snapshots would otherwise re-derive (ruling C13: the decisions
@@ -33,8 +30,9 @@ import (
 //     left): per blueprint type, the original's levels when a node of the
 //     plan uses it, or one entry per owned copy a node of the plan uses with
 //     the runs it takes from that copy (recorded when the node's segments
-//     are built, so a node blocked later keeps them; replay is unaffected). A blueprint or a copy the plan does not use has
-//     no entry. The levels are the raw ones of the snapshot; PlanInput.
+//     are built, so a node blocked later keeps them; replay is
+//     unaffected). A blueprint or a copy the plan does not use has no
+//     entry. The levels are the raw ones of the snapshot; PlanInput.
 //     Blueprints still overrides them.
 //
 // Every map is on the wire in the output, also when empty.
@@ -46,7 +44,8 @@ type PlanFrozen struct {
 
 // FrozenOwned is what the plan used of one owned blueprint: the original
 // (nil when no node of the plan uses one) or the copies a node of the plan
-// uses, in snapshot order; never both, since an owned original makes every run of its node.
+// uses, in snapshot order; never both, since an owned original makes every
+// run of its node.
 type FrozenOwned struct {
 	Original *FrozenLevels `json:"original,omitempty"`
 	Copies   []FrozenCopy  `json:"copies,omitempty"`
@@ -118,34 +117,36 @@ func validateFrozen(fz *PlanFrozen) error {
 			return badf("frozen.blueprints[%d] names an original and copies; a plan uses one or the other", bp)
 		}
 		if o.Original != nil {
-			if err := frozenLevels(fmt.Sprintf("frozen.blueprints[%d].original", bp), o.Original.ME, o.Original.TE); err != nil {
-				return err
+			if f, v, hi, ok := frozenLevels(o.Original.ME, o.Original.TE); !ok {
+				return badf("frozen.blueprints[%d].original.%s %d out of range 0..%d", bp, f, v, hi)
 			}
 		}
 		if copies += len(o.Copies); copies > maxFrozenCopies {
 			return badf("frozen.blueprints: more than %d copies", maxFrozenCopies)
 		}
 		for i, c := range o.Copies {
-			n := fmt.Sprintf("frozen.blueprints[%d].copies[%d]", bp, i)
 			if c.Runs < 1 || c.Runs > maxDemand {
-				return badf("%s.runs %d out of range 1..%d", n, c.Runs, int64(maxDemand))
+				return badf("frozen.blueprints[%d].copies[%d].runs %d out of range 1..%d", bp, i, c.Runs, int64(maxDemand))
 			}
-			if err := frozenLevels(n, c.ME, c.TE); err != nil {
-				return err
+			if f, v, hi, ok := frozenLevels(c.ME, c.TE); !ok {
+				return badf("frozen.blueprints[%d].copies[%d].%s %d out of range 0..%d", bp, i, f, v, hi)
 			}
 		}
 	}
 	return nil
 }
 
-func frozenLevels(name string, me, te int64) error {
+// frozenLevels reports the first level out of range as (field, value,
+// upper bound, false), so the caller formats the name only on the error
+// path and valid input allocates no per-copy strings.
+func frozenLevels(me, te int64) (string, int64, int64, bool) {
 	if me < 0 || me > 10 {
-		return badf("%s.me %d out of range 0..10", name, me)
+		return "me", me, 10, false
 	}
 	if te < 0 || te > 20 {
-		return badf("%s.te %d out of range 0..20", name, te)
+		return "te", te, 20, false
 	}
-	return nil
+	return "", 0, 0, true
 }
 
 // ownedFrozen is the ownership PlanFrozen.Blueprints names, in the form

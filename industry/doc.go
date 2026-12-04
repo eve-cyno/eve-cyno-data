@@ -351,13 +351,14 @@
 // {"<blueprintTypeId>": {original {me, te}} or {copies [{runs, me, te}]}}.
 // Absent input changes nothing and gives no output; a present one (even {})
 // is used key by key, the rest derived, and every decision taken is returned,
-// all three maps on the wire. A non-nil frozen.blueprints is the whole ownership
-// in place of snapshots.blueprints, and holds only what the plan used (C12,
-// C13): the original's levels when a node of the plan uses it, else one entry
-// per copy a node of the plan uses (recorded when the node's segments are
-// built, so a node blocked later keeps them; replay is unaffected) with the
-// runs it takes from it (not the runs the copy has left); a blueprint or copy the plan does not use has no entry. An
-// entry naming nothing, or an original and copies, is rejected. A re-plan
+// all three maps on the wire. A non-nil frozen.blueprints is the whole
+// ownership in place of snapshots.blueprints, and holds only what the plan
+// used (C12, C13): the original's levels when a node of the plan uses it,
+// else one entry per copy a node of the plan uses (recorded when the node's
+// segments are built, so a node blocked later keeps them; replay is
+// unaffected) with the runs it takes from it (not the runs the copy has
+// left); a blueprint or copy the plan does not use has no entry. An entry
+// naming nothing, or an original and copies, is rejected. A re-plan
 // with frozen, stock = stockTaken and wip = carried makes the same job ids,
 // runs and inputs whatever the live skills and blueprints are.
 // An absent map inside frozen derives that decision; an absent blueprints key

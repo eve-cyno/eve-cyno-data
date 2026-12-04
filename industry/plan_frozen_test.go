@@ -292,3 +292,34 @@ func TestFrozenValidation(t *testing.T) {
 		})
 	}
 }
+
+// TestFrozenValidationNames pins the error names and checks that valid
+// frozen blueprints allocate nothing per copy: the name is built only on
+// the error path.
+func TestFrozenValidationNames(t *testing.T) {
+	for want, fz := range map[string]PlanFrozen{
+		"frozen.blueprints[2001].copies[1].me 11 out of range 0..10": {Blueprints: map[int32]FrozenOwned{
+			2001: {Copies: []FrozenCopy{{Runs: 1}, {Runs: 1, ME: 11}}}}},
+		"frozen.blueprints[2001].copies[0].te -1 out of range 0..20": {Blueprints: map[int32]FrozenOwned{
+			2001: {Copies: []FrozenCopy{{Runs: 1, TE: -1}}}}},
+		"frozen.blueprints[2001].copies[0].runs 0 out of range 1..": {Blueprints: map[int32]FrozenOwned{
+			2001: {Copies: []FrozenCopy{{Runs: 0}}}}},
+		"frozen.blueprints[2001].original.me -1 out of range 0..10": {Blueprints: map[int32]FrozenOwned{
+			2001: {Original: &FrozenLevels{ME: -1}}}},
+		"frozen.blueprints[2001].original.te 21 out of range 0..20": {Blueprints: map[int32]FrozenOwned{
+			2001: {Original: &FrozenLevels{TE: 21}}}},
+	} {
+		err := validateFrozen(&fz)
+		require.ErrorIs(t, err, ErrBadInput)
+		require.Contains(t, err.Error(), want)
+	}
+	allocs := func(n int) float64 {
+		cs := make([]FrozenCopy, n)
+		for i := range cs {
+			cs[i] = FrozenCopy{Runs: 1, ME: 10, TE: 20}
+		}
+		fz := &PlanFrozen{Blueprints: map[int32]FrozenOwned{2001: {Copies: cs}}}
+		return testing.AllocsPerRun(20, func() { require.NoError(t, validateFrozen(fz)) })
+	}
+	require.Equal(t, allocs(1), allocs(200), "valid copies must not allocate per copy")
+}
