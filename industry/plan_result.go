@@ -640,6 +640,12 @@ var warningSeverity = map[string]string{
 	// a character with jobs has 0 slots of their family: its jobs run outside
 	// any slot pool.
 	"assignment_no_slots": SeverityWarn,
+	// a pinned job's inputs are ready after its startAfter: the job starts
+	// with its inputs (a pin never overrides a dependency, D8).
+	"pin_dependency_conflict": SeverityWarn,
+	// a pinned job starts later than its inputs and its startAfter because
+	// its character's pool of the family was full.
+	"pin_slot_conflict": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

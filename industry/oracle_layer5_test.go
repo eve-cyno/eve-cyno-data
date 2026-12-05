@@ -457,7 +457,18 @@ func FuzzPlan(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
-		in, snap := l5Gen(&l5Bytes{b: b}, true)
+		src := &l5Bytes{b: b}
+		in, snap := l5Gen(src, true)
+		// Characters, slots and pins come after the base choices, so the
+		// seeds keep reaching the inputs they reached before; a few pin
+		// lists are malformed (assist_pins_invalid, never an error).
+		if src.intn(2) == 0 {
+			l5Assign(src, &in, &snap)
+			if src.intn(8) == 0 {
+				in.AssistPins = json.RawMessage(l5Pick(src, `{}`, `null`, `[{"target":""}]`,
+					`[{"target":"1003:1","characterId":90,"startAfter":-1}]`, `[1]`))
+			}
+		}
 		r, _, err := l5Plan(t, d, in, snap)
 		if err != nil {
 			return

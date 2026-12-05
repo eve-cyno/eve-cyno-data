@@ -1,6 +1,8 @@
 package industry
 
 import (
+	"encoding/json"
+	"fmt"
 	"math/rand"
 	"sort"
 	"testing"
@@ -263,6 +265,24 @@ func l5Assign(s l5Src, in *PlanInput, snap *Snapshots) {
 				Reactions: int64(s.intn(6)), Science: int64(s.intn(6)), Research: int64(s.intn(6))}
 		}
 	}
+	// Pins last, so the choices above keep their place in the stream: job
+	// ids, node keys and stages, with a startAfter before, inside or after
+	// the mini chains (a copy and an invention take about 160000 s).
+	if s.intn(3) == 0 {
+		return
+	}
+	targets := append([]string{"1001:1:1", "1001:1:2", "1002:1:1", "1003:1:1", "1003:1:2", "1003:1:3",
+		"2003:8:1", "2001:5:1", "1101:11:1"}, keys...)
+	var pins []AssistPin
+	for i, n := 0, s.intn(4); i < n; i++ {
+		pins = append(pins, AssistPin{Target: l5Pick(s, targets...), CharacterID: l5Pick(s, chars...),
+			StartAfter: l5Pick[int64](s, 0, 0, 50, 5000, 20000, 200000)})
+	}
+	b, err := json.Marshal(pins)
+	if err != nil {
+		panic(err)
+	}
+	in.AssistPins = b
 }
 
 // l5EachAssigned runs f over tame generated inputs with characters.
@@ -400,4 +420,171 @@ func TestLayer5PrefixOrder(t *testing.T) {
 			require.Equal(t, r.Makespan, at[r.CriticalPath[n-1]].End)
 		}
 	})
+}
+
+// pinPlan plans 2 units of the mini T2 product, whose chain is a copy, an
+// invention and two manufacturing jobs, with the given pins and snapshot.
+func pinPlan(t *testing.T, pins string, units map[string]AssignmentUnit, snap Snapshots) *PlanResult {
+	t.Helper()
+	in := PlanInput{Targets: TargetInputs(Target{1003, 2}), PI: PIPlanned,
+		Manufacturing: Facility{Security: "high"}, Reactions: Facility{Security: "null"},
+		AssignmentUnit: units}
+	in.Invention.Enabled = true
+	if pins != "" {
+		in.AssistPins = json.RawMessage(pins)
+	}
+	r, err := Plan(loadTestPack(t, "mini.json"), in, snap)
+	require.NoError(t, err)
+	return r
+}
+
+func pinJob(t *testing.T, r *PlanResult, id string) PlanJob {
+	t.Helper()
+	for _, j := range r.Jobs {
+		if j.ID == id {
+			return j
+		}
+	}
+	t.Fatalf("no job %s", id)
+	return PlanJob{}
+}
+
+func pinWarns(r *PlanResult) []string {
+	var out []string
+	for _, w := range r.Warnings {
+		if w.Code == "pin_dependency_conflict" || w.Code == "pin_slot_conflict" {
+			out = append(out, w.Code+"|"+w.JobID+"|"+w.Node+"|"+string(w.Severity)+"|"+w.Detail)
+		}
+	}
+	return out
+}
+
+func TestPinWarnings(t *testing.T) {
+	base := pinPlan(t, "", nil, Snapshots{})
+	ready := pinJob(t, base, "1003:1:1").Start // the invention job's end
+	require.Equal(t, pinJob(t, base, "2003:8:1").End, ready)
+	require.Positive(t, ready)
+	secs := pinJob(t, base, "1003:1:1").Seconds
+	require.Positive(t, secs)
+	one := Snapshots{Slots: map[int64]SlotCount{90: {Manufacturing: 1, Science: 1}}}
+
+	// startAfter before the inputs: the inputs win, pin_dependency_conflict.
+	r := pinPlan(t, `[{"target":"1003:1:1","characterId":90,"startAfter":100}]`, nil, one)
+	require.Equal(t, ready, pinJob(t, r, "1003:1:1").Start)
+	require.Equal(t, []string{fmt.Sprintf("pin_dependency_conflict|1003:1:1|1003:1|warn|inputs ready %d s after startAfter", ready-100)}, pinWarns(r))
+
+	// startAfter at or after the inputs: the job waits for it, no warning.
+	for _, after := range []int64{ready, ready + 1000} {
+		r = pinPlan(t, fmt.Sprintf(`[{"target":"1003:1:1","characterId":90,"startAfter":%d}]`, after), nil, one)
+		require.Equal(t, after, pinJob(t, r, "1003:1:1").Start)
+		require.Equal(t, ready, pinJob(t, r, "1003:1:2").Start)
+		require.Empty(t, pinWarns(r))
+	}
+
+	// Both jobs pinned by node key to one slot: the second waits for it.
+	r = pinPlan(t, `[{"target":"1003:1","characterId":90}]`, nil, one)
+	require.Equal(t, ready, pinJob(t, r, "1003:1:1").Start)
+	require.Equal(t, ready+secs, pinJob(t, r, "1003:1:2").Start)
+	require.Equal(t, []string{fmt.Sprintf("pin_slot_conflict|1003:1:2|1003:1|warn|waited %d s for a manufacturing slot", secs)}, pinWarns(r))
+
+	// The same by stage, and a busy slot held past startAfter.
+	busy := one
+	busy.BusyUntil = map[int64]SlotBusy{90: {Manufacturing: []int64{ready + 5000}}}
+	r = pinPlan(t, `[{"target":"hull-assembly","characterId":90,"startAfter":`+fmt.Sprint(ready+200)+`}]`, nil, busy)
+	require.Equal(t, ready+5000, pinJob(t, r, "1003:1:1").Start)
+	require.Equal(t, ready+5000+secs, pinJob(t, r, "1003:1:2").Start)
+	require.Equal(t, []string{
+		"pin_slot_conflict|1003:1:1|1003:1|warn|waited 4800 s for a manufacturing slot",
+		fmt.Sprintf("pin_slot_conflict|1003:1:2|1003:1|warn|waited %d s for a manufacturing slot", 4800+secs),
+	}, pinWarns(r))
+
+	// An assignment unit is no pin: waiting for its slot raises nothing.
+	r = pinPlan(t, "", map[string]AssignmentUnit{"1003:1": {Member: "m1", CharacterID: 90}}, one)
+	require.Equal(t, ready+secs, pinJob(t, r, "1003:1:2").Start)
+	require.Empty(t, pinWarns(r))
+
+	// WIP units ready at 3600 are inputs too: before them startAfter is a
+	// dependency conflict, and waiting for them is no slot wait.
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.AssistPins = json.RawMessage(`[{"target":"1001:1:1","characterId":90,"startAfter":600}]`)
+	r = planBuildable3001(t, in, Snapshots{WIP: map[string]WIPEntry{"3001:1:1": {Done: 158, ReadyAt: 3600}}})
+	require.Equal(t, int64(3600), pinJob(t, r, "1001:1:1").Start)
+	require.Equal(t, []string{"pin_dependency_conflict|1001:1:1|1001:1|warn|inputs ready 3000 s after startAfter"}, pinWarns(r))
+}
+
+// P3: a pin is a constraint, never an override. A pinned job starts no
+// earlier than its startAfter and no earlier than its inputs; a startAfter
+// before the inputs raises pin_dependency_conflict and a pinned job kept
+// waiting by its pool raises pin_slot_conflict, both warn severity, never an
+// error, on the pinned job only. P1 and P2 run over the same pinned inputs.
+func TestLayer5PinConflict(t *testing.T) {
+	seen := map[string]int{}
+	l5EachAssigned(t, func(t *testing.T, in PlanInput, snap Snapshots, r *PlanResult) {
+		var pins []AssistPin
+		if len(in.AssistPins) > 0 {
+			require.NoError(t, json.Unmarshal(in.AssistPins, &pins))
+		}
+		pinAt := map[string]AssistPin{}
+		for _, p := range pins {
+			if _, ok := pinAt[p.Target]; !ok {
+				pinAt[p.Target] = p
+			}
+		}
+		stage := map[NodeKey]string{}
+		for _, n := range r.Nodes {
+			stage[n.Key] = n.Stage
+		}
+		pinOf := func(j PlanJob) (AssistPin, bool) {
+			for _, k := range []string{j.ID, nodeText(jobNode(j)), stage[jobNode(j)]} {
+				if p, ok := pinAt[k]; ok && k != "" {
+					return p, true
+				}
+			}
+			return AssistPin{}, false
+		}
+		warned := map[string]PlanWarning{}
+		for _, w := range r.Warnings {
+			if w.Code != "pin_dependency_conflict" && w.Code != "pin_slot_conflict" {
+				continue
+			}
+			require.Equal(t, SeverityWarn, w.Severity, w.Code)
+			require.NotEmpty(t, w.JobID, w.Code)
+			require.NotEmpty(t, w.Node, w.Code)
+			warned[w.Code+"|"+w.JobID] = w
+			seen[w.Code]++
+		}
+		prod := producerJobs(r.Jobs)
+		for _, j := range r.Jobs {
+			var inputs int64
+			for _, nd := range j.Needs {
+				for _, p := range needProducers(prod, nd) {
+					inputs = max64(inputs, r.Jobs[p].End)
+				}
+			}
+			pin, pinned := pinOf(j)
+			_, dep := warned["pin_dependency_conflict|"+j.ID]
+			_, slot := warned["pin_slot_conflict|"+j.ID]
+			if !pinned {
+				require.False(t, dep || slot, "%s: a conflict on a job with no pin", j.ID)
+				continue
+			}
+			require.Equal(t, pin.CharacterID, j.CharacterID, j.ID)
+			require.GreaterOrEqual(t, j.Start, pin.StartAfter, j.ID)
+			require.GreaterOrEqual(t, j.Start, inputs, j.ID)
+			if pin.StartAfter > 0 && inputs > pin.StartAfter {
+				require.True(t, dep, "%s: inputs at %d after startAfter %d", j.ID, inputs, pin.StartAfter)
+			}
+			if dep {
+				require.Positive(t, pin.StartAfter, j.ID)
+				require.Greater(t, j.Start, pin.StartAfter, j.ID)
+			}
+			if slot {
+				require.NotEmpty(t, slotFamily(j.Activity), j.ID)
+				require.Greater(t, j.Start, max64(inputs, pin.StartAfter), j.ID)
+			}
+		}
+	})
+	require.Positive(t, seen["pin_dependency_conflict"], "the generator must reach a dependency conflict")
+	require.Positive(t, seen["pin_slot_conflict"], "the generator must reach a slot conflict")
 }

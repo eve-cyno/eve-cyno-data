@@ -467,6 +467,55 @@ func (p *planner) scheduleSlots(char, startAfter []int64) schedule {
 	return runSlots(jobs, ref, p.ready, startAfter, char, pools)
 }
 
+// pinned says whether a pin sets the character of a job: a pin on its job
+// id, its node key or its stage (resolveChar).
+func (p *planner) pinned(job *PlanJob) bool {
+	if _, ok := p.as.pinAt[job.ID]; ok {
+		return true
+	}
+	_, ok := p.nodePin(jobNode(*job))
+	return ok
+}
+
+// pinConflicts raises the pin conflicts of a schedule (D8, spec 3.2), after
+// it is placed: a pin is a constraint, never an override, so a pinned job
+// whose inputs are ready after its startAfter starts with its inputs
+// (pin_dependency_conflict), and a pinned job that starts later than its
+// inputs and its startAfter waited for its pool (pin_slot_conflict). The
+// inputs are ready at the latest end of the producer prefix of its Needs and
+// no earlier than the WIP units it takes.
+func (p *planner) pinConflicts(s schedule, startAfter []int64) {
+	jobs := p.res.Jobs
+	var prod map[string][]int
+	for i := range jobs {
+		j := &jobs[i]
+		if !p.pinned(j) {
+			continue
+		}
+		if prod == nil {
+			prod = producerJobs(jobs)
+		}
+		var ready int64
+		if p.ready != nil {
+			ready = p.ready[i]
+		}
+		for _, nd := range j.Needs {
+			for _, q := range needProducers(prod, nd) {
+				ready = max64(ready, s.end[q])
+			}
+		}
+		after := startAfter[i]
+		if after > 0 && ready > after {
+			p.warns.addNode("pin_dependency_conflict", j.TypeID, jobNode(*j), j.ID,
+				fmt.Sprintf("inputs ready %d s after startAfter", ready-after))
+		}
+		if base := max64(ready, after); s.start[i] > base {
+			p.warns.addNode("pin_slot_conflict", j.TypeID, jobNode(*j), j.ID,
+				fmt.Sprintf("waited %d s for a %s slot", s.start[i]-base, slotFamily(j.Activity)))
+		}
+	}
+}
+
 // refTime is the time modifier a job of node would have under input.skills,
 // when the node's character's snapshot skills time it instead (D6); ok is
 // false when the job's seconds already are its reference seconds. It raises

@@ -303,6 +303,7 @@ func (p *planner) schedule() {
 	for i := range res.Jobs {
 		res.Jobs[i].Start, res.Jobs[i].End = s.start[i], s.end[i]
 	}
+	p.pinConflicts(s, startAfter)
 	for _, i := range s.overflow {
 		j := res.Jobs[i]
 		p.warns.addNode("int64_overflow", j.TypeID, jobNode(j), j.ID, "the job's start and seconds leave int64; its end is not exact")
