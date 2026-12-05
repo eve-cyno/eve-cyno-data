@@ -92,3 +92,17 @@ func TestTrackNextBlockedHasAction(t *testing.T) {
 	}
 	require.Positive(t, blocked, "no fixture has a blocked job")
 }
+
+// TestTrackNextReadyLaterOrdinal is next-order.json with the ready row linked
+// to 1002:1:2: the parent needs both component jobs (a Need is a prefix), so
+// it waits for the open 1002:1:1, which is critical with no slack, and the
+// makespan is 12000 (6000 + 6000), not the 6000 of the parent alone.
+func TestTrackNextReadyLaterOrdinal(t *testing.T) {
+	r := runNet(t, readNetInput(t, "next-ready-later"))
+	require.Equal(t, int64(12000), r.Schedule.Makespan)
+	require.Equal(t, []string{"1002:1:1", "1001:1:1"}, r.Schedule.CriticalPath)
+	first := netState(t, r, "1002:1:1")
+	require.Equal(t, int64(0), first.Slack)
+	require.True(t, first.Critical)
+	require.Equal(t, int64(6000), netState(t, r, "1002:1:2").Slack)
+}

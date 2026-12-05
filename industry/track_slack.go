@@ -19,7 +19,13 @@ package industry
 // finish is the makespan for a job no job needs, else the earliest latest
 // start of the jobs that need it. A job is critical when it is on the
 // critical path and has no slack. start is each job's live start, in
-// seconds from now. The basis jobs are not changed.
+// seconds from now. An open job waits for the whole prefix its Needs mean
+// (prefixNeeds). The basis jobs are not changed.
+//
+// When the makespan comes only from carried WIP that no open job takes, the
+// critical path (runSchedule's, over the jobs) is non-empty but no job is
+// critical: every job then has the WIP's lead as slack. This matches Plan,
+// whose wipReady also floors the makespan without making a job critical.
 func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, now int64) (TrackSchedule, map[string]int64, map[string]bool, map[string]int64) {
 	n := len(jobs)
 	live := make([]PlanJob, n)
@@ -44,6 +50,7 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 		}
 		live[i] = lj
 	}
+	prefixNeeds(live)
 	s := runSchedule(live, floor)
 	makespan := s.makespan
 	for _, t := range sortedMapKeys(wip) {
@@ -107,6 +114,41 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 		}
 	}
 	return sch, slack, crit, start
+}
+
+// prefixNeeds expands each job's Needs into the whole prefix they mean
+// (Need{Node, k} for k = 0..Through, once each), so runSchedule and the
+// backward pass wait for every producer job of the prefix, not only the last.
+// In a plan the prefix ends last, so Plan's own schedule reads only
+// l[Through]; in Track a later ordinal can be ready or running while an
+// earlier one is still open. A Need runSchedule cannot resolve (no such node,
+// or a Through past its jobs) is kept as it is, so it stays ignored. The
+// jobs' Needs are replaced, never written through.
+func prefixNeeds(jobs []PlanJob) {
+	prod := producerJobs(jobs)
+	for i := range jobs {
+		if len(jobs[i].Needs) == 0 {
+			continue
+		}
+		var out []Need
+		seen := map[Need]bool{}
+		put := func(nd Need) {
+			if !seen[nd] {
+				seen[nd] = true
+				out = append(out, nd)
+			}
+		}
+		for _, nd := range jobs[i].Needs {
+			if nd.Through < 0 || nd.Through >= len(prod[nd.Node]) {
+				put(nd)
+				continue
+			}
+			for k := 0; k <= nd.Through; k++ {
+				put(Need{Node: nd.Node, Through: k})
+			}
+		}
+		jobs[i].Needs = out
+	}
 }
 
 // carriedReady is the seconds to go of the carried units by type: for each

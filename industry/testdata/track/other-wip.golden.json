@@ -295,13 +295,13 @@
     {
       "id": "1002:1:1",
       "state": "materials_ready",
-      "slack": 6000
+      "slack": 0,
+      "critical": true
     },
     {
       "id": "1002:1:2",
       "state": "materials_ready",
-      "slack": 0,
-      "critical": true
+      "slack": 0
     }
   ],
   "steps": [],
@@ -354,7 +354,7 @@
   "schedule": {
     "makespan": 12000,
     "criticalPath": [
-      "1002:1:2",
+      "1002:1:1",
       "1001:1:1"
     ]
   },

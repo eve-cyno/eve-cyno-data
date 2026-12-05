@@ -326,7 +326,7 @@
       "state": "ready",
       "esiJobId": 301,
       "linkedBy": "fact",
-      "slack": 12000,
+      "slack": 6000,
       "endAt": 6000
     },
     {
@@ -366,7 +366,7 @@
         301
       ],
       "action": "deliver",
-      "slack": 12000
+      "slack": 6000
     },
     {
       "kind": "start",

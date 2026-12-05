@@ -116,7 +116,36 @@ func TestTrackSlackCarriedWIP(t *testing.T) {
 	require.Equal(t, int64(650), sch.Makespan) // C 500..600, D 600..650
 }
 
-// TestTrackSlackEmpty: no jobs give an empty schedule with a non-nil path.
+// TestTrackSlackPrefixNeed: a Need waits for the first Through+1 jobs of the
+// node, so a consumer of both jobs of node 10:1 waits for the open first job
+// even when the second, the one its Need names, is ready. The first job is
+// then critical with no slack, and the makespan counts it (100 + 300).
+func TestTrackSlackPrefixNeed(t *testing.T) {
+	jobs := []PlanJob{
+		{ID: "10:1:1", TypeID: 10, Activity: 1, Seconds: 100, Inputs: []PlanQty{{TypeID: 1, Quantity: 5}}},
+		{ID: "10:1:2", TypeID: 10, Activity: 1, Seconds: 100, Inputs: []PlanQty{{TypeID: 1, Quantity: 5}}},
+		{ID: "20:1:1", TypeID: 20, Activity: 1, Seconds: 300, Needs: []Need{{Node: "10:1", Through: 1}},
+			Inputs: []PlanQty{{TypeID: 10, Quantity: 2}}},
+	}
+	states := slackStates(jobs, map[string]TrackJobState{"10:1:2": {State: "ready"}})
+	sch, slack, crit, start := trackSchedule(jobs, states, nil, 0)
+	require.Equal(t, TrackSchedule{Makespan: 400, CriticalPath: []string{"10:1:1", "20:1:1"}}, sch)
+	require.Equal(t, map[string]int64{"10:1:1": 0, "10:1:2": 100, "20:1:1": 0}, slack)
+	require.Equal(t, map[string]bool{"10:1:1": true, "20:1:1": true}, crit)
+	require.Equal(t, int64(100), start["20:1:1"])
+	// The basis jobs keep their single Need.
+	require.Equal(t, []Need{{Node: "10:1", Through: 1}}, jobs[2].Needs)
+
+	// A Need runSchedule cannot resolve (past the node's jobs, negative, or
+	// an unknown node) is still ignored, as runSchedule does.
+	for _, nd := range []Need{{Node: "10:1", Through: 2}, {Node: "10:1", Through: 5}, {Node: "10:1", Through: -1}, {Node: "99:1"}} {
+		jobs[2].Needs = []Need{nd}
+		sch, _, _, _ = trackSchedule(jobs, states, nil, 0)
+		require.Equal(t, int64(300), sch.Makespan, nd)
+	}
+}
+
+// TestTrackSlackEmpty:no jobs give an empty schedule with a non-nil path.
 func TestTrackSlackEmpty(t *testing.T) {
 	sch, slack, crit, _ := trackSchedule(nil, nil, nil, 0)
 	require.Equal(t, TrackSchedule{CriticalPath: []string{}}, sch)

@@ -303,7 +303,7 @@
       "state": "running",
       "esiJobId": 301,
       "linkedBy": "fact",
-      "slack": 11990,
+      "slack": 5990,
       "endAt": 20000
     },
     {

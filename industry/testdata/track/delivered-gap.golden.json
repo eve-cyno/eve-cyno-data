@@ -291,7 +291,8 @@
       "state": "delivered",
       "esiJobId": 301,
       "linkedBy": "fact",
-      "slack": 6000,
+      "slack": 0,
+      "critical": true,
       "endAt": 6000
     },
     {
@@ -300,7 +301,6 @@
       "esiJobId": 302,
       "linkedBy": "fact",
       "slack": 0,
-      "critical": true,
       "endAt": 6000
     }
   ],
@@ -360,7 +360,7 @@
   "schedule": {
     "makespan": 6000,
     "criticalPath": [
-      "1002:1:2",
+      "1002:1:1",
       "1001:1:1"
     ]
   },
