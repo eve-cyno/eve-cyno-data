@@ -447,11 +447,6 @@
   },
   "warnings": [
     {
-      "code": "input_not_used",
-      "detail": "assignmentUnit is accepted but not used yet",
-      "severity": "warn"
-    },
-    {
       "code": "rule_unverified",
       "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
       "severity": "warn"

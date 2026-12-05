@@ -131,6 +131,51 @@ func TestTrackInsideResearchCopy(t *testing.T) {
 	}, got)
 }
 
+// A reaction has no ME: Plan builds reactions with no material bonus, so a
+// reaction row's ME is ignored.
+func TestTrackInsideReactionIgnoresME(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	rows := []TrackJob{irow(851, 9, 2101, 1101, 2, 10)}
+	got, warns := insideJobs(d, rows, []int64{851})
+	require.Empty(t, warns)
+	require.Equal(t, []TrackInside{{ESIJobID: 851, Inputs: []PlanQty{{3002, 200}, {3003, 10}}, Estimate: true}}, got)
+}
+
+// An inventor with no copy recipe (a relic) is consumed by each attempt, as
+// Plan charges it: 3 attempts take 3 of it.
+func TestTrackInsideRelicPerAttempt(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		activityOf(blueprintOf(tree, 2001), 5)["Time"] = float64(0)
+		tree["Types"] = append(tree["Types"].([]any), map[string]any{"ID": 2001, "Group": 104, "Category": 9, "Name": "Mini T1 Blueprint"})
+	})
+	got, warns := insideJobs(d, []TrackJob{irow(861, 8, 2001, 2003, 3, -1)}, []int64{861})
+	require.Empty(t, warns)
+	require.Equal(t, []TrackInside{{ESIJobID: 861, Inputs: []PlanQty{{2001, 3}, {3005, 24}}, Estimate: true}}, got)
+}
+
+// Research and copy charge their materials once per job, so a row of them
+// with no runs has its full estimate and no warning; the runs only matter
+// to manufacturing, reaction and invention.
+func TestTrackInsideNoRunsResearchCopy(t *testing.T) {
+	d := researchPack(t, func(s string) string {
+		old := `{"ID":5,"Time":480,"Mats":[]`
+		require.Equal(t, 1, strings.Count(s, old))
+		return strings.Replace(s, old, `{"ID":5,"Time":480,"Mats":[{"Type":3002,"N":5}]`, 1)
+	})
+	rows := []TrackJob{
+		irow(871, 5, 2001, 2001, -1, -1),
+		irow(872, 8, 2001, 2003, -1, -1),
+		irow(873, 4, 2001, 2001, -1, -1),
+	}
+	got, warns := insideJobs(d, rows, []int64{871, 872, 873})
+	require.Equal(t, []PlanWarning{{Code: "estimate_inputs", Severity: SeverityInfo, Detail: "job 872 has no runs"}}, warns)
+	require.Equal(t, []TrackInside{
+		{ESIJobID: 871, Inputs: []PlanQty{{3002, 5}}, Estimate: true},
+		{ESIJobID: 872, Inputs: []PlanQty{}, Estimate: true},
+		{ESIJobID: 873, Inputs: []PlanQty{}, Estimate: true},
+	}, got)
+}
+
 // No unmatched row gives an empty, non-nil list.
 func TestTrackInsideEmpty(t *testing.T) {
 	d := loadTestPack(t, "mini.json")

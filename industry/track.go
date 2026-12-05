@@ -8,6 +8,11 @@ import (
 	"strings"
 )
 
+// assignmentUnitUnused is the detail of Plan's input_not_used for
+// assignmentUnit. Track reads that field (the next steps' worker), so the
+// warning is left out of Track's warnings.
+const assignmentUnitUnused = "assignmentUnit is accepted but not used yet"
+
 // Track derives one project's progress from its revision, its facts, the
 // live ESI job rows and the live stock (spec 10). Pure: no clock, no I/O.
 //
@@ -38,6 +43,9 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	inside, iws := insideJobs(d, in.Jobs, match.Unmatched)
 	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings, states.Warnings, net.Warnings, dws, iws} {
 		for _, w := range ws {
+			if w.Code == "input_not_used" && w.Detail == assignmentUnitUnused {
+				continue // Track reads assignmentUnit (the next steps' worker)
+			}
 			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
 		}
 	}

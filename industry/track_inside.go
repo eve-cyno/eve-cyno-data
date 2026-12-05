@@ -21,15 +21,18 @@ func insideJobs(d *Data, rows []TrackJob, unmatched []int64) ([]TrackInside, []P
 	for _, id := range unmatched {
 		r, ok := byID[id]
 		var ins []PlanQty // nil when !ok
+		var perRun bool
 		if ok {
-			ins, ok = insideInputs(d, r)
+			ins, perRun, ok = insideInputs(d, r)
 		}
 		switch {
 		case !ok:
 			warns.add("estimate_inputs", 0, "", "job "+strconv.FormatInt(id, 10))
-		case r.Runs == nil:
-			// Rows carry runs; with none the inputs are counted for 0 runs,
-			// which is no estimate of what the job holds.
+		case r.Runs == nil && perRun:
+			// Rows carry runs; with none, inputs charged per run are counted
+			// for 0 runs, which is no estimate of what the job holds.
+			// Research and copy charge once per job, so their runs do not
+			// matter.
 			warns.add("estimate_inputs", 0, "", "job "+strconv.FormatInt(id, 10)+" has no runs")
 		}
 		out = append(out, TrackInside{ESIJobID: id, Inputs: nonNil(ins), Estimate: true})
@@ -43,17 +46,41 @@ func insideJobs(d *Data, rows []TrackJob, unmatched []int64) ([]TrackInside, []P
 
 // insideInputs is one row's estimated inputs, merged by type, with no zero
 // quantity; false when the pack has no recipe for it (or a quantity leaves
-// int64). Per activity, as Plan charges them:
-//   - manufacturing and reaction: RequiredMaterial per input, with the row's
-//     runs and ME and no facility bonus;
+// int64). perRun is whether the quantities scale with the row's runs.
+// Per activity, as Plan charges them:
+//   - manufacturing: RequiredMaterial per input, with the row's runs and ME
+//     and no facility bonus;
+//   - reaction: the same with ME 0, as Plan has no material bonus for
+//     reactions (NoBonus); a reaction row's ME is ignored;
 //   - invention: runs x the SDE quantity per input, the Tech I blueprint
-//     itself left out (its copy is in the job); the decryptor is not on the
-//     row, so it is not counted (UNVERIFIED: ESI does not say which one);
+//     itself left out (its copy is in the job); an inventor with no copy
+//     recipe (a relic) is consumed by each attempt, runs of it; the
+//     decryptor is not on the row, so it is not counted (UNVERIFIED: ESI
+//     does not say which one);
 //   - TE and ME research and copy: the activity's materials once per job.
-func insideInputs(d *Data, r *TrackJob) ([]PlanQty, bool) {
+func insideInputs(d *Data, r *TrackJob) (ins []PlanQty, perRun, ok bool) {
+	ins, perRun, ok = insideRecipe(d, r)
+	if !ok {
+		return nil, false, false
+	}
+	merged, ok := mergeQty(ins)
+	if !ok {
+		return nil, false, false
+	}
+	out := merged[:0]
+	for _, q := range merged {
+		if q.Quantity != 0 {
+			out = append(out, q)
+		}
+	}
+	return out, perRun, true
+}
+
+// insideRecipe is insideInputs before merging: the row's recipe quantities.
+func insideRecipe(d *Data, r *TrackJob) ([]PlanQty, bool, bool) {
 	act, ok := ActivityFromESI(r.Activity)
 	if !ok || r.BlueprintTypeID == nil || r.ProductTypeID == nil {
-		return nil, false
+		return nil, false, false
 	}
 	bp, prod := *r.BlueprintTypeID, *r.ProductTypeID
 	runs, me := derefOr(r.Runs, 0), derefOr(r.ME, 0)
@@ -62,20 +89,24 @@ func insideInputs(d *Data, r *TrackJob) ([]PlanQty, bool) {
 	case 1, 11:
 		pr, found := producerOf(d.Producers(prod), bp, act)
 		if !found {
-			return nil, false
+			return nil, false, false
+		}
+		if act == 11 {
+			me = 0
 		}
 		mm := MaterialModifier{ME: me, StructureE4: NoBonus.StructureE4}
 		for _, q := range pr.Inputs {
 			n, ok := RequiredMaterialChecked(runs, q.N, mm)
 			if !ok {
-				return nil, false
+				return nil, false, false
 			}
 			ins = append(ins, PlanQty{q.Type, n})
 		}
+		return ins, true, true
 	case 8:
 		pr, found := producerOf(d.Inventors(prod), bp, act)
 		if !found {
-			return nil, false
+			return nil, false, false
 		}
 		for _, q := range pr.Inputs {
 			if q.Type == bp {
@@ -83,36 +114,28 @@ func insideInputs(d *Data, r *TrackJob) ([]PlanQty, bool) {
 			}
 			n, ok := mulChecked(runs, q.N)
 			if !ok {
-				return nil, false
+				return nil, false, false
 			}
 			ins = append(ins, PlanQty{q.Type, n})
 		}
+		if _, hasCopy := d.CopyRecipe(bp); !hasCopy {
+			ins = append(ins, PlanQty{bp, runs})
+		}
+		return ins, true, true
 	case 3, 4:
 		rr, found := d.ResearchRecipe(bp, act)
 		if !found {
-			return nil, false
+			return nil, false, false
 		}
-		ins = qtyList(rr.Mats)
+		return qtyList(rr.Mats), false, true
 	case 5:
 		cr, found := d.CopyRecipe(bp)
 		if !found {
-			return nil, false
+			return nil, false, false
 		}
-		ins = qtyList(cr.Mats)
-	default:
-		return nil, false
+		return qtyList(cr.Mats), false, true
 	}
-	merged, ok := mergeQty(ins)
-	if !ok {
-		return nil, false
-	}
-	out := merged[:0]
-	for _, q := range merged {
-		if q.Quantity != 0 {
-			out = append(out, q)
-		}
-	}
-	return out, true
+	return nil, false, false
 }
 
 // producerOf is the recipe of a blueprint and activity among a type's

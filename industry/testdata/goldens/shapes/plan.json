@@ -403,7 +403,8 @@
           "jobId": "s",
           "node": "s",
           "detail": "s",
-          "severity": "s"
+          "severity": "s",
+          "action": "s"
         }
       ],
       "suggestions": [

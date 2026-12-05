@@ -325,8 +325,9 @@
   "warnings": [
     {
       "code": "replan_suggested",
-      "detail": "1 nodes differ from the live plan; action replan",
-      "severity": "warn"
+      "detail": "1 nodes differ from the live plan",
+      "severity": "warn",
+      "action": "replan"
     },
     {
       "code": "rule_unverified",

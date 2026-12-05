@@ -337,7 +337,7 @@ var driftDeferActs = map[int8]bool{
 // basis (build or buy), unless it is deferred: an open ask on the node, an
 // unmatched running row of it, or a linked research, copy or invention job
 // gives info drift_deferred instead. Any entry gives one warn
-// replan_suggested (action replan). Sorted by node; never nil.
+// replan_suggested with Action "replan". Sorted by node; never nil.
 func drift(jobs []PlanJob, states []TrackJobState, links map[string]trackLink, basis, live *PlanResult, asks []TrackAsk, unmatched []string) ([]TrackDrift, []PlanWarning) {
 	type agg struct{ basis, live int64 }
 	nodes := map[string]*agg{}
@@ -406,7 +406,12 @@ func drift(jobs []PlanJob, states []TrackJobState, links map[string]trackLink, b
 		out = append(out, e)
 	}
 	if len(out) > 0 {
-		ws.add("replan_suggested", 0, "", fmt.Sprintf("%d nodes differ from the live plan; action replan", len(out)))
+		detail := fmt.Sprintf("%d nodes differ from the live plan", len(out))
+		ws.add("replan_suggested", 0, "", detail)
+		k := warnKey{"replan_suggested", 0, "", "", detail}
+		w := ws[k]
+		w.Action = "replan"
+		ws[k] = w
 	}
 	return out, ws.sorted()
 }

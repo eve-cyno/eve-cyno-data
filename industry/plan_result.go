@@ -321,6 +321,9 @@ type PlanWarning struct {
 	// left out of the totals) and invention_probability_zero (the node plans
 	// and buys, but the plan cannot succeed).
 	Severity string `json:"severity"`
+	// Action is what the caller should do about the warning, set only by
+	// Track ("replan" on replan_suggested); Plan never sets it.
+	Action string `json:"action,omitempty"`
 }
 
 // The severities of a PlanWarning.

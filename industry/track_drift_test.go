@@ -339,7 +339,10 @@ func TestTrackDriftOutsideConsumption(t *testing.T) {
 	for _, w := range got.Warnings {
 		if w.Code == "replan_suggested" {
 			require.Equal(t, SeverityWarn, w.Severity)
-			require.Contains(t, w.Detail, "replan")
+			require.Equal(t, "replan", w.Action)
+			require.Equal(t, "1 nodes differ from the live plan", w.Detail)
+		} else {
+			require.Empty(t, w.Action, w.Code)
 		}
 	}
 
@@ -573,4 +576,23 @@ func TestTrackDriftStepHints(t *testing.T) {
 		buyStepKey(3001): "looks_done",
 		buyStepKey(3002): "partly",
 	}, stepHints(basis, live, f))
+}
+
+// Track reads input.assignmentUnit (the next steps' worker), so Plan's
+// input_not_used for it is left out of Track's warnings; other carried
+// fields keep theirs.
+func TestTrackAssignmentUnitNotWarned(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in := c1Cut(t, d, 1001, false, "")
+	in.Input.AssignmentUnit = map[string]AssignmentUnit{"1001:1": {Member: "m"}}
+	in.Input.Reserve = &ReserveInput{Priority: 1}
+	got, err := Track(d, in)
+	require.NoError(t, err)
+	var details []string
+	for _, w := range got.Warnings {
+		if w.Code == "input_not_used" {
+			details = append(details, w.Detail)
+		}
+	}
+	require.Equal(t, []string{"reserve is accepted but not used yet"}, details)
 }
