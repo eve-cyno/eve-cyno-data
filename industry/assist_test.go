@@ -95,6 +95,79 @@ func TestAssistValidate(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Invalid assistPins make Assist a bad request (coordinator ruling Q-B,
+// 2026-12-05): accepting a proposal appends to the list, and Plan drops an
+// invalid list whole, so no proposal could be accepted. Plan itself only
+// warns (assist_pins_invalid). The error names no caller text.
+func TestAssistPinsInvalid(t *testing.T) {
+	d := loadTestPack(t, "mini-assist.json")
+	for _, raw := range []string{`null`, `{}`, `[1]`, `[{"target":""}]`, `[{"target":"SENTINEL-7c1e","characterId":0}]`, `[{"target":"x","characterId":1,"zz":1}]`, `[] []`} {
+		in := miniInput(Target{1001, 10})
+		in.AssistPins = json.RawMessage(raw)
+		_, err := Assist(d, AssistInput{Input: in, Characters: assistChars(90)})
+		require.ErrorIs(t, err, ErrBadInput, raw)
+		require.Contains(t, err.Error(), "assistPins", raw)
+		require.NotContains(t, err.Error(), "SENTINEL", raw)
+		p, err := Plan(d, in, Snapshots{})
+		require.NoError(t, err, raw)
+		require.Len(t, warnCodes(p, "assist_pins_invalid"), 1, raw)
+	}
+	// Absent and empty lists are valid.
+	for _, raw := range []string{``, `[]`} {
+		in := miniInput(Target{1001, 10})
+		in.AssistPins = json.RawMessage(raw)
+		_, err := Assist(d, AssistInput{Input: in, Characters: assistChars(90)})
+		require.NoError(t, err, raw)
+	}
+}
+
+// Accepting each proposal in turn (appending its pin to a valid assistPins
+// list) and re-planning reproduces FinishAll once all are in, whatever the
+// order of acceptance.
+func TestAssistAcceptEachPin(t *testing.T) {
+	d := loadTestPack(t, "mini-assist.json")
+	in := miniInput(Target{1001, 40}, Target{1002, 10}, Target{1003, 1})
+	in.AssistPins = pinsJSON(t, AssistPin{Target: "1002:1", CharacterID: 92})
+	snap := Snapshots{
+		Skills: map[int64]Skills{90: {Industry: 4}, 91: {Industry: 5, AdvancedIndustry: 1}},
+		Slots:  map[int64]SlotCount{90: {Manufacturing: 1}, 91: {Manufacturing: 1}},
+	}
+	r := assistRun(t, "mini-assist.json", AssistInput{Input: in, Snapshots: snap, Characters: assistChars(91, 90)})
+	require.NotEmpty(t, r.Proposals)
+	for _, order := range [][]int{ascending(len(r.Proposals)), descending(len(r.Proposals))} {
+		acc := in
+		pins, note := decodePins(acc.AssistPins)
+		require.Nil(t, note)
+		for _, i := range order {
+			pins = append(pins, r.Proposals[i].Pin)
+			b, err := json.Marshal(pins)
+			require.NoError(t, err)
+			acc.AssistPins = b
+			p, err := Plan(d, acc, snap)
+			require.NoError(t, err)
+			require.Empty(t, warnCodes(p, "assist_pins_invalid"))
+			require.Empty(t, warnCodes(p, "pin_duplicate"))
+			if len(pins) == len(r.Proposals)+1 {
+				require.Equal(t, r.FinishAll, p.Makespan, "order %v", order)
+			}
+		}
+	}
+}
+
+func ascending(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
+
+func descending(n int) []int {
+	out := ascending(n)
+	slices.Reverse(out)
+	return out
+}
+
 func TestAssistAssignsAll(t *testing.T) {
 	in := miniInput(Target{1001, 10}, Target{1002, 10})
 	snap := Snapshots{Skills: map[int64]Skills{90: {Industry: 1}}, Slots: map[int64]SlotCount{90: {Manufacturing: 1}}}
@@ -385,8 +458,8 @@ func l5EachAssist(t *testing.T, f func(t *testing.T, d *Data, ai AssistInput, r 
 		if _, note := decodePins(in.AssistPins); note != nil {
 			in.AssistPins = nil
 		}
-		ai := AssistInput{Input: in, Snapshots: snap, Characters: assistGen(s, &snap)}
-		ai.Snapshots = snap
+		chars := assistGen(s, &snap)
+		ai := AssistInput{Input: in, Snapshots: snap, Characters: chars}
 		r, err := Assist(d, ai)
 		require.NoError(t, err, "seed %d: %s", seed, l5JSON(in, snap))
 		for _, p := range r.Proposals {
@@ -854,17 +927,21 @@ func FuzzAssist(f *testing.F) {
 		if src.intn(8) == 0 {
 			in.AssistPins = json.RawMessage(l5Pick(src, `{}`, `null`, `[{"target":""}]`, `[1]`))
 		}
-		ai := AssistInput{Input: in, Snapshots: snap, Characters: assistGen(src, &snap)}
+		// assistGen may add snapshot maps, so it runs before the input is
+		// built from snap.
+		chars := assistGen(src, &snap)
+		ai := AssistInput{Input: in, Snapshots: snap, Characters: chars}
 		r, err := Assist(d, ai)
+		if _, note := decodePins(in.AssistPins); note != nil {
+			require.ErrorIs(t, err, ErrBadInput, "invalid assistPins are a bad request")
+			return
+		}
 		if err != nil {
 			require.ErrorIs(t, err, ErrBadInput)
 			return
 		}
 		assistCodesCheck(t, r, "")
 		require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
-		if _, note := decodePins(in.AssistPins); note != nil {
-			return // accepting appends to an invalid list, which Plan ignores
-		}
 		acc, err := Plan(d, assistAccepted(t, in, r), snap)
 		require.NoError(t, err)
 		require.Equal(t, r.FinishAll, acc.Makespan, "Plan(input + every proposal)")

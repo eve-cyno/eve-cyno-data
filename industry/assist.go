@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // Assist proposes characters for work that has none, and pins for the
@@ -24,6 +25,13 @@ import (
 func Assist(d *Data, in AssistInput) (*AssistResult, error) {
 	if err := validateAssistCharacters(in.Characters); err != nil {
 		return nil, err
+	}
+	// Accepting a proposal appends its pin to input.assistPins, and Plan
+	// drops an invalid list whole (assist_pins_invalid), so invalid pins
+	// are a bad request here (coordinator ruling Q-B, 2026-12-05). The
+	// detail names an index, never caller text.
+	if _, note := decodePins(in.Input.AssistPins); note != nil {
+		return nil, badf("%s", strings.TrimSuffix(note.detail, "; every pin is ignored"))
 	}
 	base, err := plan(d, in.Input, in.Snapshots)
 	if err != nil {
@@ -178,8 +186,8 @@ type assister struct {
 	d    *Data
 	in   AssistInput
 	base *planner
-	// basePins is the decoded assistPins of the input (nil when absent or
-	// invalid, as Plan reads them).
+	// basePins is the decoded assistPins of the input (nil when absent; Assist
+	// rejects an invalid list).
 	basePins []AssistPin
 	// jobs, char, after and ref are the base job list, each job's character
 	// and startAfter (resolveChar) and reference seconds.
