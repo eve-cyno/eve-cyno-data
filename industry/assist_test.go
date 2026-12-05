@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand"
 	"os"
 	"slices"
@@ -458,6 +459,60 @@ func TestAssistBudget(t *testing.T) {
 	require.Len(t, w, 1)
 	require.Equal(t, SeverityInfo, w[0].Severity)
 	require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
+}
+
+// Pin proposals past the pin cap of the accepted input are cut, with one
+// info warning assist_pins_capped that counts them (coordinator ruling,
+// 2026-12-05). The cap is lowered so the cut is reachable.
+func TestAssistPinsCapped(t *testing.T) {
+	defer func(c int) { assistPinCap = c }(assistPinCap)
+	in := miniInput(Target{1001, 10}, Target{1002, 10})
+	in.AssistPins = pinsJSON(t, AssistPin{Target: "1003:1", CharacterID: 92})
+	snap := Snapshots{Slots: map[int64]SlotCount{90: {Manufacturing: 1}}}
+	ai := AssistInput{Input: in, Snapshots: snap, Characters: assistChars(90)}
+	pins := func(r *AssistResult) int {
+		n := 0
+		for _, p := range r.Proposals {
+			if p.Kind == "pin" {
+				n++
+			}
+		}
+		return n
+	}
+	capped := func(r *AssistResult) []PlanWarning {
+		var out []PlanWarning
+		for _, w := range r.Warnings {
+			if w.Code == "assist_pins_capped" {
+				out = append(out, w)
+			}
+		}
+		return out
+	}
+	full := assistRun(t, "mini-assist.json", ai)
+	all := pins(full)
+	require.GreaterOrEqual(t, all, 2, "the case needs two pin proposals")
+	require.Empty(t, capped(full))
+	// 1 input pin + 2 assign proposals + all pins fit exactly: no cut.
+	assistPinCap = 3 + all
+	require.Empty(t, capped(assistRun(t, "mini-assist.json", ai)))
+	// One pin fewer fits: the last pin is cut.
+	assistPinCap = 3 + all - 1
+	r := assistRun(t, "mini-assist.json", ai)
+	require.Equal(t, all-1, pins(r))
+	require.Equal(t, full.Proposals[:len(full.Proposals)-1], r.Proposals)
+	w := capped(r)
+	require.Len(t, w, 1)
+	require.Equal(t, SeverityInfo, w[0].Severity)
+	require.Equal(t, fmt.Sprintf("pin proposals dropped at the %d-pin cap of assistPins: 1", 3+all-1), w[0].Detail)
+	// No room at all: every pin is cut.
+	assistPinCap = 3
+	r = assistRun(t, "mini-assist.json", ai)
+	require.Zero(t, pins(r))
+	require.Equal(t, fmt.Sprintf("pin proposals dropped at the 3-pin cap of assistPins: %d", all), capped(r)[0].Detail)
+	// The cap below the input pins and the units is a bad request.
+	assistPinCap = 2
+	_, err := Assist(loadTestPack(t, "mini-assist.json"), ai)
+	require.ErrorIs(t, err, ErrBadInput)
 }
 
 func TestAssistReqSkillsUnavailable(t *testing.T) {
@@ -939,7 +994,7 @@ func assistCodesCheck(t testing.TB, r *AssistResult, sentinel string) []string {
 		require.NotEmpty(t, u.Reasons)
 	}
 	for _, w := range r.Warnings {
-		require.Contains(t, []string{"assist_budget_exhausted", "assist_pin_delayed", "assist_req_skills_unavailable"}, w.Code)
+		require.Contains(t, []string{"assist_budget_exhausted", "assist_pin_delayed", "assist_pins_capped", "assist_req_skills_unavailable"}, w.Code)
 	}
 	if sentinel != "" {
 		for _, x := range []any{r.Unplaced, r.Warnings} {

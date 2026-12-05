@@ -6,6 +6,7 @@
   "assignment_skills_missing": "info",
   "assist_budget_exhausted": "info",
   "assist_pin_delayed": "warn",
+  "assist_pins_capped": "info",
   "assist_pins_invalid": "warn",
   "assist_req_skills_unavailable": "warn",
   "basis_missing": "warn",

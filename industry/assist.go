@@ -38,8 +38,8 @@ func Assist(d *Data, in AssistInput) (*AssistResult, error) {
 		return nil, err
 	}
 	a := newAssister(d, in, base)
-	if len(a.basePins)+len(a.units) > maxAssistPins {
-		return nil, badf("assistPins: %d pins and %d unassigned nodes exceed %d pins", len(a.basePins), len(a.units), maxAssistPins)
+	if len(a.basePins)+len(a.units) > assistPinCap {
+		return nil, badf("assistPins: %d pins and %d unassigned nodes exceed %d pins", len(a.basePins), len(a.units), assistPinCap)
 	}
 	return a.run()
 }
@@ -71,6 +71,10 @@ const (
 // 10). Past it, every unit not yet decided goes to its lowest-id capable
 // character without a trial. It is a variable only so a test can lower it.
 var assistBudget int64 = 20_000_000
+
+// assistPinCap is the pin cap of the accepted input (maxAssistPins, which
+// Plan enforces). It is a variable only so a test can lower it.
+var assistPinCap = maxAssistPins
 
 // assistFullMode makes every trial run Plan (full mode), as when a retime
 // moves the job list. It is set only by a test, which checks that both modes
@@ -736,18 +740,21 @@ func (a *assister) run() (*AssistResult, error) {
 	}
 
 	// Step 8: pin proposals along the chosen critical path, within the pin
-	// cap of the accepted input.
-	room := maxAssistPins - len(a.basePins) - len(res.Proposals)
+	// cap of the accepted input; the pins past it are cut and counted
+	// (assist_pins_capped).
+	room := assistPinCap - len(a.basePins) - len(res.Proposals)
+	cut := 0
 	for _, j := range chosen.critical {
-		if room <= 0 {
-			break
-		}
 		job := &chosen.jobs[j]
 		c := chosen.char[j]
 		if c == 0 || chosen.after[j] > 0 {
 			continue // no character, or a pinned start a job pin would drop
 		}
 		if _, ok := a.base.as.pinAt[job.ID]; ok {
+			continue
+		}
+		if room <= 0 {
+			cut++
 			continue
 		}
 		m, ok := a.member[c]
@@ -758,6 +765,10 @@ func (a *assister) run() (*AssistResult, error) {
 			Pin: AssistPin{Target: job.ID, CharacterID: c}, Member: m,
 			Reasons: []AssistReason{{Code: "critical_path"}}})
 		room--
+	}
+	if cut > 0 {
+		a.warns.add("assist_pins_capped", 0, "",
+			fmt.Sprintf("pin proposals dropped at the %d-pin cap of assistPins: %d", assistPinCap, cut))
 	}
 	res.Warnings = a.warns.sorted()
 	return res, nil

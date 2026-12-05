@@ -656,6 +656,10 @@ var warningSeverity = map[string]string{
 	// not; accepting them raises pin_slot_conflict on it. The detail gives
 	// the delay in seconds.
 	"assist_pin_delayed": SeverityWarn,
+	// Assist: the pin proposals along the critical path would pass the pin
+	// cap of the accepted input (maxAssistPins); the rest are dropped. The
+	// detail gives the cap and the count dropped.
+	"assist_pins_capped": SeverityInfo,
 }
 
 func (w warnSet) sorted() []PlanWarning {
