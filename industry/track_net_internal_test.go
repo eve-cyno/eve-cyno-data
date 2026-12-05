@@ -499,16 +499,22 @@ func TestNetNoPlaceLeavesPlacedStock(t *testing.T) {
 	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 5}}, out.MaterialsAt["1002:1:2"])
 }
 
-// TestNetNoPlaceAfterPlacedJob: a placed job's hold ends at its turn, so a
-// later job with no place draws what it left at the place first, in
-// stock-place order, before the units at the next place.
+// TestNetNoPlaceAfterPlacedJob: a placed job's hold ends at its turn, while a
+// placed job still to come keeps its hold. Job 1 at 100 takes 5 of 10; job 2
+// with no place then draws 100's surplus over job 3's hold (2), then 6 at
+// 200; job 3 at 100 still finds its 3. With no hold (the old order) job 2
+// drained 100 and left job 3 input_short; with job 1's hold never released,
+// job 2 drew 200 first and 2 of job 3's units at 100.
 func TestNetNoPlaceAfterPlacedJob(t *testing.T) {
-	c := netBase(map[int64]map[int32]int64{100: {3001: 10}, 200: {3001: 5}}, netJob(1, "manufacturing", 5), netJob(2, "", 8))
+	c := netBase(map[int64]map[int32]int64{100: {3001: 10}, 200: {3001: 6}},
+		netJob(1, "manufacturing", 5), netJob(2, "", 8), netJob(3, "manufacturing", 3))
 	out := netJobs(c)
-	require.Equal(t, "materials_ready", c.states[0].State)
-	require.Equal(t, "materials_ready", c.states[1].State)
+	for i := range c.states {
+		require.Equal(t, "materials_ready", c.states[i].State, c.states[i].ID)
+	}
 	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 5}}, out.MaterialsAt["1002:1:1"])
-	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 5}, {TypeID: 3001, Place: 200, Quantity: 3}}, out.MaterialsAt["1002:1:2"])
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 2}, {TypeID: 3001, Place: 200, Quantity: 6}}, out.MaterialsAt["1002:1:2"])
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 3}}, out.MaterialsAt["1002:1:3"])
 }
 
 // TestNetPoolTakeHeld: take at place 0 draws the units no placed job holds
