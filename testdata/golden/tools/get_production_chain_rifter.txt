@@ -18,4 +18,4 @@ Jobs: 1 (manufacturing 1).
 Notes:
 - Some game rules are modelled but unverified; see the JSON warnings.
 
-Engine 2.0.0, SDE build 3682781_20261110.
+Engine 2.2.0, SDE build 3682781_20261110.
