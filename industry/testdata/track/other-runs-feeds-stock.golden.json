@@ -302,7 +302,55 @@
     }
   ],
   "steps": [],
-  "next": [],
+  "next": [
+    {
+      "kind": "start",
+      "jobIds": [
+        "1001:1:1"
+      ],
+      "node": "1001:1",
+      "typeId": 1001,
+      "runs": 10,
+      "seconds": 6000,
+      "facility": "manufacturing",
+      "materialsAt": [
+        {
+          "typeId": 1002,
+          "place": 60003760,
+          "quantity": 20
+        },
+        {
+          "typeId": 3001,
+          "place": 60003760,
+          "quantity": 100
+        }
+      ],
+      "action": "start",
+      "critical": true,
+      "slack": 0
+    },
+    {
+      "kind": "start",
+      "jobIds": [
+        "1002:1:2"
+      ],
+      "node": "1002:1",
+      "typeId": 1002,
+      "runs": 10,
+      "seconds": 6000,
+      "facility": "manufacturing",
+      "materialsAt": [
+        {
+          "typeId": 3001,
+          "place": 60003760,
+          "quantity": 50
+        }
+      ],
+      "action": "start",
+      "critical": true,
+      "slack": 0
+    }
+  ],
   "record": [
     {
       "kind": "delivered_seen",

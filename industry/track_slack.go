@@ -18,8 +18,9 @@ package industry
 // Slack is how long a job may slip without moving the makespan: the latest
 // finish is the makespan for a job no job needs, else the earliest latest
 // start of the jobs that need it. A job is critical when it is on the
-// critical path and has no slack. The basis jobs are not changed.
-func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, now int64) (TrackSchedule, map[string]int64, map[string]bool) {
+// critical path and has no slack. start is each job's live start, in
+// seconds from now. The basis jobs are not changed.
+func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, now int64) (TrackSchedule, map[string]int64, map[string]bool, map[string]int64) {
 	n := len(jobs)
 	live := make([]PlanJob, n)
 	floor := make([]int64, n)
@@ -93,17 +94,19 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 	}
 	slack := make(map[string]int64, n)
 	crit := map[string]bool{}
+	start := make(map[string]int64, n)
 	for i := range live {
 		if state[i] == todo {
 			visit(i)
 		}
 		sl := max(0, latestStart[i]-s.start[i])
 		slack[jobs[i].ID] = sl
+		start[jobs[i].ID] = s.start[i]
 		if onPath[i] && sl == 0 {
 			crit[jobs[i].ID] = true
 		}
 	}
-	return sch, slack, crit
+	return sch, slack, crit, start
 }
 
 // carriedReady is the seconds to go of the carried units by type: for each

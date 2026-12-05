@@ -42,18 +42,21 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		}
 	}
 	// The live schedule and each job's slack (T10).
-	sch, slack, crit := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now)
+	sch, slack, crit, start := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now)
 	for i := range states.States {
 		states.States[i].Slack = slack[states.States[i].ID]
 		states.States[i].Critical = crit[states.States[i].ID]
 	}
+	// The steps with their looks-done hints, and the next steps (T11).
+	steps := r.nc.trackSteps(stepHints(plan.BuyList, r.live.BuyList, r.folded))
+	next := nextSteps(&r.nc, steps, start, net.MaterialsAt)
 	return &TrackResult{
 		EngineVersion: EngineVersion,
 		Rev:           in.Revision.Rev,
 		Plan:          *plan,
 		Jobs:          states.States,
-		Steps:         []TrackStep{},
-		Next:          []TrackNext{},
+		Steps:         steps,
+		Next:          next,
 		Record:        trackRecords(info.Jobs, match.Records, states.Records),
 		Ask:           nonNil(match.Asks),
 		InsideJobs:    inside,

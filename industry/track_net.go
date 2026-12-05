@@ -65,6 +65,9 @@ type netOut struct {
 	ClaimsOpen []StockClaim
 	Carried    []carriedLive
 	Warnings   []PlanWarning
+	// MaterialsAt is what each materials_ready job took from the pool, in
+	// draw order (nextSteps merges it by place and type).
+	MaterialsAt map[string][]StockClaim
 }
 
 // netPool is the stock pool and the pending units.
@@ -105,28 +108,35 @@ func (p *netPool) avail(place int64, t int32) int64 {
 	return n
 }
 
-// take removes q of t for a job at place. Place 0 draws from 0, then from
-// the stock places in order; what none of them holds is taken from 0 (a
-// gap may leave a place below zero).
-func (p *netPool) take(place int64, t int32, q int64) {
+// take removes q of t for a job at place and returns what it drew, by
+// place in draw order. Place 0 draws from 0, then from the stock places in
+// order; what none of them holds is taken from 0 (a gap may leave a place
+// below zero).
+func (p *netPool) take(place int64, t int32, q int64) []StockClaim {
+	var out []StockClaim
+	if q <= 0 {
+		return out
+	}
 	if place != 0 {
 		p.add(place, t, -q)
-		return
+		return append(out, StockClaim{TypeID: t, Place: place, Quantity: q})
 	}
-	draw := func(pl int64) {
-		n := min(q, max(0, p.stock[netPT{pl, t}]))
+	draw := func(pl int64, n int64) {
+		if n <= 0 {
+			return
+		}
 		p.add(pl, t, -n)
 		q -= n
+		out = append(out, StockClaim{TypeID: t, Place: pl, Quantity: n})
 	}
-	draw(0)
+	draw(0, min(q, max(0, p.stock[netPT{0, t}])))
 	for _, pl := range p.places {
 		if pl != 0 {
-			draw(pl)
+			draw(pl, min(q, max(0, p.stock[netPT{pl, t}])))
 		}
 	}
-	if q > 0 {
-		p.add(0, t, -q)
-	}
+	draw(0, q)
+	return out
 }
 
 // scaleIn is an input quantity of a job planned for planRuns run for
@@ -535,6 +545,7 @@ func netJobs(c netCtx) netOut {
 		}
 		return 0
 	})
+	mat := map[string][]StockClaim{}
 	for _, i := range order {
 		j, s := &c.jobs[i], &c.states[i]
 		if r := c.override(j); r != "" {
@@ -569,16 +580,42 @@ func netJobs(c netCtx) netOut {
 			s.Action = blockedAction[s.Reason]
 			continue
 		}
+		var took []StockClaim
 		for _, q := range need {
 			n := min(q.Quantity, p.avail(place, q.TypeID))
-			p.take(place, q.TypeID, n)
+			took = append(took, p.take(place, q.TypeID, n)...)
 			p.pending[q.TypeID] -= q.Quantity - n
+		}
+		if s.State == "materials_ready" {
+			mat[j.ID] = took
 		}
 		for _, q := range j.Outputs {
 			p.pending[q.TypeID] = satAdd(p.pending[q.TypeID], q.Quantity)
 		}
 	}
-	return netOut{ClaimsOpen: c.claimsOpen(), Carried: carried, Warnings: c.runsDiffer()}
+	return netOut{ClaimsOpen: c.claimsOpen(), Carried: carried, Warnings: c.runsDiffer(), MaterialsAt: mat}
+}
+
+// mergeClaims sums the claims of one (place, type) and sorts them by place,
+// then type.
+func mergeClaims(l []StockClaim) []StockClaim {
+	sum := map[netPT]int64{}
+	keys := []netPT{}
+	for _, c := range l {
+		k := netPT{c.Place, c.TypeID}
+		if _, ok := sum[k]; !ok {
+			keys = append(keys, k)
+		}
+		sum[k] = satAdd(sum[k], c.Quantity)
+	}
+	slices.SortFunc(keys, func(a, b netPT) int {
+		return cmp.Or(cmp.Compare(a.place, b.place), cmp.Compare(a.typ, b.typ))
+	})
+	out := make([]StockClaim, len(keys))
+	for i, k := range keys {
+		out[i] = StockClaim{TypeID: k.typ, Place: k.place, Quantity: sum[k]}
+	}
+	return out
 }
 
 // claimsOpen is the basis claims less the inputs this project's started

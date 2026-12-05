@@ -704,7 +704,15 @@
       "slack": 24000
     }
   ],
-  "steps": [],
+  "steps": [
+    {
+      "kind": "buy",
+      "step": "buy:3001",
+      "typeId": 3001,
+      "quantity": 55933,
+      "state": "done"
+    }
+  ],
   "next": [],
   "record": [],
   "ask": [],

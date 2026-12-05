@@ -528,8 +528,69 @@
       ]
     }
   ],
-  "steps": [],
-  "next": [],
+  "steps": [
+    {
+      "kind": "buy",
+      "step": "buy:3001",
+      "typeId": 3001,
+      "quantity": 21169,
+      "state": "planned",
+      "hint": "partly"
+    },
+    {
+      "kind": "buy",
+      "step": "buy:3002",
+      "typeId": 3002,
+      "quantity": 100,
+      "state": "planned"
+    },
+    {
+      "kind": "buy",
+      "step": "buy:3003",
+      "typeId": 3003,
+      "quantity": 5,
+      "state": "planned"
+    },
+    {
+      "kind": "buy",
+      "step": "buy:57442",
+      "typeId": 57442,
+      "quantity": 137,
+      "state": "planned"
+    }
+  ],
+  "next": [
+    {
+      "kind": "buy",
+      "typeId": 3001,
+      "quantity": 21169,
+      "action": "buy",
+      "critical": true,
+      "slack": 0
+    },
+    {
+      "kind": "buy",
+      "typeId": 3002,
+      "quantity": 100,
+      "action": "buy",
+      "slack": 19200
+    },
+    {
+      "kind": "buy",
+      "typeId": 3003,
+      "quantity": 5,
+      "action": "buy",
+      "slack": 19200
+    },
+    {
+      "kind": "buy",
+      "typeId": 57442,
+      "quantity": 137,
+      "action": "buy",
+      "critical": true,
+      "slack": 0
+    }
+  ],
   "record": [
     {
       "kind": "job_linked",

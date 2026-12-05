@@ -40,7 +40,7 @@ func slackStates(jobs []PlanJob, set map[string]TrackJobState) []TrackJobState {
 // schedule and the slack is the backward pass over Needs.
 func TestTrackSlackDiamondPlanned(t *testing.T) {
 	jobs := slackDiamond()
-	sch, slack, crit := trackSchedule(jobs, slackStates(jobs, nil), nil, 1_000_000)
+	sch, slack, crit, _ := trackSchedule(jobs, slackStates(jobs, nil), nil, 1_000_000)
 	require.Equal(t, TrackSchedule{Makespan: 450, CriticalPath: []string{"10:1:1", "20:1:1", "40:1:1"}}, sch)
 	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 0, "30:1:1": 200, "40:1:1": 0}, slack)
 	require.Equal(t, map[string]bool{"10:1:1": true, "20:1:1": true, "40:1:1": true}, crit)
@@ -56,7 +56,7 @@ func TestTrackSlackRunningShortensBranch(t *testing.T) {
 		"10:1:1": {State: "delivered"},
 		"20:1:1": {State: "running", EndAt: now + 50_500},
 	})
-	sch, slack, crit := trackSchedule(jobs, states, nil, now)
+	sch, slack, crit, _ := trackSchedule(jobs, states, nil, now)
 	require.Equal(t, TrackSchedule{Makespan: 150, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}}, sch)
 	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 49, "30:1:1": 0, "40:1:1": 0}, slack)
 	require.Equal(t, map[string]bool{"10:1:1": true, "30:1:1": true, "40:1:1": true}, crit)
@@ -88,7 +88,7 @@ func TestTrackSlackRemaining(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			states := slackStates(jobs, map[string]TrackJobState{"10:1:1": {State: "delivered"}, "20:1:1": tc.b})
-			sch, _, _ := trackSchedule(jobs, states, nil, now)
+			sch, _, _, _ := trackSchedule(jobs, states, nil, now)
 			require.Equal(t, tc.makespan, sch.Makespan)
 		})
 	}
@@ -100,25 +100,25 @@ func TestTrackSlackRemaining(t *testing.T) {
 func TestTrackSlackCarriedWIP(t *testing.T) {
 	jobs := slackDiamond()
 	states := slackStates(jobs, map[string]TrackJobState{"10:1:1": {State: "delivered"}})
-	sch, slack, _ := trackSchedule(jobs, states, map[int32]int64{10: 500}, 0)
+	sch, slack, _, _ := trackSchedule(jobs, states, map[int32]int64{10: 500}, 0)
 	require.Equal(t, TrackSchedule{Makespan: 850, CriticalPath: []string{"20:1:1", "40:1:1"}}, sch)
 	require.Equal(t, int64(200), slack["30:1:1"])
 
 	// Units of a type no open job takes only floor the makespan.
-	sch, slack, crit := trackSchedule(jobs, states, map[int32]int64{99: 1_000}, 0)
+	sch, slack, crit, _ := trackSchedule(jobs, states, map[int32]int64{99: 1_000}, 0)
 	require.Equal(t, int64(1_000), sch.Makespan)
 	require.Equal(t, int64(650), slack["20:1:1"])
 	require.Empty(t, crit)
 
 	// A started job does not wait for carried units.
 	states[1].State, states[1].EndAt = "running", 10_000
-	sch, _, _ = trackSchedule(jobs, states, map[int32]int64{10: 500}, 0)
+	sch, _, _, _ = trackSchedule(jobs, states, map[int32]int64{10: 500}, 0)
 	require.Equal(t, int64(650), sch.Makespan) // C 500..600, D 600..650
 }
 
 // TestTrackSlackEmpty: no jobs give an empty schedule with a non-nil path.
 func TestTrackSlackEmpty(t *testing.T) {
-	sch, slack, crit := trackSchedule(nil, nil, nil, 0)
+	sch, slack, crit, _ := trackSchedule(nil, nil, nil, 0)
 	require.Equal(t, TrackSchedule{CriticalPath: []string{}}, sch)
 	require.Empty(t, slack)
 	require.Empty(t, crit)
@@ -175,7 +175,7 @@ func TestTrackSlackRunningIgnoresProducers(t *testing.T) {
 		"10:1:1": {State: "blocked"},
 		"20:1:1": {State: "running", EndAt: 50_500},
 	})
-	sch, slack, _ := trackSchedule(jobs, states, nil, now)
+	sch, slack, _, _ := trackSchedule(jobs, states, nil, now)
 	// A 0..100, C 100..200, D 200..250; B 0..51 needs nothing.
 	require.Equal(t, TrackSchedule{Makespan: 250, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}}, sch)
 	require.Equal(t, int64(149), slack["20:1:1"])

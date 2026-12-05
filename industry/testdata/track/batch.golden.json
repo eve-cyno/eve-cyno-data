@@ -430,7 +430,16 @@
       "slack": 0
     }
   ],
-  "steps": [],
+  "steps": [
+    {
+      "kind": "buy",
+      "step": "buy:3001",
+      "typeId": 3001,
+      "quantity": 35741,
+      "state": "planned",
+      "hint": "looks_done"
+    }
+  ],
   "next": [],
   "record": [
     {

@@ -305,7 +305,30 @@
     }
   ],
   "steps": [],
-  "next": [],
+  "next": [
+    {
+      "kind": "start",
+      "jobIds": [
+        "1002:1:1",
+        "1002:1:2"
+      ],
+      "node": "1002:1",
+      "typeId": 1002,
+      "runs": 10,
+      "seconds": 6000,
+      "facility": "manufacturing",
+      "materialsAt": [
+        {
+          "typeId": 3001,
+          "place": 60003760,
+          "quantity": 100
+        }
+      ],
+      "action": "start",
+      "critical": true,
+      "slack": 0
+    }
+  ],
   "record": [],
   "ask": [],
   "insideJobs": [

@@ -710,8 +710,73 @@
       "critical": true
     }
   ],
-  "steps": [],
-  "next": [],
+  "steps": [
+    {
+      "kind": "buy",
+      "step": "buy:3001",
+      "typeId": 3001,
+      "quantity": 62231,
+      "state": "planned",
+      "hint": "partly"
+    }
+  ],
+  "next": [
+    {
+      "kind": "deliver",
+      "jobIds": [
+        "1001:1:3"
+      ],
+      "node": "1001:1",
+      "typeId": 1001,
+      "esiJobIds": [
+        203
+      ],
+      "action": "deliver",
+      "slack": 16200
+    },
+    {
+      "kind": "deliver",
+      "jobIds": [
+        "1001:1:4"
+      ],
+      "node": "1001:1",
+      "typeId": 1001,
+      "esiJobIds": [
+        204
+      ],
+      "action": "deliver",
+      "slack": 16200
+    },
+    {
+      "kind": "start",
+      "jobIds": [
+        "1001:1:11"
+      ],
+      "node": "1001:1",
+      "typeId": 1001,
+      "runs": 27,
+      "seconds": 16200,
+      "facility": "manufacturing",
+      "materialsAt": [
+        {
+          "typeId": 3001,
+          "place": 60003760,
+          "quantity": 4251
+        }
+      ],
+      "action": "start",
+      "critical": true,
+      "slack": 0
+    },
+    {
+      "kind": "buy",
+      "typeId": 3001,
+      "quantity": 62231,
+      "action": "buy",
+      "critical": true,
+      "slack": 0
+    }
+  ],
   "record": [
     {
       "kind": "delivered_seen",

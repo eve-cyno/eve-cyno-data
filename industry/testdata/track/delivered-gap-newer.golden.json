@@ -313,7 +313,20 @@
     }
   ],
   "steps": [],
-  "next": [],
+  "next": [
+    {
+      "kind": "blocked",
+      "jobIds": [
+        "1001:1:1"
+      ],
+      "node": "1001:1",
+      "typeId": 1001,
+      "reason": "input_short",
+      "action": "buy",
+      "critical": true,
+      "slack": 0
+    }
+  ],
   "record": [
     {
       "kind": "delivered_seen",

@@ -804,8 +804,42 @@
       "slack": 24000
     }
   ],
-  "steps": [],
-  "next": [],
+  "steps": [
+    {
+      "kind": "buy",
+      "step": "buy:3001",
+      "typeId": 3001,
+      "quantity": 62980,
+      "state": "planned",
+      "hint": "partly"
+    },
+    {
+      "kind": "buy",
+      "step": "buy:3002",
+      "typeId": 3002,
+      "quantity": 200,
+      "state": "planned",
+      "hint": "looks_done"
+    },
+    {
+      "kind": "buy",
+      "step": "buy:3003",
+      "typeId": 3003,
+      "quantity": 10,
+      "state": "planned",
+      "hint": "looks_done"
+    }
+  ],
+  "next": [
+    {
+      "kind": "buy",
+      "typeId": 3001,
+      "quantity": 62980,
+      "action": "buy",
+      "critical": true,
+      "slack": 0
+    }
+  ],
   "record": [
     {
       "kind": "job_linked",
