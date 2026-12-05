@@ -2,6 +2,78 @@
   "industry.AssignmentUnit": {
     "member": ""
   },
+  "industry.AssistCharacter": {
+    "characterId": 0,
+    "member": ""
+  },
+  "industry.AssistInput": {
+    "input": {
+      "targets": null,
+      "pi": "",
+      "me": 0,
+      "te": 0,
+      "split": {
+        "maxProductionLimit": false,
+        "thirtyDays": false
+      },
+      "manufacturing": {
+        "structureTypeId": 0,
+        "rigTypeIds": null,
+        "security": ""
+      },
+      "reactions": {
+        "structureTypeId": 0,
+        "rigTypeIds": null,
+        "security": ""
+      },
+      "skills": {
+        "industry": 0,
+        "advancedIndustry": 0,
+        "reactions": 0
+      },
+      "invention": {
+        "enabled": false,
+        "science1": 0,
+        "science2": 0,
+        "encryption": 0,
+        "decryptorTypeId": 0
+      }
+    },
+    "snapshots": {},
+    "characters": null
+  },
+  "industry.AssistPin": {
+    "target": "",
+    "characterId": 0
+  },
+  "industry.AssistProposal": {
+    "kind": "",
+    "pin": {
+      "target": "",
+      "characterId": 0
+    },
+    "member": "",
+    "finishChange": 0,
+    "reasons": null
+  },
+  "industry.AssistReason": {
+    "code": ""
+  },
+  "industry.AssistResult": {
+    "engineVersion": "",
+    "packSha256": "",
+    "finish": 0,
+    "finishAll": 0,
+    "finishSingle": 0,
+    "finishChange": 0,
+    "proposals": null,
+    "unplaced": null,
+    "warnings": null
+  },
+  "industry.AssistUnplaced": {
+    "target": "",
+    "reasons": null
+  },
   "industry.BlueprintInput": {
     "me": 0,
     "te": 0,

@@ -224,7 +224,7 @@ func sentinels(err error) map[string]bool {
 // changed file needs -update and, for a removed or renamed name, a major
 // version bump.
 func TestShapesFrozen(t *testing.T) {
-	require.Equal(t, "2.1.0", industry.EngineVersion)
+	require.Equal(t, "2.2.0", industry.EngineVersion)
 	d := miniPack(t, "mini.json")
 	require.Equal(t, []string{"Info", "Catalog", "Search", "Recipe", "Plan", "FacilityTerms", "Track", "Assist"}, industry.Info(d).Ops)
 
@@ -285,6 +285,10 @@ func TestShapesFrozen(t *testing.T) {
 			"input":  inputShape[industry.TrackInput](t),
 			"result": shape[industry.TrackResult](t),
 		},
+		"assist.json": map[string]any{
+			"input":  inputShape[industry.AssistInput](t),
+			"result": shape[industry.AssistResult](t),
+		},
 		// The zero JSON of every struct type reachable from an op's input or
 		// output: an omitempty added or removed on a nested field changes it.
 		"nested.json": nestedZeros(t,
@@ -293,7 +297,8 @@ func TestShapesFrozen(t *testing.T) {
 			reflect.TypeFor[industry.CatalogInput](), reflect.TypeFor[industry.CatalogResult](),
 			reflect.TypeFor[industry.SearchInput](), reflect.TypeFor[industry.SearchHit](),
 			reflect.TypeFor[industry.RecipeInput](), reflect.TypeFor[industry.RecipeResult](),
-			reflect.TypeFor[industry.FacilityTermsInput](), reflect.TypeFor[industry.FacilityTermsResult]()),
+			reflect.TypeFor[industry.FacilityTermsInput](), reflect.TypeFor[industry.FacilityTermsResult](),
+			reflect.TypeFor[industry.AssistInput](), reflect.TypeFor[industry.AssistResult]()),
 		// The warning-code registry with its severities: a code may be added,
 		// never removed or given another severity within 1.x.
 		"warnings.json": industry.WarningSeverities(),

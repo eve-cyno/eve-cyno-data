@@ -9,9 +9,9 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze (engine 2.0.0)
+// # Version and freeze (engine 2.2.0)
 //
-// EngineVersion is "2.0.0". It is in every PlanResult and InfoResult. The
+// EngineVersion is "2.2.0". It is in every PlanResult and InfoResult. The
 // names below are frozen: removing or renaming one, changing a JSON name or
 // tag or its meaning, or changing a warning's severity bumps the major
 // version. A new field, op, enum value or warning code bumps the minor
@@ -20,6 +20,33 @@
 // supported. The shape goldens in testdata/goldens/shapes pin the names
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
+//
+// Changes in 2.2.0 (additive, minor; the Assist lane, spec 18 C17):
+//   - New op Assist (AssistInput in, AssistResult out; Go function Assist):
+//     proposals for who runs which job. A proposal is data; the engine never
+//     applies one.
+//   - Plan reads assignmentUnit {member, characterId} and assistPins and
+//     schedules per character: every character has its own slot pools
+//     (Snapshots.slots) and its own busy slots (Snapshots.busyUntil, the
+//     time each slot held by a job outside the plan frees). A plan that
+//     sets neither keeps the 2.1.0 bytes apart from engineVersion,
+//     packSha256 and the node "stage" (TestPlanBytesUnassigned).
+//   - PlanNode: "stage" (the stage name an assignment key can name).
+//   - PlanJob: "characterId" and "member" (omitempty; set when assigned).
+//   - Snapshots: "busyUntil".
+//   - The pack carries the required skills of each activity (ReqSkills);
+//     Assist reads them, and a pack without them raises
+//     assist_req_skills_unavailable.
+//   - Track: a live stock figure is clamped (liveStock), never below zero.
+//   - New warning codes: assignment_invalid, assignment_key_unknown,
+//     assignment_no_slots, assignment_skills_missing, assist_pins_invalid,
+//     pin_target_unknown, pin_duplicate, pin_skills_differ,
+//     pin_overrides_assignment, pin_slot_conflict, pin_dependency_conflict,
+//     skills_unknown, assist_pin_delayed, assist_pins_capped,
+//     assist_budget_exhausted and assist_req_skills_unavailable. An invalid
+//     assistPins list is bad_request for Assist and the warning
+//     assist_pins_invalid for Plan.
+//   - Info: "ops" lists Assist after Track.
 //
 // Changes in 2.1.0 (additive, minor; the Track lane, spec 18 C1 and C12 to C16):
 //   - New op Track (TrackInput in, TrackResult out; Go function Track): the
@@ -69,9 +96,10 @@
 //	func Recipe(d *Data, in RecipeInput) (*RecipeResult, error)
 //	func FacilityTermsOp(d *Data, in FacilityTermsInput) (*FacilityTermsResult, error)
 //	func Track(d *Data, in TrackInput) (*TrackResult, error)
+//	func Assist(d *Data, in AssistInput) (*AssistResult, error)
 //
-// The wire ops are Info, Catalog, Search, Recipe, Plan, FacilityTerms and
-// Track (FacilityTerms is FacilityTermsOp).
+// The wire ops are Info, Catalog, Search, Recipe, Plan, FacilityTerms, Track
+// and Assist (FacilityTerms is FacilityTermsOp).
 //
 // The pack and its frozen accessors:
 //
@@ -193,9 +221,9 @@
 // invention node; a node decision cannot override them. InventionProbability
 // is capped at 1.
 //
-// Carried fields: reserve {countBuilt, reserve, priority}, assignmentUnit
-// {member, characterId}, assistPins (opaque JSON) and priceBasis are accepted
-// and read by no one: a plan that sets one gets input_not_used naming it.
+// Carried fields: reserve {countBuilt, reserve, priority} and priceBasis are
+// accepted and read by no one: a plan that sets one gets input_not_used naming
+// it. assignmentUnit {member, characterId} and assistPins are read since 2.2.0.
 // blueprints {me, te, runs, assumed} is read for me and te; runs is carried
 // and a non-zero one warns input_not_used ("blueprints[].runs"); assumed is
 // carried for the plugin and never read, with no warning. snapshots.skills is

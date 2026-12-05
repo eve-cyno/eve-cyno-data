@@ -1,0 +1,378 @@
+{
+  "input": {
+    "full": {
+      "input": {
+        "targets": [
+          {
+            "typeId": -268435456,
+            "quantity": -1099511627776,
+            "goal": "s"
+          }
+        ],
+        "defaultPolicy": "s",
+        "pi": "s",
+        "decisions": {
+          "1:1": {
+            "choice": "s",
+            "decidedBy": "s",
+            "pinned": true
+          }
+        },
+        "me": -1099511627776,
+        "te": -1099511627776,
+        "split": {
+          "maxProductionLimit": true,
+          "thirtyDays": true,
+          "maxRuns": -1099511627776,
+          "jobs": -1099511627776
+        },
+        "manufacturing": {
+          "structureTypeId": -268435456,
+          "rigTypeIds": [
+            -268435456
+          ],
+          "security": "s",
+          "placeId": -1099511627776,
+          "systemId": -1099511627776,
+          "taxE4": -1099511627776,
+          "activityTaxE4": {
+            "-100": -1099511627776
+          },
+          "services": [
+            -268435456
+          ],
+          "exordium": true,
+          "sovUpgradeConfirmed": true
+        },
+        "reactions": {
+          "structureTypeId": -268435456,
+          "rigTypeIds": [
+            -268435456
+          ],
+          "security": "s",
+          "placeId": -1099511627776,
+          "systemId": -1099511627776,
+          "taxE4": -1099511627776,
+          "activityTaxE4": {
+            "-100": -1099511627776
+          },
+          "services": [
+            -268435456
+          ],
+          "exordium": true,
+          "sovUpgradeConfirmed": true
+        },
+        "skills": {
+          "industry": -1099511627776,
+          "advancedIndustry": -1099511627776,
+          "reactions": -1099511627776,
+          "science": -1099511627776,
+          "research": -1099511627776,
+          "metallurgy": -1099511627776,
+          "implants": [
+            -268435456
+          ],
+          "levels": {
+            "-268435456": -1099511627776
+          }
+        },
+        "invention": {
+          "enabled": true,
+          "science1": -1099511627776,
+          "science2": -1099511627776,
+          "encryption": -1099511627776,
+          "decryptorTypeId": -268435456,
+          "products": {
+            "-268435456": -268435456
+          },
+          "confidenceE4": -268435456
+        },
+        "research": [
+          {
+            "blueprint": -268435456,
+            "activity": -100,
+            "fromLevel": -1099511627776,
+            "toLevel": -1099511627776
+          }
+        ],
+        "alpha": true,
+        "facilities": {
+          "s": {
+            "structureTypeId": -268435456,
+            "rigTypeIds": [
+              -268435456
+            ],
+            "security": "s",
+            "placeId": -1099511627776,
+            "systemId": -1099511627776,
+            "taxE4": -1099511627776,
+            "activityTaxE4": {
+              "-100": -1099511627776
+            },
+            "services": [
+              -268435456
+            ],
+            "exordium": true,
+            "sovUpgradeConfirmed": true
+          }
+        },
+        "assign": {
+          "s": "s"
+        },
+        "blueprints": {
+          "-268435456": {
+            "me": -1099511627776,
+            "te": -1099511627776,
+            "runs": -1099511627776,
+            "assumed": true
+          }
+        },
+        "splits": {
+          "1:1": {
+            "maxProductionLimit": true,
+            "thirtyDays": true,
+            "maxRuns": -1099511627776,
+            "jobs": -1099511627776
+          }
+        },
+        "stockPlaces": [
+          -1099511627776
+        ],
+        "reserve": {
+          "countBuilt": true,
+          "reserve": true,
+          "priority": -1099511627776
+        },
+        "assignmentUnit": {
+          "s": {
+            "member": "s",
+            "characterId": -1099511627776
+          }
+        },
+        "assistPins": {
+          "carried": true
+        },
+        "priceBasis": "s",
+        "rigOverlap": "s",
+        "frozen": {
+          "attempts": {
+            "1:1": -1099511627776
+          },
+          "runCaps": {
+            "1:1": [
+              -1099511627776
+            ]
+          },
+          "blueprints": {
+            "-268435456": {
+              "original": {
+                "me": -1099511627776,
+                "te": -1099511627776
+              },
+              "copies": [
+                {
+                  "runs": -1099511627776,
+                  "me": -1099511627776,
+                  "te": -1099511627776
+                }
+              ]
+            }
+          }
+        }
+      },
+      "snapshots": {
+        "stock": {
+          "-1099511627776": {
+            "-268435456": -1099511627776
+          }
+        },
+        "blueprints": [
+          {
+            "type": -268435456,
+            "me": -1099511627776,
+            "te": -1099511627776,
+            "runs": -1099511627776,
+            "isCopy": true,
+            "place": -1099511627776
+          }
+        ],
+        "wip": {
+          "s": {
+            "done": -1099511627776,
+            "delivered": -1099511627776,
+            "place": -1099511627776,
+            "readyAt": -1099511627776
+          }
+        },
+        "prices": {
+          "-268435456": {
+            "unit": -1099511627776,
+            "ladder": [
+              {
+                "price": -1099511627776,
+                "qty": -1099511627776,
+                "orderId": -1099511627776
+              }
+            ],
+            "source": "s"
+          }
+        },
+        "adjustedPrices": {
+          "-268435456": -1099511627776
+        },
+        "indices": {
+          "-1099511627776": {
+            "-100": -1099511627776
+          }
+        },
+        "skills": {
+          "-1099511627776": {
+            "industry": -1099511627776,
+            "advancedIndustry": -1099511627776,
+            "reactions": -1099511627776,
+            "science": -1099511627776,
+            "research": -1099511627776,
+            "metallurgy": -1099511627776,
+            "implants": [
+              -268435456
+            ],
+            "levels": {
+              "-268435456": -1099511627776
+            }
+          }
+        },
+        "slots": {
+          "-1099511627776": {
+            "manufacturing": -1099511627776,
+            "science": -1099511627776,
+            "reactions": -1099511627776
+          }
+        },
+        "busyUntil": {
+          "-1099511627776": {
+            "manufacturing": [
+              -1099511627776
+            ],
+            "science": [
+              -1099511627776
+            ],
+            "reactions": [
+              -1099511627776
+            ]
+          }
+        }
+      },
+      "characters": [
+        {
+          "characterId": -1099511627776,
+          "member": "s"
+        }
+      ]
+    },
+    "zero": {
+      "input": {
+        "targets": null,
+        "pi": "",
+        "me": 0,
+        "te": 0,
+        "split": {
+          "maxProductionLimit": false,
+          "thirtyDays": false
+        },
+        "manufacturing": {
+          "structureTypeId": 0,
+          "rigTypeIds": null,
+          "security": ""
+        },
+        "reactions": {
+          "structureTypeId": 0,
+          "rigTypeIds": null,
+          "security": ""
+        },
+        "skills": {
+          "industry": 0,
+          "advancedIndustry": 0,
+          "reactions": 0
+        },
+        "invention": {
+          "enabled": false,
+          "science1": 0,
+          "science2": 0,
+          "encryption": 0,
+          "decryptorTypeId": 0
+        }
+      },
+      "snapshots": {},
+      "characters": null
+    }
+  },
+  "result": {
+    "full": {
+      "engineVersion": "s",
+      "packSha256": "s",
+      "finish": -1099511627776,
+      "finishAll": -1099511627776,
+      "finishSingle": -1099511627776,
+      "singleCharacterId": -1099511627776,
+      "finishChange": -1099511627776,
+      "proposals": [
+        {
+          "kind": "s",
+          "pin": {
+            "target": "s",
+            "characterId": -1099511627776,
+            "startAfter": -1099511627776
+          },
+          "member": "s",
+          "finishChange": -1099511627776,
+          "reasons": [
+            {
+              "code": "s",
+              "skillIds": [
+                -268435456
+              ],
+              "seconds": -1099511627776
+            }
+          ]
+        }
+      ],
+      "unplaced": [
+        {
+          "target": "s",
+          "characterId": -1099511627776,
+          "reasons": [
+            {
+              "code": "s",
+              "skillIds": [
+                -268435456
+              ],
+              "seconds": -1099511627776
+            }
+          ]
+        }
+      ],
+      "warnings": [
+        {
+          "code": "s",
+          "typeId": -268435456,
+          "jobId": "s",
+          "node": "s",
+          "detail": "s",
+          "severity": "s",
+          "action": "s"
+        }
+      ]
+    },
+    "zero": {
+      "engineVersion": "",
+      "packSha256": "",
+      "finish": 0,
+      "finishAll": 0,
+      "finishSingle": 0,
+      "finishChange": 0,
+      "proposals": null,
+      "unplaced": null,
+      "warnings": null
+    }
+  }
+}
