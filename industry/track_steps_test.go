@@ -65,7 +65,7 @@ func TestTrackNextSections(t *testing.T) {
 	c.buy = []BuyItem{{TypeID: 3001, Quantity: 5}}
 	c.haul = []HaulItem{{TypeID: 3002, From: 9, To: 7, Quantity: 5}}
 	steps := c.trackSteps(nil)
-	got := nextSteps(c, steps, map[string]int64{}, nil)
+	got := nextSteps(c, steps, map[string]int64{}, nil, 0)
 	require.Equal(t, []string{"deliver", "start", "haul", "buy", "blocked"}, nextKinds(got))
 	for _, n := range got {
 		require.Equal(t, n.Kind == "blocked", n.Action == "buy" && n.Reason != "", n.Kind)
@@ -91,7 +91,7 @@ func TestTrackNextDeliver(t *testing.T) {
 		{ID: jobs[2].ID, State: "ready", ESIJobID: 1, EndAt: 600},
 		{ID: jobs[3].ID, State: "running", ESIJobID: 9, EndAt: 100},
 	}
-	got := nextSteps(nextCtx(jobs, states), nil, nil, nil)
+	got := nextSteps(nextCtx(jobs, states), nil, nil, nil, 0)
 	require.Equal(t, []TrackNext{
 		{Kind: "deliver", Action: "deliver", JobIDs: []string{"1001:1:2"}, Node: "1001:1", TypeID: 1001, ESIJobIDs: []int64{2}},
 		{Kind: "deliver", Action: "deliver", JobIDs: []string{"1001:1:10"}, Node: "1001:1", TypeID: 1001, ESIJobIDs: []int64{10}, Slack: 3, Critical: true},
@@ -133,7 +133,7 @@ func TestTrackNextStart(t *testing.T) {
 		"1002:1:1": {{TypeID: 3001, Place: 7, Quantity: 30}, {TypeID: 3001, Place: 8, Quantity: 20}},
 		"1002:1:2": {{TypeID: 3001, Place: 7, Quantity: 50}},
 	}
-	got := nextSteps(c, nil, nil, mat)
+	got := nextSteps(c, nil, nil, mat, 0)
 	require.Equal(t, [][]string{
 		{"1002:1:1", "1002:1:2"}, {"1003:1:1"}, {"1001:1:1"}, {"1002:1:9"}, {"1002:1:10"},
 	}, nextIDs(got))
@@ -165,7 +165,7 @@ func TestTrackNextAssignment(t *testing.T) {
 	c.in.Input.AssignmentUnit = map[string]AssignmentUnit{
 		"1002:1": {Member: "a", CharacterID: 1}, "manufacturing": {Member: "stage"}, "1005:1:1": {Member: "job"},
 	}
-	got := nextSteps(c, nil, nil, nil)
+	got := nextSteps(c, nil, nil, nil, 0)
 	require.Len(t, got, 2)
 	require.Equal(t, []string{"1002:1:1"}, got[0].JobIDs)
 	require.Equal(t, "a", got[0].Member)
@@ -204,10 +204,12 @@ func TestTrackNextHaul(t *testing.T) {
 		{TypeID: 3003, From: 5, To: 7, Quantity: 1}, // done
 		{TypeID: 3003, From: 6, To: 7, Quantity: 1}, // skipped
 		{TypeID: 3002, From: 5, To: 7, Quantity: 3}, // the same step: summed
+		{TypeID: 3002, From: 6, To: 7, Quantity: 5}, // done 2 of 5: the remainder 3
 	}
 	c.facts.Steps[haulStepKey(3003, 5, 7)] = factMark{State: "done", Quantity: 1}
+	c.facts.Steps[haulStepKey(3002, 6, 7)] = factMark{State: "done", Quantity: 2}
 	c.facts.Steps[haulStepKey(3003, 6, 7)] = factMark{State: "skipped"}
-	got := nextSteps(c, c.trackSteps(nil), start, nil)
+	got := nextSteps(c, c.trackSteps(nil), start, nil, 0)
 	var hauls []TrackNext
 	for _, n := range got {
 		if n.Kind == "haul" {
@@ -218,13 +220,15 @@ func TestTrackNextHaul(t *testing.T) {
 		{Kind: "haul", Action: "haul", TypeID: 3001, Quantity: 2, From: 5, To: 7, Slack: 7, Critical: true},
 		{Kind: "haul", Action: "haul", TypeID: 3004, Quantity: 1, From: 5, To: 7, Slack: 7, Critical: true},
 		{Kind: "haul", Action: "haul", TypeID: 3002, Quantity: 7, From: 5, To: 7, Slack: 40},
+		{Kind: "haul", Action: "haul", TypeID: 3002, Quantity: 3, From: 6, To: 7, Slack: 40},
 	}, hauls)
 }
 
 // TestTrackNextBuy: an open buy step without a looks_done hint, by the
 // earliest start of the jobs not yet started that take its type, then the
-// type; a step no such job takes comes last. Done, skipped and looks_done
-// steps are left out; a partly step stays.
+// type; a step no such job takes comes last, with the makespan as its slack
+// (nothing waits on it). Done, skipped and looks_done steps are left out; a
+// partly step stays, and a partial done step gives its remainder.
 func TestTrackNextBuy(t *testing.T) {
 	m := "manufacturing"
 	jobs := []PlanJob{
@@ -245,20 +249,23 @@ func TestTrackNextBuy(t *testing.T) {
 		{TypeID: 3002, Quantity: 6}, // 100 (the far job), partly
 		{TypeID: 3003, Quantity: 5}, // 100, type after 3002
 		{TypeID: 3005, Quantity: 5}, // looks done
-		{TypeID: 3006, Quantity: 5}, // done
+		{TypeID: 3006, Quantity: 5}, // done 2 of 5: no consumer, the remainder 3
+		{TypeID: 3010, Quantity: 4}, // done in full
 		{TypeID: 3007, Quantity: 5}, // skipped
 		{TypeID: 3008, Quantity: 5}, // no consumer: last, by type
 	}
 	c.facts.Steps[buyStepKey(3006)] = factMark{State: "done", Quantity: 2}
+	c.facts.Steps[buyStepKey(3010)] = factMark{State: "done", Quantity: 4}
 	c.facts.Steps[buyStepKey(3007)] = factMark{State: "skipped"}
 	hints := map[string]string{buyStepKey(3005): "looks_done", buyStepKey(3002): "partly"}
-	got := nextSteps(c, c.trackSteps(hints), start, nil)
+	got := nextSteps(c, c.trackSteps(hints), start, nil, 900)
 	require.Equal(t, []TrackNext{
 		{Kind: "buy", Action: "buy", TypeID: 3002, Quantity: 6, Slack: 20},
 		{Kind: "buy", Action: "buy", TypeID: 3003, Quantity: 5, Slack: 30},
 		{Kind: "buy", Action: "buy", TypeID: 3001, Quantity: 5, Slack: 20},
-		{Kind: "buy", Action: "buy", TypeID: 3008, Quantity: 5},
-		{Kind: "buy", Action: "buy", TypeID: 3009, Quantity: 1},
+		{Kind: "buy", Action: "buy", TypeID: 3006, Quantity: 3, Slack: 900},
+		{Kind: "buy", Action: "buy", TypeID: 3008, Quantity: 5, Slack: 900},
+		{Kind: "buy", Action: "buy", TypeID: 3009, Quantity: 1, Slack: 900},
 	}, got)
 }
 
@@ -272,7 +279,7 @@ func TestTrackNextBlocked(t *testing.T) {
 		{ID: jobs[1].ID, State: "blocked", Reason: reasonNoBlueprint, Action: "buy_instead", Slack: 5},
 		{ID: jobs[2].ID, State: "blocked", Reason: reasonProducerCancelled, Action: "restart", Slack: 9, Critical: true},
 	}
-	got := nextSteps(nextCtx(jobs, states), nil, nil, nil)
+	got := nextSteps(nextCtx(jobs, states), nil, nil, nil, 0)
 	require.Equal(t, []TrackNext{
 		{Kind: "blocked", JobIDs: []string{"1001:1:2"}, Node: "1001:1", TypeID: 1001, Reason: reasonNoBlueprint, Action: "buy_instead", Slack: 5},
 		{Kind: "blocked", JobIDs: []string{"1001:1:10"}, Node: "1001:1", TypeID: 1001, Reason: reasonNodeBlocked, Action: "replan", Slack: 5},
@@ -298,7 +305,7 @@ func TestTrackNextStepsList(t *testing.T) {
 		{Kind: "haul", Step: "haul:3003:5:7", TypeID: 3003, Quantity: 2, From: 5, To: 7, State: "skipped"},
 	}, c.trackSteps(hints))
 	require.Equal(t, []TrackStep{}, nextCtx(nil, nil).trackSteps(nil))
-	require.Equal(t, []TrackNext{}, nextSteps(nextCtx(nil, nil), nil, nil, nil))
+	require.Equal(t, []TrackNext{}, nextSteps(nextCtx(nil, nil), nil, nil, nil, 0))
 }
 
 // TestTrackNextPoolDraws: take returns what it drew, by place: a job at a

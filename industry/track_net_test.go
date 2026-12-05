@@ -20,7 +20,7 @@ const netPlace = 60003760
 var netFixtures = []string{
 	"started-gap", "started-gap-newer", "delivered-gap", "delivered-gap-newer",
 	"reservation-short", "reservation-short-none", "other-runs-feeds-stock",
-	"drift", "other-wip", "next-ready-later",
+	"drift", "other-wip", "next-ready-later", "next-partial",
 }
 
 func readNetInput(t *testing.T, name string) industry.TrackInput {

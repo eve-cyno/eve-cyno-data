@@ -57,7 +57,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	}
 	// The steps with their looks-done hints, and the next steps (T11).
 	steps := r.nc.trackSteps(stepHints(plan.BuyList, r.live.BuyList, r.folded))
-	next := nextSteps(&r.nc, steps, start, net.MaterialsAt)
+	next := nextSteps(&r.nc, steps, start, net.MaterialsAt, sch.Makespan)
 	return &TrackResult{
 		EngineVersion: EngineVersion,
 		Rev:           in.Revision.Rev,

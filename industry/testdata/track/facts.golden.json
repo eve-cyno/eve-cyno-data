@@ -713,7 +713,16 @@
       "state": "done"
     }
   ],
-  "next": [],
+  "next": [
+    {
+      "kind": "buy",
+      "typeId": 3001,
+      "quantity": 55433,
+      "action": "buy",
+      "critical": true,
+      "slack": 0
+    }
+  ],
   "record": [],
   "ask": [],
   "insideJobs": [],

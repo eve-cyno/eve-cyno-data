@@ -31,10 +31,12 @@ func (c *netCtx) trackSteps(hints map[string]string) []TrackStep {
 
 // nextSteps is the next-steps list (plan 3.7), in sections: deliver, start,
 // haul, buy, blocked. start is each job's live start (trackSchedule), mat
-// what each materials_ready job takes (netOut.MaterialsAt). Each section's
-// order is total; a step's action is its kind, a blocked job's its state's
-// action. Never nil.
-func nextSteps(c *netCtx, steps []TrackStep, start map[string]int64, mat map[string][]StockClaim) []TrackNext {
+// what each materials_ready job takes (netOut.MaterialsAt), makespan the
+// live schedule's. Each section's order is total; a step's action is its
+// kind, a blocked job's its state's action. A haul or buy step lists what is
+// left of it (stepLeft): a partial done step reads done in the steps list but
+// still gives its remainder here, as pool counts it pending. Never nil.
+func nextSteps(c *netCtx, steps []TrackStep, start map[string]int64, mat map[string][]StockClaim, makespan int64) []TrackNext {
 	out := []TrackNext{}
 	keyCmp := func(a, b int) int {
 		switch {
@@ -71,7 +73,8 @@ func nextSteps(c *netCtx, steps []TrackStep, start map[string]int64, mat map[str
 	}
 
 	// start: critical first, then slack, then job key; identical jobs are
-	// one step at the first member's place.
+	// one step at the first member's place. A group's Runs, Seconds and Fee
+	// are per job; its MaterialsAt is summed over the group's jobs.
 	todo := inState("materials_ready")
 	slices.SortStableFunc(todo, func(a, b int) int {
 		sa, sb := &c.states[a], &c.states[b]
@@ -169,7 +172,10 @@ func nextSteps(c *netCtx, steps []TrackStep, start map[string]int64, mat map[str
 	// start, then the step key.
 	var hauls []open
 	for _, st := range steps {
-		if st.Kind != "haul" || st.State != "planned" {
+		if st.Kind != "haul" {
+			continue
+		}
+		if st.Quantity = c.stepLeft(st); st.Quantity <= 0 {
 			continue
 		}
 		if f := feeds(st.TypeID, st.To, false); f.any {
@@ -185,13 +191,21 @@ func nextSteps(c *netCtx, steps []TrackStep, start map[string]int64, mat map[str
 	}
 
 	// buy: open steps not looking done, by their consumers' earliest start,
-	// then the type; a step no job still to start takes comes last.
+	// then the type; a step no job still to start takes comes last, with the
+	// makespan as its slack (nothing waits on it) and not critical.
 	var buys []open
 	for _, st := range steps {
-		if st.Kind != "buy" || st.State != "planned" || st.Hint == "looks_done" {
+		if st.Kind != "buy" || st.Hint == "looks_done" {
 			continue
 		}
-		buys = append(buys, open{st, feeds(st.TypeID, 0, true)})
+		if st.Quantity = c.stepLeft(st); st.Quantity <= 0 {
+			continue
+		}
+		f := feeds(st.TypeID, 0, true)
+		if !f.any {
+			f.slack = makespan
+		}
+		buys = append(buys, open{st, f})
 	}
 	slices.SortStableFunc(buys, func(a, b open) int {
 		if a.feed.any != b.feed.any {
@@ -218,6 +232,20 @@ func nextSteps(c *netCtx, steps []TrackStep, start map[string]int64, mat map[str
 			Reason: s.Reason, Action: s.Action, Slack: s.Slack, Critical: s.Critical})
 	}
 	return out
+}
+
+// stepLeft is what is left to do of a step: all of a planned step, nothing
+// of a skipped one, and of a done one its quantity less the units the fact
+// marked done (a partial done leaves the remainder, which pool still counts
+// pending).
+func (c *netCtx) stepLeft(st TrackStep) int64 {
+	switch st.State {
+	case "planned":
+		return st.Quantity
+	case "done":
+		return max(0, st.Quantity-c.facts.Steps[st.Step].Quantity)
+	}
+	return 0
 }
 
 // assign is the worker of a node: input.assignmentUnit by node key. The plan

@@ -106,3 +106,33 @@ func TestTrackNextReadyLaterOrdinal(t *testing.T) {
 	require.True(t, first.Critical)
 	require.Equal(t, int64(6000), netState(t, r, "1002:1:2").Slack)
 }
+
+// TestTrackNextPartialStep is next-order.json with the buy of 3001 done for
+// 10 of its 25 and the haul done in full, both before the stock read. Both
+// steps read done (a partial done included), but the 15 units not bought are
+// still pending for the parent, so the next steps keep a buy of the
+// remainder; the haul, done in full, gives none.
+func TestTrackNextPartialStep(t *testing.T) {
+	r := runNet(t, readNetInput(t, "next-partial"))
+	require.Len(t, r.Steps, 2)
+	for _, s := range r.Steps {
+		require.Equal(t, "done", s.State, s.Step)
+	}
+	var buys, hauls []industry.TrackNext
+	for _, n := range r.Next {
+		switch n.Kind {
+		case "buy":
+			buys = append(buys, n)
+		case "haul":
+			hauls = append(hauls, n)
+		}
+	}
+	require.Empty(t, hauls)
+	require.Len(t, buys, 1)
+	require.Equal(t, int32(3001), buys[0].TypeID)
+	require.Equal(t, int64(15), buys[0].Quantity)
+	require.Equal(t, "buy", buys[0].Action)
+	parent := netState(t, r, "1001:1:1")
+	require.Equal(t, parent.Critical, buys[0].Critical)
+	require.Equal(t, parent.Slack, buys[0].Slack)
+}
