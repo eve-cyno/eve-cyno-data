@@ -1,9 +1,13 @@
 package industry
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"math/rand"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -453,5 +457,321 @@ func TestLayer5AssistFullMode(t *testing.T) {
 		require.NoError(t, err)
 		require.JSONEq(t, string(fast), string(full))
 		require.Equal(t, string(fast), string(full))
+	})
+}
+
+// assistReasonOrder is the 3.6 reason set in its fixed order: the proposal
+// codes, then the two unplaced codes.
+var assistReasonOrder = []string{"critical_path", "earliest_finish", "only_candidate", "single_character",
+	"budget_exhausted", "free_slots", "has_skills", "skills_unknown", "slots_unknown", "shortens_node",
+	"no_skill", "no_pool"}
+
+// assistSkillsOf is the test's reading of the skill half of 3.5 step 3:
+// whether c meets the node's ReqSkills, the missing ones (ascending), and
+// whether c's skills are unknown (no entry or an invalid one).
+func assistSkillsOf(d *Data, ai AssistInput, k NodeKey, c int64) (ok bool, miss []int32, unknown bool) {
+	if !d.hasReqSkills() {
+		return true, nil, false
+	}
+	sk, has := ai.Snapshots.Skills[c]
+	if !has || !validSnapSkills(sk) {
+		return true, nil, true
+	}
+	need := map[int32]int64{}
+	for _, rs := range d.reqSkills(assistBlueprintOf(d, ai, k), k.Activity) {
+		need[rs.Type] = max64(need[rs.Type], int64(rs.Level))
+	}
+	for id, lv := range need {
+		if trainedLevel(sk, id) < lv {
+			miss = append(miss, id)
+		}
+	}
+	slices.Sort(miss)
+	return len(miss) == 0, miss, false
+}
+
+// assistPoolOf is the pool half: c has a slot of the node's family (no
+// slots entry is one slot).
+func assistPoolOf(ai AssistInput, k NodeKey, c int64) bool {
+	sc, ok := ai.Snapshots.Slots[c]
+	return !ok || sc.of(slotFamily(int8(k.Activity))) > 0
+}
+
+// P5: every unit is proposed to a capable character from Characters or is
+// unplaced with the right reason, and nothing else is proposed.
+func TestLayer5AssistFits(t *testing.T) {
+	var pins, skillsUnknown, slotsUnknown, hasSkills int
+	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
+		base, err := Plan(d, ai.Input, ai.Snapshots)
+		require.NoError(t, err)
+		units := map[string]bool{}
+		for _, j := range base.Jobs {
+			if j.CharacterID == 0 && slotFamily(j.Activity) != "" {
+				units[nodeText(jobNode(j))] = true
+			}
+		}
+		chars := map[int64]bool{}
+		for _, c := range ai.Characters {
+			chars[c.CharacterID] = true
+		}
+		seen := map[string]bool{}
+		for _, p := range r.Proposals {
+			if p.Kind == "pin" {
+				pins++
+				continue
+			}
+			require.Equal(t, "assign", p.Kind)
+			require.True(t, units[p.Pin.Target], "proposal for %s, not a unit", p.Pin.Target)
+			require.False(t, seen[p.Pin.Target], "two entries for %s", p.Pin.Target)
+			seen[p.Pin.Target] = true
+			require.True(t, chars[p.Pin.CharacterID], "character %d not in Characters", p.Pin.CharacterID)
+			require.True(t, assistCanDo(d, ai, p.Pin.Target, p.Pin.CharacterID), "%s on %d", p.Pin.Target, p.Pin.CharacterID)
+			var k NodeKey
+			require.NoError(t, k.UnmarshalText([]byte(p.Pin.Target)))
+			_, _, unknown := assistSkillsOf(d, ai, k, p.Pin.CharacterID)
+			codes := reasonCodes(p.Reasons)
+			require.Equal(t, unknown, slices.Contains(codes, "skills_unknown"), p.Pin.Target)
+			_, noSlots := ai.Snapshots.Slots[p.Pin.CharacterID]
+			require.Equal(t, !noSlots, slices.Contains(codes, "slots_unknown"), p.Pin.Target)
+			if slices.Contains(codes, "skills_unknown") {
+				skillsUnknown++
+			}
+			if slices.Contains(codes, "slots_unknown") {
+				slotsUnknown++
+			}
+			if slices.Contains(codes, "has_skills") {
+				hasSkills++
+			}
+		}
+		for _, u := range r.Unplaced {
+			require.True(t, units[u.Target], "unplaced %s, not a unit", u.Target)
+			require.False(t, seen[u.Target], "two entries for %s", u.Target)
+			seen[u.Target] = true
+			var k NodeKey
+			require.NoError(t, k.UnmarshalText([]byte(u.Target)))
+			var skilled, pooled []int64
+			for _, c := range ai.Characters {
+				require.False(t, assistCanDo(d, ai, u.Target, c.CharacterID), "%s unplaced, %d can do it", u.Target, c.CharacterID)
+				if ok, _, _ := assistSkillsOf(d, ai, k, c.CharacterID); ok {
+					skilled = append(skilled, c.CharacterID)
+				}
+				if assistPoolOf(ai, k, c.CharacterID) {
+					pooled = append(pooled, c.CharacterID)
+				}
+			}
+			var want []string
+			if len(pooled) > 0 || len(skilled) == 0 {
+				want = append(want, "no_skill")
+				from := pooled
+				if len(from) == 0 {
+					for _, c := range ai.Characters {
+						from = append(from, c.CharacterID)
+					}
+				}
+				slices.Sort(from)
+				var best int64
+				var bestMiss []int32
+				for _, c := range from {
+					_, miss, _ := assistSkillsOf(d, ai, k, c)
+					if best == 0 || len(miss) < len(bestMiss) {
+						best, bestMiss = c, miss
+					}
+				}
+				require.Equal(t, best, u.CharacterID, u.Target)
+				require.Equal(t, bestMiss, u.Reasons[0].SkillIDs, u.Target)
+			} else {
+				require.Zero(t, u.CharacterID, u.Target)
+			}
+			if len(skilled) > 0 || len(pooled) == 0 {
+				want = append(want, "no_pool")
+			}
+			require.Equal(t, want, reasonCodes(u.Reasons), u.Target)
+		}
+		require.Len(t, seen, len(units), "every unit is proposed or unplaced")
+		// Pin proposals keep a critical-path job of the accepted plan on its
+		// character.
+		acc, err := Plan(d, assistAccepted(t, ai.Input, r), ai.Snapshots)
+		require.NoError(t, err)
+		at := map[string]PlanJob{}
+		for _, j := range acc.Jobs {
+			at[j.ID] = j
+		}
+		for _, p := range r.Proposals {
+			if p.Kind == "pin" {
+				require.Contains(t, acc.CriticalPath, p.Pin.Target)
+				require.Equal(t, at[p.Pin.Target].CharacterID, p.Pin.CharacterID, p.Pin.Target)
+			}
+		}
+	})
+	require.Positive(t, pins, "the generator must reach pin proposals")
+	require.Positive(t, skillsUnknown, "the generator must reach skills_unknown")
+	require.Positive(t, slotsUnknown, "the generator must reach slots_unknown")
+	require.Positive(t, hasSkills, "the generator must reach has_skills")
+}
+
+// P7: two runs give the same bytes, and so do a shuffled Characters list and
+// maps rebuilt in another insertion order.
+func TestLayer5AssistBytes(t *testing.T) {
+	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
+		want, err := json.Marshal(r)
+		require.NoError(t, err)
+		r2, err := Assist(d, ai)
+		require.NoError(t, err)
+		got, err := json.Marshal(r2)
+		require.NoError(t, err)
+		require.Equal(t, string(want), string(got), "two runs")
+
+		rng := rand.New(rand.NewSource(int64(len(want))))
+		p := ai
+		p.Characters = slices.Clone(ai.Characters)
+		rng.Shuffle(len(p.Characters), func(i, j int) { p.Characters[i], p.Characters[j] = p.Characters[j], p.Characters[i] })
+		p.Input.AssignmentUnit = reinsert(rng, ai.Input.AssignmentUnit)
+		p.Snapshots.Skills = reinsert(rng, ai.Snapshots.Skills)
+		p.Snapshots.Slots = reinsert(rng, ai.Snapshots.Slots)
+		p.Snapshots.BusyUntil = reinsert(rng, ai.Snapshots.BusyUntil)
+		r3, err := Assist(d, p)
+		require.NoError(t, err)
+		got, err = json.Marshal(r3)
+		require.NoError(t, err)
+		require.Equal(t, string(want), string(got), "shuffled characters and maps")
+	})
+}
+
+// reinsert copies a map, inserting its keys in a shuffled order; nil stays
+// nil.
+func reinsert[K comparable, V any](rng *rand.Rand, m map[K]V) map[K]V {
+	if m == nil {
+		return nil
+	}
+	keys := make([]K, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	rng.Shuffle(len(keys), func(i, j int) { keys[i], keys[j] = keys[j], keys[i] })
+	out := make(map[K]V, len(m))
+	for _, k := range keys {
+		out[k] = m[k]
+	}
+	return out
+}
+
+// assistCodesCheck is P8 on one result: every reason code is in the 3.6 set
+// and in its order, and no reason, warning or unplaced entry holds the
+// sentinel. It returns the codes seen.
+func assistCodesCheck(t testing.TB, r *AssistResult, sentinel string) []string {
+	var seen []string
+	check := func(rs []AssistReason) {
+		last := -1
+		for _, x := range rs {
+			i := slices.Index(assistReasonOrder, x.Code)
+			require.GreaterOrEqual(t, i, 0, "code %q not in 3.6", x.Code)
+			require.Greater(t, i, last, "reason %q out of order", x.Code)
+			last = i
+			require.True(t, slices.IsSorted(x.SkillIDs), x.Code)
+			seen = append(seen, x.Code)
+		}
+	}
+	for _, p := range r.Proposals {
+		check(p.Reasons)
+		require.NotEmpty(t, p.Reasons)
+	}
+	for _, u := range r.Unplaced {
+		check(u.Reasons)
+		require.NotEmpty(t, u.Reasons)
+	}
+	for _, w := range r.Warnings {
+		require.Contains(t, []string{"assist_budget_exhausted", "assist_req_skills_unavailable"}, w.Code)
+	}
+	if sentinel != "" {
+		for _, x := range []any{r.Unplaced, r.Warnings} {
+			b, err := json.Marshal(x)
+			require.NoError(t, err)
+			require.NotContains(t, string(b), sentinel)
+		}
+		for _, p := range r.Proposals {
+			b, err := json.Marshal(p.Reasons)
+			require.NoError(t, err)
+			require.NotContains(t, string(b), sentinel)
+		}
+	}
+	return seen
+}
+
+// P8: every reason code is in the 3.6 set, in order, and no caller string
+// (a sentinel member and assignment key) reaches a reason, a warning or an
+// error.
+func TestLayer5AssistCodes(t *testing.T) {
+	const sentinel = "SENTINEL-7c1e"
+	seen := map[string]bool{}
+	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
+		ai.Characters = slices.Clone(ai.Characters)
+		for i := range ai.Characters {
+			ai.Characters[i].Member = sentinel + ai.Characters[i].Member
+		}
+		units := make(map[string]AssignmentUnit, len(ai.Input.AssignmentUnit)+1)
+		for k, u := range ai.Input.AssignmentUnit {
+			units[k] = u
+		}
+		units[sentinel] = AssignmentUnit{Member: sentinel, CharacterID: 90}
+		ai.Input.AssignmentUnit = units
+		rs, err := Assist(d, ai)
+		require.NoError(t, err)
+		for _, c := range assistCodesCheck(t, rs, sentinel) {
+			seen[c] = true
+		}
+		for _, p := range rs.Proposals {
+			require.True(t, strings.HasPrefix(p.Member, sentinel) || p.Kind == "pin", "member of %s", p.Pin.Target)
+		}
+		bad := slices.Clone(ai.Characters)
+		bad[0].Member = strings.Repeat(sentinel, 8)
+		_, err = Assist(d, AssistInput{Input: ai.Input, Snapshots: ai.Snapshots, Characters: bad})
+		require.ErrorIs(t, err, ErrBadInput)
+		require.NotContains(t, err.Error(), sentinel)
+	})
+	for _, c := range assistReasonOrder {
+		if c == "budget_exhausted" {
+			continue // TestAssistBudget
+		}
+		require.True(t, seen[c], "the generator must reach %s", c)
+	}
+}
+
+// FuzzAssist: no panic on wild inputs, and P1, P2, P6 and P8 on every result.
+func FuzzAssist(f *testing.F) {
+	raw, err := os.ReadFile("testdata/mini-assist.json")
+	require.NoError(f, err)
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, err = zw.Write(raw)
+	require.NoError(f, err)
+	require.NoError(f, zw.Close())
+	d, err := LoadPack(buf.Bytes())
+	require.NoError(f, err)
+	for _, s := range l5Seeds {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		src := &l5Bytes{b: b}
+		in, snap := l5Gen(src, true)
+		l5Assign(src, &in, &snap)
+		if src.intn(8) == 0 {
+			in.AssistPins = json.RawMessage(l5Pick(src, `{}`, `null`, `[{"target":""}]`, `[1]`))
+		}
+		ai := AssistInput{Input: in, Snapshots: snap, Characters: assistGen(src, &snap)}
+		r, err := Assist(d, ai)
+		if err != nil {
+			require.ErrorIs(t, err, ErrBadInput)
+			return
+		}
+		assistCodesCheck(t, r, "")
+		require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
+		if _, note := decodePins(in.AssistPins); note != nil {
+			return // accepting appends to an invalid list, which Plan ignores
+		}
+		acc, err := Plan(d, assistAccepted(t, in, r), snap)
+		require.NoError(t, err)
+		require.Equal(t, r.FinishAll, acc.Makespan, "Plan(input + every proposal)")
+		l5PoolCheck(t, &snap, acc)
+		l5PrefixCheck(t, acc)
 	})
 }

@@ -358,41 +358,48 @@ func TestLayer5ListEqualsUnlimited(t *testing.T) {
 func TestLayer5PoolSlots(t *testing.T) {
 	pooled := 0
 	l5EachAssigned(t, func(t *testing.T, in PlanInput, snap Snapshots, r *PlanResult) {
-		type ev struct{ at, d int64 }
-		evs := map[poolKey][]ev{}
-		for _, j := range r.Jobs {
-			fam := slotFamily(j.Activity)
-			if j.CharacterID == 0 || j.Seconds == 0 || fam == "" {
-				continue
-			}
-			k := poolKey{j.CharacterID, fam}
-			evs[k] = append(evs[k], ev{j.Start, 1}, ev{j.End, -1})
-		}
-		for k, e := range evs {
-			size, free, _ := poolInit(&snap, k.char, k.fam)
-			if size == 0 {
-				continue // assignment_no_slots: the jobs run outside any pool
-			}
-			pooled++
-			for _, f := range free {
-				if f > 0 {
-					e = append(e, ev{0, 1}, ev{f, -1})
-				}
-			}
-			sort.Slice(e, func(a, b int) bool {
-				if e[a].at != e[b].at {
-					return e[a].at < e[b].at
-				}
-				return e[a].d < e[b].d // an end frees the slot before a start takes it
-			})
-			var run int64
-			for _, x := range e {
-				run += x.d
-				require.LessOrEqual(t, run, size, "pool %d %s at %d", k.char, k.fam, x.at)
-			}
-		}
+		pooled += l5PoolCheck(t, &snap, r)
 	})
 	require.Positive(t, pooled, "the generator must reach pooled jobs")
+}
+
+// l5PoolCheck is P1 on one plan; it returns the number of pools checked.
+func l5PoolCheck(t testing.TB, snap *Snapshots, r *PlanResult) int {
+	type ev struct{ at, d int64 }
+	evs := map[poolKey][]ev{}
+	for _, j := range r.Jobs {
+		fam := slotFamily(j.Activity)
+		if j.CharacterID == 0 || j.Seconds == 0 || fam == "" {
+			continue
+		}
+		k := poolKey{j.CharacterID, fam}
+		evs[k] = append(evs[k], ev{j.Start, 1}, ev{j.End, -1})
+	}
+	pooled := 0
+	for k, e := range evs {
+		size, free, _ := poolInit(snap, k.char, k.fam)
+		if size == 0 {
+			continue // assignment_no_slots: the jobs run outside any pool
+		}
+		pooled++
+		for _, f := range free {
+			if f > 0 {
+				e = append(e, ev{0, 1}, ev{f, -1})
+			}
+		}
+		sort.Slice(e, func(a, b int) bool {
+			if e[a].at != e[b].at {
+				return e[a].at < e[b].at
+			}
+			return e[a].d < e[b].d // an end frees the slot before a start takes it
+		})
+		var run int64
+		for _, x := range e {
+			run += x.d
+			require.LessOrEqual(t, run, size, "pool %d %s at %d", k.char, k.fam, x.at)
+		}
+	}
+	return pooled
 }
 
 // P2: no job starts before every producer job of each Need prefix has ended,
@@ -400,26 +407,31 @@ func TestLayer5PoolSlots(t *testing.T) {
 // next starts, ending at the makespan.
 func TestLayer5PrefixOrder(t *testing.T) {
 	l5EachAssigned(t, func(t *testing.T, in PlanInput, snap Snapshots, r *PlanResult) {
-		prod := producerJobs(r.Jobs)
-		for _, j := range r.Jobs {
-			require.Equal(t, j.Start+j.Seconds, j.End, j.ID)
-			for _, nd := range j.Needs {
-				for _, p := range needProducers(prod, nd) {
-					require.LessOrEqual(t, r.Jobs[p].End, j.Start, "%s before %s", j.ID, r.Jobs[p].ID)
-				}
+		l5PrefixCheck(t, r)
+	})
+}
+
+// l5PrefixCheck is P2 on one plan.
+func l5PrefixCheck(t testing.TB, r *PlanResult) {
+	prod := producerJobs(r.Jobs)
+	for _, j := range r.Jobs {
+		require.Equal(t, j.Start+j.Seconds, j.End, j.ID)
+		for _, nd := range j.Needs {
+			for _, p := range needProducers(prod, nd) {
+				require.LessOrEqual(t, r.Jobs[p].End, j.Start, "%s before %s", j.ID, r.Jobs[p].ID)
 			}
 		}
-		at := map[string]PlanJob{}
-		for _, j := range r.Jobs {
-			at[j.ID] = j
-		}
-		for i := 1; i < len(r.CriticalPath); i++ {
-			require.Equal(t, at[r.CriticalPath[i-1]].End, at[r.CriticalPath[i]].Start, "critical step %d", i)
-		}
-		if n := len(r.CriticalPath); n > 0 {
-			require.Equal(t, r.Makespan, at[r.CriticalPath[n-1]].End)
-		}
-	})
+	}
+	at := map[string]PlanJob{}
+	for _, j := range r.Jobs {
+		at[j.ID] = j
+	}
+	for i := 1; i < len(r.CriticalPath); i++ {
+		require.Equal(t, at[r.CriticalPath[i-1]].End, at[r.CriticalPath[i]].Start, "critical step %d", i)
+	}
+	if n := len(r.CriticalPath); n > 0 {
+		require.Equal(t, r.Makespan, at[r.CriticalPath[n-1]].End)
+	}
 }
 
 // pinPlan plans 2 units of the mini T2 product, whose chain is a copy, an
