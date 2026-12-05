@@ -122,8 +122,11 @@ func TestTrackValidate(t *testing.T) {
 		}},
 		{"too many reservedElsewhere lines", func(in *TrackInput) {
 			in.ReservedElsewhere = map[int64]map[int32]int64{placeA: {}, placeA + 1: {}}
+			// bound+1 lines over two places
 			for i := range maxTrackReservedLines/2 + 1 {
 				in.ReservedElsewhere[placeA][int32(i)] = 1
+			}
+			for i := range maxTrackReservedLines / 2 {
 				in.ReservedElsewhere[placeA+1][int32(i)] = 1
 			}
 		}},
@@ -135,6 +138,16 @@ func TestTrackValidate(t *testing.T) {
 		}},
 		{"plan input invalid", func(in *TrackInput) { in.Input.Targets = nil }},
 	}
+	// Each over-cap case names its own cap in the error, so it fails on that
+	// cap and not on another check.
+	capMsg := map[string]string{
+		"too many claims":                  "revision.basis.claims has more than 20000 lines",
+		"too many facts":                   "facts has more than 10000 entries",
+		"too many jobs":                    "jobs has more than 5000 rows",
+		"too many linkedElsewhere":         "linkedElsewhere has more than 100000 job ids",
+		"too many reservedElsewhere lines": "reservedElsewhere has more than 200000 lines",
+		"too many places":                  "places has more than 10000 entries",
+	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			in := trackInput()
@@ -143,8 +156,18 @@ func TestTrackValidate(t *testing.T) {
 			require.Error(t, err)
 			require.Nil(t, r)
 			require.True(t, errors.Is(err, ErrBadInput), "want bad_request, got %v", err)
+			if msg, ok := capMsg[c.name]; ok {
+				require.ErrorContains(t, err, msg)
+			}
 		})
 	}
+	named := 0
+	for _, c := range cases {
+		if _, ok := capMsg[c.name]; ok {
+			named++
+		}
+	}
+	require.Equal(t, len(capMsg), named, "every capMsg entry names a case")
 }
 
 // The live stock is range-checked by Track itself: the basis Plan replaces
