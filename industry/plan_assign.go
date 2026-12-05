@@ -239,14 +239,25 @@ func (p *planner) nodeUnit(node NodeKey) (AssignmentUnit, bool) {
 }
 
 // nodeChar is the character and member of a node: D1 without the job-id pin.
-// A pin gives the character, the node's assignment unit the member; with no
-// pin the unit gives both. A unit with no characterId gives no character.
+// A pin gives the character; the node's assignment unit gives the member only
+// when it names the same character (pinMember). With no pin the unit gives
+// both. A unit with no characterId gives no character.
 func (p *planner) nodeChar(node NodeKey) (cid int64, member string) {
 	u, _ := p.nodeUnit(node)
 	if pin, ok := p.nodePin(node); ok {
-		return pin.CharacterID, u.Member
+		return pin.CharacterID, pinMember(pin, u)
 	}
 	return u.CharacterID, u.Member
+}
+
+// pinMember is the member of a job whose character a pin gives: the
+// assignment unit's member when the unit names the pin's character, else
+// none, so a job never shows one member's name on another's character.
+func pinMember(pin AssistPin, u AssignmentUnit) string {
+	if pin.CharacterID == u.CharacterID {
+		return u.Member
+	}
+	return ""
 }
 
 // resolveChar is the character, member and earliest start of a job (D1): a
@@ -257,10 +268,10 @@ func (p *planner) resolveChar(job *PlanJob) (cid int64, member string, startAfte
 	u, _ := p.nodeUnit(node)
 	if i, ok := p.as.pinAt[job.ID]; ok {
 		pin := p.as.pins[i]
-		return pin.CharacterID, u.Member, pin.StartAfter
+		return pin.CharacterID, pinMember(pin, u), pin.StartAfter
 	}
 	if pin, ok := p.nodePin(node); ok {
-		return pin.CharacterID, u.Member, pin.StartAfter
+		return pin.CharacterID, pinMember(pin, u), pin.StartAfter
 	}
 	return u.CharacterID, u.Member, 0
 }

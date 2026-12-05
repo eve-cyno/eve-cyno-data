@@ -68,8 +68,16 @@ func TestAssignResolve(t *testing.T) {
 			"hull-assembly": {Member: "s", CharacterID: 5}, "1003:1": {Member: "n", CharacterID: 6}}, nil, hull, want{6, "n", 0}},
 		{"a unit with no character gives none", map[string]AssignmentUnit{
 			"hull-assembly": {Member: "s", CharacterID: 5}, "1003:1": {Member: "n"}}, nil, hull, want{0, "n", 0}},
-		{"stage pin beats node unit; member from the unit", map[string]AssignmentUnit{"1003:1": {Member: "n", CharacterID: 6}},
-			[]AssistPin{{Target: "hull-assembly", CharacterID: 7, StartAfter: 30}}, hull, want{7, "n", 30}},
+		{"stage pin beats node unit; another character drops the unit's member", map[string]AssignmentUnit{"1003:1": {Member: "n", CharacterID: 6}},
+			[]AssistPin{{Target: "hull-assembly", CharacterID: 7, StartAfter: 30}}, hull, want{7, "", 30}},
+		{"stage pin on the unit's character keeps its member", map[string]AssignmentUnit{"1003:1": {Member: "n", CharacterID: 6}},
+			[]AssistPin{{Target: "hull-assembly", CharacterID: 6, StartAfter: 30}}, hull, want{6, "n", 30}},
+		{"a pin on a unit with no character drops its member", map[string]AssignmentUnit{"1003:1": {Member: "n"}},
+			[]AssistPin{{Target: "1003:1", CharacterID: 8}}, hull, want{8, "", 0}},
+		{"job pin on another character drops the unit's member", map[string]AssignmentUnit{"1003:1": {Member: "n", CharacterID: 6}},
+			[]AssistPin{{Target: "1003:1", CharacterID: 8}, {Target: hull, CharacterID: 9}}, hull, want{9, "", 0}},
+		{"job pin on the unit's character keeps its member", map[string]AssignmentUnit{"1003:1": {Member: "n", CharacterID: 8}},
+			[]AssistPin{{Target: "1003:1", CharacterID: 8}, {Target: hull, CharacterID: 8}}, hull, want{8, "n", 0}},
 		{"node pin beats stage pin", nil, []AssistPin{
 			{Target: "hull-assembly", CharacterID: 7, StartAfter: 30}, {Target: "1003:1", CharacterID: 8, StartAfter: 40}}, hull, want{8, "", 40}},
 		{"job pin beats node pin", nil, []AssistPin{
@@ -95,7 +103,14 @@ func TestAssignResolve(t *testing.T) {
 			require.Equal(t, s.want.cid, ncid, s.name)
 			require.Equal(t, s.want.member, nmember, s.name)
 		} else {
+			// The node pin is on character 8: the unit's member only when
+			// the unit is on 8 too.
 			require.Equal(t, int64(8), ncid, s.name)
+			wantMember := ""
+			if u, ok := s.units["1003:1"]; ok && u.CharacterID == 8 {
+				wantMember = u.Member
+			}
+			require.Equal(t, wantMember, nmember, s.name)
 		}
 	}
 }
