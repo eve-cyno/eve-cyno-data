@@ -314,43 +314,48 @@ func l5EachAssigned(t *testing.T, f func(t *testing.T, in PlanInput, snap Snapsh
 // scheduler gives the unlimited schedule.
 func TestLayer5ListEqualsUnlimited(t *testing.T) {
 	l5Each(t, false, func(t *testing.T, d *Data, in PlanInput, snap Snapshots) {
-		r, _, err := l5Plan(t, d, in, snap)
-		require.NoError(t, err)
-		want := runSchedule(r.Jobs, nil)
-		got := runSlots(r.Jobs, nil, nil, nil, nil, nil)
-		require.Equal(t, want, got)
-		n := len(r.Jobs)
-		char := make([]int64, n)
-		big := map[poolKey]*pool{}
-		for i := range char {
-			char[i] = 90
-		}
-		for _, fam := range slotFamilies {
-			big[poolKey{90, fam}] = newPool(make([]int64, n+1))
-		}
-		got = runSlots(r.Jobs, nil, nil, nil, char, big)
-		require.Equal(t, want, got)
-		// Through Plan: every node on character 90, with slots to spare.
-		if n == 0 || n >= maxSlotCount {
-			return
-		}
-		in.AssignmentUnit = map[string]AssignmentUnit{}
-		for _, nd := range r.Nodes {
-			if nd.Kind != KindResearch {
-				in.AssignmentUnit[nodeText(nd.Key)] = AssignmentUnit{Member: "m1", CharacterID: 90}
-			}
-		}
-		snap.Slots = map[int64]SlotCount{90: {Manufacturing: maxSlotCount, Science: maxSlotCount, Reactions: maxSlotCount}}
-		r2, _, err := l5Plan(t, d, in, snap)
-		require.NoError(t, err)
-		require.Equal(t, r.Makespan, r2.Makespan)
-		require.Equal(t, r.CriticalPath, r2.CriticalPath)
-		require.Len(t, r2.Jobs, n)
-		for i := range r.Jobs {
-			require.Equal(t, r.Jobs[i].Start, r2.Jobs[i].Start, r.Jobs[i].ID)
-			require.Equal(t, r.Jobs[i].End, r2.Jobs[i].End, r.Jobs[i].ID)
-		}
+		l5ListEqualsCheck(t, d, in, snap)
 	})
+}
+
+// l5ListEqualsCheck is P4 on one input with no character and no startAfter.
+func l5ListEqualsCheck(t testing.TB, d *Data, in PlanInput, snap Snapshots) {
+	r, _, err := l5Plan(t, d, in, snap)
+	require.NoError(t, err)
+	want := runSchedule(r.Jobs, nil)
+	got := runSlots(r.Jobs, nil, nil, nil, nil, nil)
+	require.Equal(t, want, got)
+	n := len(r.Jobs)
+	char := make([]int64, n)
+	big := map[poolKey]*pool{}
+	for i := range char {
+		char[i] = 90
+	}
+	for _, fam := range slotFamilies {
+		big[poolKey{90, fam}] = newPool(make([]int64, n+1))
+	}
+	got = runSlots(r.Jobs, nil, nil, nil, char, big)
+	require.Equal(t, want, got)
+	// Through Plan: every node on character 90, with slots to spare.
+	if n == 0 || n >= maxSlotCount {
+		return
+	}
+	in.AssignmentUnit = map[string]AssignmentUnit{}
+	for _, nd := range r.Nodes {
+		if nd.Kind != KindResearch {
+			in.AssignmentUnit[nodeText(nd.Key)] = AssignmentUnit{Member: "m1", CharacterID: 90}
+		}
+	}
+	snap.Slots = map[int64]SlotCount{90: {Manufacturing: maxSlotCount, Science: maxSlotCount, Reactions: maxSlotCount}}
+	r2, _, err := l5Plan(t, d, in, snap)
+	require.NoError(t, err)
+	require.Equal(t, r.Makespan, r2.Makespan)
+	require.Equal(t, r.CriticalPath, r2.CriticalPath)
+	require.Len(t, r2.Jobs, n)
+	for i := range r.Jobs {
+		require.Equal(t, r.Jobs[i].Start, r2.Jobs[i].Start, r.Jobs[i].ID)
+		require.Equal(t, r.Jobs[i].End, r2.Jobs[i].End, r.Jobs[i].ID)
+	}
 }
 
 // P1: no pool ever runs more jobs than its size, a busyUntil entry e holding
@@ -542,77 +547,83 @@ func TestPinWarnings(t *testing.T) {
 func TestLayer5PinConflict(t *testing.T) {
 	seen := map[string]int{}
 	l5EachAssigned(t, func(t *testing.T, in PlanInput, snap Snapshots, r *PlanResult) {
-		var pins []AssistPin
-		if len(in.AssistPins) > 0 {
-			require.NoError(t, json.Unmarshal(in.AssistPins, &pins))
-		}
-		pinAt := map[string]AssistPin{}
-		for _, p := range pins {
-			if _, ok := pinAt[p.Target]; !ok {
-				pinAt[p.Target] = p
-			}
-		}
-		stage := map[NodeKey]string{}
-		for _, n := range r.Nodes {
-			stage[n.Key] = n.Stage
-		}
-		pinOf := func(j PlanJob) (AssistPin, bool) {
-			for _, k := range []string{j.ID, nodeText(jobNode(j)), stage[jobNode(j)]} {
-				if p, ok := pinAt[k]; ok && k != "" {
-					return p, true
-				}
-			}
-			return AssistPin{}, false
-		}
-		warned := map[string]PlanWarning{}
-		for _, w := range r.Warnings {
-			if w.Code != "pin_dependency_conflict" && w.Code != "pin_slot_conflict" {
-				continue
-			}
-			require.Equal(t, SeverityWarn, w.Severity, w.Code)
-			require.NotEmpty(t, w.JobID, w.Code)
-			require.NotEmpty(t, w.Node, w.Code)
-			warned[w.Code+"|"+w.JobID] = w
-			seen[w.Code]++
-		}
-		prod := producerJobs(r.Jobs)
-		for _, j := range r.Jobs {
-			var inputs int64
-			for _, nd := range j.Needs {
-				for _, p := range needProducers(prod, nd) {
-					inputs = max64(inputs, r.Jobs[p].End)
-				}
-			}
-			pin, pinned := pinOf(j)
-			_, dep := warned["pin_dependency_conflict|"+j.ID]
-			_, slot := warned["pin_slot_conflict|"+j.ID]
-			if !pinned {
-				require.False(t, dep || slot, "%s: a conflict on a job with no pin", j.ID)
-				continue
-			}
-			require.Equal(t, pin.CharacterID, j.CharacterID, j.ID)
-			require.GreaterOrEqual(t, j.Start, pin.StartAfter, j.ID)
-			require.GreaterOrEqual(t, j.Start, inputs, j.ID)
-			if pin.StartAfter > 0 && inputs > pin.StartAfter {
-				require.True(t, dep, "%s: inputs at %d after startAfter %d", j.ID, inputs, pin.StartAfter)
-			}
-			if dep {
-				require.Positive(t, pin.StartAfter, j.ID)
-				require.Greater(t, j.Start, pin.StartAfter, j.ID)
-			}
-			if slot {
-				require.NotEmpty(t, slotFamily(j.Activity), j.ID)
-				require.Positive(t, pin.StartAfter, "%s: a slot conflict on a pin with no startAfter", j.ID)
-				require.Greater(t, j.Start, max64(inputs, pin.StartAfter), j.ID)
-			}
-			// The generator sends no WIP, so the inputs are the whole floor:
-			// a pin with startAfter whose job starts past it and its inputs
-			// waited for its pool.
-			if pin.StartAfter > 0 && j.Start > max64(inputs, pin.StartAfter) {
-				require.True(t, slot, "%s: waited for a slot with no pin_slot_conflict", j.ID)
-			}
-		}
+		l5PinConflictCheck(t, in, r, seen)
 	})
 	require.Positive(t, seen["pin_dependency_conflict"], "the generator must reach a dependency conflict")
 	require.Positive(t, seen["pin_slot_conflict"], "the generator must reach a slot conflict")
+}
+
+// l5PinConflictCheck is P3 on one plan with no WIP: it counts the conflict
+// warnings in seen.
+func l5PinConflictCheck(t testing.TB, in PlanInput, r *PlanResult, seen map[string]int) {
+	var pins []AssistPin
+	if len(in.AssistPins) > 0 {
+		require.NoError(t, json.Unmarshal(in.AssistPins, &pins))
+	}
+	pinAt := map[string]AssistPin{}
+	for _, p := range pins {
+		if _, ok := pinAt[p.Target]; !ok {
+			pinAt[p.Target] = p
+		}
+	}
+	stage := map[NodeKey]string{}
+	for _, n := range r.Nodes {
+		stage[n.Key] = n.Stage
+	}
+	pinOf := func(j PlanJob) (AssistPin, bool) {
+		for _, k := range []string{j.ID, nodeText(jobNode(j)), stage[jobNode(j)]} {
+			if p, ok := pinAt[k]; ok && k != "" {
+				return p, true
+			}
+		}
+		return AssistPin{}, false
+	}
+	warned := map[string]PlanWarning{}
+	for _, w := range r.Warnings {
+		if w.Code != "pin_dependency_conflict" && w.Code != "pin_slot_conflict" {
+			continue
+		}
+		require.Equal(t, SeverityWarn, w.Severity, w.Code)
+		require.NotEmpty(t, w.JobID, w.Code)
+		require.NotEmpty(t, w.Node, w.Code)
+		warned[w.Code+"|"+w.JobID] = w
+		seen[w.Code]++
+	}
+	prod := producerJobs(r.Jobs)
+	for _, j := range r.Jobs {
+		var inputs int64
+		for _, nd := range j.Needs {
+			for _, p := range needProducers(prod, nd) {
+				inputs = max64(inputs, r.Jobs[p].End)
+			}
+		}
+		pin, pinned := pinOf(j)
+		_, dep := warned["pin_dependency_conflict|"+j.ID]
+		_, slot := warned["pin_slot_conflict|"+j.ID]
+		if !pinned {
+			require.False(t, dep || slot, "%s: a conflict on a job with no pin", j.ID)
+			continue
+		}
+		require.Equal(t, pin.CharacterID, j.CharacterID, j.ID)
+		require.GreaterOrEqual(t, j.Start, pin.StartAfter, j.ID)
+		require.GreaterOrEqual(t, j.Start, inputs, j.ID)
+		if pin.StartAfter > 0 && inputs > pin.StartAfter {
+			require.True(t, dep, "%s: inputs at %d after startAfter %d", j.ID, inputs, pin.StartAfter)
+		}
+		if dep {
+			require.Positive(t, pin.StartAfter, j.ID)
+			require.Greater(t, j.Start, pin.StartAfter, j.ID)
+		}
+		if slot {
+			require.NotEmpty(t, slotFamily(j.Activity), j.ID)
+			require.Positive(t, pin.StartAfter, "%s: a slot conflict on a pin with no startAfter", j.ID)
+			require.Greater(t, j.Start, max64(inputs, pin.StartAfter), j.ID)
+		}
+		// The generator sends no WIP, so the inputs are the whole floor:
+		// a pin with startAfter whose job starts past it and its inputs
+		// waited for its pool.
+		if pin.StartAfter > 0 && j.Start > max64(inputs, pin.StartAfter) {
+			require.True(t, slot, "%s: waited for a slot with no pin_slot_conflict", j.ID)
+		}
+	}
 }

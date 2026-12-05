@@ -422,58 +422,67 @@ func TestLayer5AssistSingleBound(t *testing.T) {
 		}
 	}()
 	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
-		require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
-		acc, err := Plan(d, assistAccepted(t, ai.Input, r), ai.Snapshots)
-		require.NoError(t, err)
-		require.Equal(t, r.FinishAll, acc.Makespan, "Plan(input + every proposal)")
-		// Proposals carry no startAfter, so they raise no pin_slot_conflict of
-		// their own (the warning fires only on a pinned start); the input's
-		// own startAfter pins may still wait for a slot.
-		delayed := false
-		pins, _ := decodePins(ai.Input.AssistPins)
-		for _, p := range pins {
-			delayed = delayed || p.StartAfter > 0
-		}
-		for _, p := range r.Proposals {
-			require.Zero(t, p.Pin.StartAfter)
-		}
-		if !delayed && len(r.Proposals) > 0 {
+		if assistSingleCheck(t, d, ai, r) {
 			undelayed++
-			require.Empty(t, warnCodes(acc, "pin_slot_conflict"))
-		}
-		for _, p := range r.Proposals {
-			if strings.Contains(strings.Join(reasonCodes(p.Reasons), ","), "single_character") {
-				return // the per-unit assignment is not in the result
-			}
-		}
-		// A_c for every character that can do a unit (3.5 step 5): the
-		// per-unit assignment with every unit c can do moved to c.
-		for _, ch := range ai.Characters {
-			pins, _ := decodePins(ai.Input.AssistPins)
-			capable := false
-			for _, p := range r.Proposals {
-				if p.Kind != "assign" {
-					continue
-				}
-				pin := p.Pin
-				if assistCanDo(d, ai, pin.Target, ch.CharacterID) {
-					capable = true
-					pin.CharacterID = ch.CharacterID
-				}
-				pins = append(pins, pin)
-			}
-			if !capable {
-				continue
-			}
-			b, err := json.Marshal(pins)
-			require.NoError(t, err)
-			in := ai.Input
-			in.AssistPins = b
-			ac, err := Plan(d, in, ai.Snapshots)
-			require.NoError(t, err)
-			require.LessOrEqual(t, r.FinishSingle, ac.Makespan, "character %d", ch.CharacterID)
 		}
 	})
+}
+
+// assistSingleCheck is P6 on one result; it says whether the input had no
+// startAfter pin and the result proposals.
+func assistSingleCheck(t testing.TB, d *Data, ai AssistInput, r *AssistResult) (undelayed bool) {
+	require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
+	acc, err := Plan(d, assistAccepted(t, ai.Input, r), ai.Snapshots)
+	require.NoError(t, err)
+	require.Equal(t, r.FinishAll, acc.Makespan, "Plan(input + every proposal)")
+	// Proposals carry no startAfter, so they raise no pin_slot_conflict of
+	// their own (the warning fires only on a pinned start); the input's
+	// own startAfter pins may still wait for a slot.
+	delayed := false
+	pins, _ := decodePins(ai.Input.AssistPins)
+	for _, p := range pins {
+		delayed = delayed || p.StartAfter > 0
+	}
+	for _, p := range r.Proposals {
+		require.Zero(t, p.Pin.StartAfter)
+	}
+	if !delayed && len(r.Proposals) > 0 {
+		undelayed = true
+		require.Empty(t, warnCodes(acc, "pin_slot_conflict"))
+	}
+	for _, p := range r.Proposals {
+		if strings.Contains(strings.Join(reasonCodes(p.Reasons), ","), "single_character") {
+			return undelayed // the per-unit assignment is not in the result
+		}
+	}
+	// A_c for every character that can do a unit (3.5 step 5): the
+	// per-unit assignment with every unit c can do moved to c.
+	for _, ch := range ai.Characters {
+		pins, _ := decodePins(ai.Input.AssistPins)
+		capable := false
+		for _, p := range r.Proposals {
+			if p.Kind != "assign" {
+				continue
+			}
+			pin := p.Pin
+			if assistCanDo(d, ai, pin.Target, ch.CharacterID) {
+				capable = true
+				pin.CharacterID = ch.CharacterID
+			}
+			pins = append(pins, pin)
+		}
+		if !capable {
+			continue
+		}
+		b, err := json.Marshal(pins)
+		require.NoError(t, err)
+		in := ai.Input
+		in.AssistPins = b
+		ac, err := Plan(d, in, ai.Snapshots)
+		require.NoError(t, err)
+		require.LessOrEqual(t, r.FinishSingle, ac.Makespan, "character %d", ch.CharacterID)
+	}
+	return undelayed
 }
 
 // assistCanDo is the test's own reading of 3.5 step 3: c's skills meet the
@@ -573,141 +582,148 @@ func assistPoolOf(ai AssistInput, k NodeKey, c int64) bool {
 // P5: every unit is proposed to a capable character from Characters or is
 // unplaced with the right reason, and nothing else is proposed.
 func TestLayer5AssistFits(t *testing.T) {
-	var pins, skillsUnknown, slotsUnknown, hasSkills int
+	n := map[string]int{}
 	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
-		base, err := Plan(d, ai.Input, ai.Snapshots)
-		require.NoError(t, err)
-		units := map[string]bool{}
-		for _, j := range base.Jobs {
-			if j.CharacterID == 0 && slotFamily(j.Activity) != "" {
-				units[nodeText(jobNode(j))] = true
-			}
-		}
-		chars := map[int64]bool{}
-		for _, c := range ai.Characters {
-			chars[c.CharacterID] = true
-		}
-		seen := map[string]bool{}
-		for _, p := range r.Proposals {
-			if p.Kind == "pin" {
-				pins++
-				continue
-			}
-			require.Equal(t, "assign", p.Kind)
-			require.True(t, units[p.Pin.Target], "proposal for %s, not a unit", p.Pin.Target)
-			require.False(t, seen[p.Pin.Target], "two entries for %s", p.Pin.Target)
-			seen[p.Pin.Target] = true
-			require.True(t, chars[p.Pin.CharacterID], "character %d not in Characters", p.Pin.CharacterID)
-			require.True(t, assistCanDo(d, ai, p.Pin.Target, p.Pin.CharacterID), "%s on %d", p.Pin.Target, p.Pin.CharacterID)
-			var k NodeKey
-			require.NoError(t, k.UnmarshalText([]byte(p.Pin.Target)))
-			_, _, unknown := assistSkillsOf(d, ai, k, p.Pin.CharacterID)
-			codes := reasonCodes(p.Reasons)
-			require.Equal(t, unknown, slices.Contains(codes, "skills_unknown"), p.Pin.Target)
-			_, noSlots := ai.Snapshots.Slots[p.Pin.CharacterID]
-			require.Equal(t, !noSlots, slices.Contains(codes, "slots_unknown"), p.Pin.Target)
-			if slices.Contains(codes, "skills_unknown") {
-				skillsUnknown++
-			}
-			if slices.Contains(codes, "slots_unknown") {
-				slotsUnknown++
-			}
-			if slices.Contains(codes, "has_skills") {
-				hasSkills++
-			}
-		}
-		for _, u := range r.Unplaced {
-			require.True(t, units[u.Target], "unplaced %s, not a unit", u.Target)
-			require.False(t, seen[u.Target], "two entries for %s", u.Target)
-			seen[u.Target] = true
-			var k NodeKey
-			require.NoError(t, k.UnmarshalText([]byte(u.Target)))
-			var skilled, pooled []int64
-			for _, c := range ai.Characters {
-				require.False(t, assistCanDo(d, ai, u.Target, c.CharacterID), "%s unplaced, %d can do it", u.Target, c.CharacterID)
-				if ok, _, _ := assistSkillsOf(d, ai, k, c.CharacterID); ok {
-					skilled = append(skilled, c.CharacterID)
-				}
-				if assistPoolOf(ai, k, c.CharacterID) {
-					pooled = append(pooled, c.CharacterID)
-				}
-			}
-			var want []string
-			if len(pooled) > 0 || len(skilled) == 0 {
-				want = append(want, "no_skill")
-				from := pooled
-				if len(from) == 0 {
-					for _, c := range ai.Characters {
-						from = append(from, c.CharacterID)
-					}
-				}
-				slices.Sort(from)
-				var best int64
-				var bestMiss []int32
-				for _, c := range from {
-					_, miss, _ := assistSkillsOf(d, ai, k, c)
-					if best == 0 || len(miss) < len(bestMiss) {
-						best, bestMiss = c, miss
-					}
-				}
-				require.Equal(t, best, u.CharacterID, u.Target)
-				require.Equal(t, bestMiss, u.Reasons[0].SkillIDs, u.Target)
-			} else {
-				require.Zero(t, u.CharacterID, u.Target)
-			}
-			if len(skilled) > 0 || len(pooled) == 0 {
-				want = append(want, "no_pool")
-			}
-			require.Equal(t, want, reasonCodes(u.Reasons), u.Target)
-		}
-		require.Len(t, seen, len(units), "every unit is proposed or unplaced")
-		// Pin proposals keep a critical-path job of the accepted plan on its
-		// character.
-		acc, err := Plan(d, assistAccepted(t, ai.Input, r), ai.Snapshots)
-		require.NoError(t, err)
-		at := map[string]PlanJob{}
-		for _, j := range acc.Jobs {
-			at[j.ID] = j
-		}
-		for _, p := range r.Proposals {
-			if p.Kind == "pin" {
-				require.Contains(t, acc.CriticalPath, p.Pin.Target)
-				require.Equal(t, at[p.Pin.Target].CharacterID, p.Pin.CharacterID, p.Pin.Target)
-			}
-		}
+		assistFitsCheck(t, d, ai, r, n)
 	})
-	require.Positive(t, pins, "the generator must reach pin proposals")
-	require.Positive(t, skillsUnknown, "the generator must reach skills_unknown")
-	require.Positive(t, slotsUnknown, "the generator must reach slots_unknown")
-	require.Positive(t, hasSkills, "the generator must reach has_skills")
+	require.Positive(t, n["pin"], "the generator must reach pin proposals")
+	require.Positive(t, n["skills_unknown"], "the generator must reach skills_unknown")
+	require.Positive(t, n["slots_unknown"], "the generator must reach slots_unknown")
+	require.Positive(t, n["has_skills"], "the generator must reach has_skills")
+}
+
+// assistFitsCheck is P5 on one result; it counts pin proposals and the
+// skills_unknown, slots_unknown and has_skills reasons in n.
+func assistFitsCheck(t testing.TB, d *Data, ai AssistInput, r *AssistResult, n map[string]int) {
+	base, err := Plan(d, ai.Input, ai.Snapshots)
+	require.NoError(t, err)
+	units := map[string]bool{}
+	for _, j := range base.Jobs {
+		if j.CharacterID == 0 && slotFamily(j.Activity) != "" {
+			units[nodeText(jobNode(j))] = true
+		}
+	}
+	chars := map[int64]bool{}
+	for _, c := range ai.Characters {
+		chars[c.CharacterID] = true
+	}
+	seen := map[string]bool{}
+	for _, p := range r.Proposals {
+		if p.Kind == "pin" {
+			n["pin"]++
+			continue
+		}
+		require.Equal(t, "assign", p.Kind)
+		require.True(t, units[p.Pin.Target], "proposal for %s, not a unit", p.Pin.Target)
+		require.False(t, seen[p.Pin.Target], "two entries for %s", p.Pin.Target)
+		seen[p.Pin.Target] = true
+		require.True(t, chars[p.Pin.CharacterID], "character %d not in Characters", p.Pin.CharacterID)
+		require.True(t, assistCanDo(d, ai, p.Pin.Target, p.Pin.CharacterID), "%s on %d", p.Pin.Target, p.Pin.CharacterID)
+		var k NodeKey
+		require.NoError(t, k.UnmarshalText([]byte(p.Pin.Target)))
+		_, _, unknown := assistSkillsOf(d, ai, k, p.Pin.CharacterID)
+		codes := reasonCodes(p.Reasons)
+		require.Equal(t, unknown, slices.Contains(codes, "skills_unknown"), p.Pin.Target)
+		_, noSlots := ai.Snapshots.Slots[p.Pin.CharacterID]
+		require.Equal(t, !noSlots, slices.Contains(codes, "slots_unknown"), p.Pin.Target)
+		for _, c := range []string{"skills_unknown", "slots_unknown", "has_skills"} {
+			if slices.Contains(codes, c) {
+				n[c]++
+			}
+		}
+	}
+	for _, u := range r.Unplaced {
+		require.True(t, units[u.Target], "unplaced %s, not a unit", u.Target)
+		require.False(t, seen[u.Target], "two entries for %s", u.Target)
+		seen[u.Target] = true
+		var k NodeKey
+		require.NoError(t, k.UnmarshalText([]byte(u.Target)))
+		var skilled, pooled []int64
+		for _, c := range ai.Characters {
+			require.False(t, assistCanDo(d, ai, u.Target, c.CharacterID), "%s unplaced, %d can do it", u.Target, c.CharacterID)
+			if ok, _, _ := assistSkillsOf(d, ai, k, c.CharacterID); ok {
+				skilled = append(skilled, c.CharacterID)
+			}
+			if assistPoolOf(ai, k, c.CharacterID) {
+				pooled = append(pooled, c.CharacterID)
+			}
+		}
+		var want []string
+		if len(pooled) > 0 || len(skilled) == 0 {
+			want = append(want, "no_skill")
+			from := pooled
+			if len(from) == 0 {
+				for _, c := range ai.Characters {
+					from = append(from, c.CharacterID)
+				}
+			}
+			slices.Sort(from)
+			var best int64
+			var bestMiss []int32
+			for _, c := range from {
+				_, miss, _ := assistSkillsOf(d, ai, k, c)
+				if best == 0 || len(miss) < len(bestMiss) {
+					best, bestMiss = c, miss
+				}
+			}
+			require.Equal(t, best, u.CharacterID, u.Target)
+			require.Equal(t, bestMiss, u.Reasons[0].SkillIDs, u.Target)
+		} else {
+			require.Zero(t, u.CharacterID, u.Target)
+		}
+		if len(skilled) > 0 || len(pooled) == 0 {
+			want = append(want, "no_pool")
+		}
+		require.Equal(t, want, reasonCodes(u.Reasons), u.Target)
+	}
+	require.Len(t, seen, len(units), "every unit is proposed or unplaced")
+	// Pin proposals keep a critical-path job of the accepted plan on its
+	// character.
+	acc, err := Plan(d, assistAccepted(t, ai.Input, r), ai.Snapshots)
+	require.NoError(t, err)
+	at := map[string]PlanJob{}
+	for _, j := range acc.Jobs {
+		at[j.ID] = j
+	}
+	for _, p := range r.Proposals {
+		if p.Kind == "pin" {
+			require.Contains(t, acc.CriticalPath, p.Pin.Target)
+			require.Equal(t, at[p.Pin.Target].CharacterID, p.Pin.CharacterID, p.Pin.Target)
+		}
+	}
 }
 
 // P7: two runs give the same bytes, and so do a shuffled Characters list and
 // maps rebuilt in another insertion order.
 func TestLayer5AssistBytes(t *testing.T) {
 	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
-		want, err := json.Marshal(r)
-		require.NoError(t, err)
-		r2, err := Assist(d, ai)
-		require.NoError(t, err)
-		got, err := json.Marshal(r2)
-		require.NoError(t, err)
-		require.Equal(t, string(want), string(got), "two runs")
-
-		rng := rand.New(rand.NewSource(int64(len(want))))
-		p := ai
-		p.Characters = slices.Clone(ai.Characters)
-		rng.Shuffle(len(p.Characters), func(i, j int) { p.Characters[i], p.Characters[j] = p.Characters[j], p.Characters[i] })
-		p.Input.AssignmentUnit = reinsert(rng, ai.Input.AssignmentUnit)
-		p.Snapshots.Skills = reinsert(rng, ai.Snapshots.Skills)
-		p.Snapshots.Slots = reinsert(rng, ai.Snapshots.Slots)
-		p.Snapshots.BusyUntil = reinsert(rng, ai.Snapshots.BusyUntil)
-		r3, err := Assist(d, p)
-		require.NoError(t, err)
-		got, err = json.Marshal(r3)
-		require.NoError(t, err)
-		require.Equal(t, string(want), string(got), "shuffled characters and maps")
+		assistBytesCheck(t, d, ai, r)
 	})
+}
+
+// assistBytesCheck is P7 on one result.
+func assistBytesCheck(t testing.TB, d *Data, ai AssistInput, r *AssistResult) {
+	want, err := json.Marshal(r)
+	require.NoError(t, err)
+	r2, err := Assist(d, ai)
+	require.NoError(t, err)
+	got, err := json.Marshal(r2)
+	require.NoError(t, err)
+	require.Equal(t, string(want), string(got), "two runs")
+
+	rng := rand.New(rand.NewSource(int64(len(want))))
+	p := ai
+	p.Characters = slices.Clone(ai.Characters)
+	rng.Shuffle(len(p.Characters), func(i, j int) { p.Characters[i], p.Characters[j] = p.Characters[j], p.Characters[i] })
+	p.Input.AssignmentUnit = reinsert(rng, ai.Input.AssignmentUnit)
+	p.Snapshots.Skills = reinsert(rng, ai.Snapshots.Skills)
+	p.Snapshots.Slots = reinsert(rng, ai.Snapshots.Slots)
+	p.Snapshots.BusyUntil = reinsert(rng, ai.Snapshots.BusyUntil)
+	r3, err := Assist(d, p)
+	require.NoError(t, err)
+	got, err = json.Marshal(r3)
+	require.NoError(t, err)
+	require.Equal(t, string(want), string(got), "shuffled characters and maps")
 }
 
 // reinsert copies a map, inserting its keys in a shuffled order; nil stays
@@ -777,29 +793,9 @@ func TestLayer5AssistCodes(t *testing.T) {
 	const sentinel = "SENTINEL-7c1e"
 	seen := map[string]bool{}
 	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
-		ai.Characters = slices.Clone(ai.Characters)
-		for i := range ai.Characters {
-			ai.Characters[i].Member = sentinel + ai.Characters[i].Member
-		}
-		units := make(map[string]AssignmentUnit, len(ai.Input.AssignmentUnit)+1)
-		for k, u := range ai.Input.AssignmentUnit {
-			units[k] = u
-		}
-		units[sentinel] = AssignmentUnit{Member: sentinel, CharacterID: 90}
-		ai.Input.AssignmentUnit = units
-		rs, err := Assist(d, ai)
-		require.NoError(t, err)
-		for _, c := range assistCodesCheck(t, rs, sentinel) {
+		for _, c := range assistSentinelCheck(t, d, ai, sentinel) {
 			seen[c] = true
 		}
-		for _, p := range rs.Proposals {
-			require.True(t, strings.HasPrefix(p.Member, sentinel) || p.Kind == "pin", "member of %s", p.Pin.Target)
-		}
-		bad := slices.Clone(ai.Characters)
-		bad[0].Member = strings.Repeat(sentinel, 8)
-		_, err = Assist(d, AssistInput{Input: ai.Input, Snapshots: ai.Snapshots, Characters: bad})
-		require.ErrorIs(t, err, ErrBadInput)
-		require.NotContains(t, err.Error(), sentinel)
 	})
 	for _, c := range assistReasonOrder {
 		if c == "budget_exhausted" {
@@ -807,6 +803,34 @@ func TestLayer5AssistCodes(t *testing.T) {
 		}
 		require.True(t, seen[c], "the generator must reach %s", c)
 	}
+}
+
+// assistSentinelCheck is P8 on one input: it reruns Assist with the sentinel
+// in every member and in an assignment key, checks the result with
+// assistCodesCheck, and returns the codes seen.
+func assistSentinelCheck(t testing.TB, d *Data, ai AssistInput, sentinel string) (codes []string) {
+	ai.Characters = slices.Clone(ai.Characters)
+	for i := range ai.Characters {
+		ai.Characters[i].Member = sentinel + ai.Characters[i].Member
+	}
+	units := make(map[string]AssignmentUnit, len(ai.Input.AssignmentUnit)+1)
+	for k, u := range ai.Input.AssignmentUnit {
+		units[k] = u
+	}
+	units[sentinel] = AssignmentUnit{Member: sentinel, CharacterID: 90}
+	ai.Input.AssignmentUnit = units
+	rs, err := Assist(d, ai)
+	require.NoError(t, err)
+	codes = assistCodesCheck(t, rs, sentinel)
+	for _, p := range rs.Proposals {
+		require.True(t, strings.HasPrefix(p.Member, sentinel) || p.Kind == "pin", "member of %s", p.Pin.Target)
+	}
+	bad := slices.Clone(ai.Characters)
+	bad[0].Member = strings.Repeat(sentinel, 8)
+	_, err = Assist(d, AssistInput{Input: ai.Input, Snapshots: ai.Snapshots, Characters: bad})
+	require.ErrorIs(t, err, ErrBadInput)
+	require.NotContains(t, err.Error(), sentinel)
+	return codes
 }
 
 // FuzzAssist: no panic on wild inputs, and P1, P2, P6 and P8 on every result.
