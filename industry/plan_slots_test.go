@@ -481,9 +481,17 @@ func TestPinWarnings(t *testing.T) {
 		require.Empty(t, pinWarns(r))
 	}
 
-	// Both jobs pinned by node key to one slot: the second waits for it.
+	// Both jobs pinned by node key to one slot: the second waits for it. A
+	// pin without startAfter sets no start, so waiting for its pool is no
+	// conflict (coordinator ruling 2026-12-05).
 	r = pinPlan(t, `[{"target":"1003:1","characterId":90}]`, nil, one)
 	require.Equal(t, ready, pinJob(t, r, "1003:1:1").Start)
+	require.Equal(t, ready+secs, pinJob(t, r, "1003:1:2").Start)
+	require.Empty(t, pinWarns(r))
+
+	// The same with a startAfter at the inputs: the second job waits past
+	// it for the slot, pin_slot_conflict.
+	r = pinPlan(t, fmt.Sprintf(`[{"target":"1003:1","characterId":90,"startAfter":%d}]`, ready), nil, one)
 	require.Equal(t, ready+secs, pinJob(t, r, "1003:1:2").Start)
 	require.Equal(t, []string{fmt.Sprintf("pin_slot_conflict|1003:1:2|1003:1|warn|waited %d s for a manufacturing slot", secs)}, pinWarns(r))
 
@@ -515,8 +523,9 @@ func TestPinWarnings(t *testing.T) {
 
 // P3: a pin is a constraint, never an override. A pinned job starts no
 // earlier than its startAfter and no earlier than its inputs; a startAfter
-// before the inputs raises pin_dependency_conflict and a pinned job kept
-// waiting by its pool raises pin_slot_conflict, both warn severity, never an
+// before the inputs raises pin_dependency_conflict and a job pinned with a
+// startAfter kept waiting by its pool raises pin_slot_conflict (only then),
+// both warn severity, never an
 // error, on the pinned job only. P1 and P2 run over the same pinned inputs.
 func TestLayer5PinConflict(t *testing.T) {
 	seen := map[string]int{}
@@ -581,7 +590,14 @@ func TestLayer5PinConflict(t *testing.T) {
 			}
 			if slot {
 				require.NotEmpty(t, slotFamily(j.Activity), j.ID)
+				require.Positive(t, pin.StartAfter, "%s: a slot conflict on a pin with no startAfter", j.ID)
 				require.Greater(t, j.Start, max64(inputs, pin.StartAfter), j.ID)
+			}
+			// The generator sends no WIP, so the inputs are the whole floor:
+			// a pin with startAfter whose job starts past it and its inputs
+			// waited for its pool.
+			if pin.StartAfter > 0 && j.Start > max64(inputs, pin.StartAfter) {
+				require.True(t, slot, "%s: waited for a slot with no pin_slot_conflict", j.ID)
 			}
 		}
 	})

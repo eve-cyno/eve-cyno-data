@@ -480,8 +480,10 @@ func (p *planner) pinned(job *PlanJob) bool {
 // pinConflicts raises the pin conflicts of a schedule (D8, spec 3.2), after
 // it is placed: a pin is a constraint, never an override, so a pinned job
 // whose inputs are ready after its startAfter starts with its inputs
-// (pin_dependency_conflict), and a pinned job that starts later than its
-// inputs and its startAfter waited for its pool (pin_slot_conflict). The
+// (pin_dependency_conflict), and a job pinned with a startAfter that starts
+// later than its inputs and its startAfter waited for its pool
+// (pin_slot_conflict). A pin with no startAfter sets no start, so its job
+// waiting for a slot is no conflict (coordinator ruling 2026-12-05). The
 // inputs are ready at the latest end of the producer prefix of its Needs and
 // no earlier than the WIP units it takes.
 func (p *planner) pinConflicts(s schedule, startAfter []int64) {
@@ -509,7 +511,7 @@ func (p *planner) pinConflicts(s schedule, startAfter []int64) {
 			p.warns.addNode("pin_dependency_conflict", j.TypeID, jobNode(*j), j.ID,
 				fmt.Sprintf("inputs ready %d s after startAfter", ready-after))
 		}
-		if base := max64(ready, after); s.start[i] > base {
+		if base := max64(ready, after); after > 0 && s.start[i] > base {
 			p.warns.addNode("pin_slot_conflict", j.TypeID, jobNode(*j), j.ID,
 				fmt.Sprintf("waited %d s for a %s slot", s.start[i]-base, slotFamily(j.Activity)))
 		}
