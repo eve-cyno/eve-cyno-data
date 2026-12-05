@@ -462,6 +462,53 @@ func TestAssistBudget(t *testing.T) {
 	require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
 }
 
+// A full-mode trial runs Plan, so it charges the budget Plan's work (its jobs
+// times its graph nodes), not the base job count a fast-mode trial charges.
+// With the budget at exactly the first unit's two fast-mode trials, the fast
+// run tries both units and the full run hits the budget after the first,
+// with the same bytes on every full run.
+func TestAssistBudgetFullMode(t *testing.T) {
+	defer func(b int64) { assistBudget = b }(assistBudget)
+	defer func() { assistFullMode = false }()
+	d := loadTestPack(t, "mini-assist.json")
+	in := miniInput(Target{1001, 10}, Target{1002, 20})
+	snap := Snapshots{Slots: map[int64]SlotCount{90: {Manufacturing: 1}, 91: {Manufacturing: 1}}}
+	ai := AssistInput{Input: in, Snapshots: snap, Characters: assistChars(91, 90)}
+	base, err := plan(d, in, snap)
+	require.NoError(t, err)
+	require.Greater(t, len(base.g.Nodes), 1, "the charge must differ from the job count")
+	assistBudget = 2 * int64(len(base.res.Jobs))
+	budgetHit := func(r *AssistResult) bool {
+		hit := false
+		for _, w := range r.Warnings {
+			hit = hit || w.Code == "assist_budget_exhausted"
+		}
+		return hit
+	}
+
+	fast, err := Assist(d, ai)
+	require.NoError(t, err)
+	require.False(t, budgetHit(fast), "two fast trials charge exactly the budget")
+	require.NotContains(t, reasonCodes(assistOf(fast, "assign", "1001:1").Reasons), "budget_exhausted")
+
+	assistFullMode = true
+	full, err := Assist(d, ai)
+	require.NoError(t, err)
+	require.True(t, budgetHit(full), "two full trials charge past the budget")
+	second := assistOf(full, "assign", "1001:1")
+	require.NotNil(t, second)
+	require.Contains(t, reasonCodes(second.Reasons), "budget_exhausted")
+	require.Equal(t, int64(90), second.Pin.CharacterID)
+	require.NotContains(t, reasonCodes(assistOf(full, "assign", "1002:1").Reasons), "budget_exhausted")
+	again, err := Assist(d, ai)
+	require.NoError(t, err)
+	b1, err := json.Marshal(full)
+	require.NoError(t, err)
+	b2, err := json.Marshal(again)
+	require.NoError(t, err)
+	require.Equal(t, string(b1), string(b2), "the full-mode budget is deterministic")
+}
+
 // Pin proposals past the pin cap of the accepted input are cut, with one
 // info warning assist_pins_capped that counts them (coordinator ruling,
 // 2026-12-05). The cap is lowered so the cut is reachable.

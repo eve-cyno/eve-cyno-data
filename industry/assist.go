@@ -68,8 +68,10 @@ const (
 )
 
 // assistBudget bounds the job placements of the per-unit trials (3.5 step
-// 10). Past it, every unit not yet decided goes to its lowest-id capable
-// character without a trial. It is a variable only so a test can lower it.
+// 10). A fast-mode trial charges the base job count; a full-mode trial, which
+// runs all of Plan, charges fullTrialCost. Past it, every unit not yet
+// decided goes to its lowest-id capable character without a trial. It is a
+// variable only so a test can lower it.
 var assistBudget int64 = 20_000_000
 
 // assistPinCap is the pin cap of the accepted input (maxAssistPins, which
@@ -452,7 +454,6 @@ func (a *assister) eval(assign []int64) (*assistSched, error) {
 	if !slices.ContainsFunc(assign, func(c int64) bool { return c != 0 }) {
 		return a.stats(a.schedOf(a.base)), nil
 	}
-	a.placements += int64(len(a.jobs))
 	if a.full {
 		in := a.in.Input
 		in.AssistPins = a.pinsWith(assign)
@@ -460,8 +461,10 @@ func (a *assister) eval(assign []int64) (*assistSched, error) {
 		if err != nil {
 			return nil, fmt.Errorf("industry: assist: trial: %w", err)
 		}
+		a.placements += fullTrialCost(q)
 		return a.stats(a.schedOf(q)), nil
 	}
+	a.placements += int64(len(a.jobs))
 	jobs := slices.Clone(a.jobs)
 	char := slices.Clone(a.char)
 	for u, c := range assign {
@@ -507,6 +510,18 @@ func (a *assister) eval(assign []int64) (*assistSched, error) {
 		r.unitJobs[u] = a.units[u].jobs
 	}
 	return a.stats(r), nil
+}
+
+// fullTrialCost is the budget charge of one full-mode trial: the trial plan's
+// jobs times its graph nodes (at least 1 each). A full trial runs all of Plan
+// (graph, decisions, netting, splits, links and the schedule), not only the
+// scheduler a fast trial charges by its job count. On the Avatar with
+// ThirtyDays and 200 characters a full trial takes about 16 times a fast one
+// natively; this charge is stricter than that ratio, so the budget bounds a
+// full-mode run well below a fast-mode one. It reads no clock, so the budget
+// stays deterministic.
+func fullTrialCost(q *planner) int64 {
+	return max64(int64(len(q.res.Jobs)), 1) * max64(int64(len(q.g.Nodes)), 1)
 }
 
 // schedOf is the schedule a planner placed.
