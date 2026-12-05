@@ -295,3 +295,22 @@ func TestTrackNetDoneQuantityClamp(t *testing.T) {
 	r = runNet(t, in)
 	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: a, Quantity: 200}}, r.ClaimsOpen)
 }
+
+// TestTrackLiveStockClamp: a stock read at the bound plus a done haul into
+// the place (after the read) puts the netting's pool past maxDemand. The
+// drift plan reads that pool as its stock and must not refuse it: the live
+// stock is clamped to the bound, so Track still answers.
+func TestTrackLiveStockClamp(t *testing.T) {
+	const a, b = int64(netPlace), int64(60008494)
+	const bound = int64(1_000_000_000_000_000)
+	in := readNetInput(t, "reservation-short-none")
+	in.Input.Manufacturing.PlaceID = b
+	in.Input.StockPlaces = []int64{a, b}
+	in.Snapshots.Stock = map[int64]map[int32]int64{a: {3001: 200}, b: {3001: bound}}
+	q := int64(120)
+	in.Facts = []industry.TrackFact{{ID: "h", At: 5000, Kind: "step_done_manual", Step: "haul:3001:60003760:60008494", Quantity: &q}}
+	r, err := industry.Track(miniPack(t, "mini-track.json"), in)
+	require.NoError(t, err)
+	require.Equal(t, []industry.HaulItem{{TypeID: 3001, From: a, To: b, Quantity: 200, VolumeE4: r.Plan.HaulList[0].VolumeE4}}, r.Plan.HaulList)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: a, Quantity: 80}, {TypeID: 3001, Place: b, Quantity: 120}}, r.ClaimsOpen)
+}

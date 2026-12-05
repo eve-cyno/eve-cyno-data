@@ -115,7 +115,9 @@ func driftSplits(in PlanInput, jobs []PlanJob) map[NodeKey]SplitPolicy {
 
 // liveStock is the drift plan's stock: the netting's pool (the stock read
 // corrected by the gaps) at the stock places, positive entries only. A
-// place below zero (a gap took more than the read showed) reads as empty.
+// place below zero (a gap took more than the read showed) reads as empty;
+// one above maxDemand (a read at the bound plus a done haul or a delivery
+// after it) reads as maxDemand, the most Plan accepts.
 func (c *netCtx) liveStock() map[int64]map[int32]int64 {
 	p, _ := c.pool()
 	out := map[int64]map[int32]int64{}
@@ -126,7 +128,7 @@ func (c *netCtx) liveStock() map[int64]map[int32]int64 {
 		if out[k.place] == nil {
 			out[k.place] = map[int32]int64{}
 		}
-		out[k.place][k.typ] = q
+		out[k.place][k.typ] = min(q, maxDemand)
 	}
 	return out
 }
