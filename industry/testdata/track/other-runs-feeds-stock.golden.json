@@ -283,20 +283,22 @@
     {
       "id": "1001:1:1",
       "state": "materials_ready",
-      "slack": 0
+      "slack": 0,
+      "critical": true
     },
     {
       "id": "1002:1:1",
       "state": "delivered",
       "esiJobId": 301,
       "linkedBy": "fact",
-      "slack": 0,
+      "slack": 12000,
       "endAt": 6000
     },
     {
       "id": "1002:1:2",
       "state": "materials_ready",
-      "slack": 0
+      "slack": 0,
+      "critical": true
     }
   ],
   "steps": [],
@@ -326,8 +328,11 @@
     }
   ],
   "schedule": {
-    "makespan": 0,
-    "criticalPath": []
+    "makespan": 12000,
+    "criticalPath": [
+      "1002:1:2",
+      "1001:1:1"
+    ]
   },
   "warnings": [
     {

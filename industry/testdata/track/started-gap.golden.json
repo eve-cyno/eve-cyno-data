@@ -286,6 +286,7 @@
       "reason": "input_short",
       "action": "buy",
       "slack": 0,
+      "critical": true,
       "short": [
         {
           "typeId": 1002,
@@ -302,13 +303,14 @@
       "state": "running",
       "esiJobId": 301,
       "linkedBy": "fact",
-      "slack": 0,
+      "slack": 11990,
       "endAt": 20000
     },
     {
       "id": "1002:1:2",
       "state": "materials_ready",
-      "slack": 0
+      "slack": 0,
+      "critical": true
     }
   ],
   "steps": [],
@@ -325,8 +327,11 @@
     }
   ],
   "schedule": {
-    "makespan": 0,
-    "criticalPath": []
+    "makespan": 12000,
+    "criticalPath": [
+      "1002:1:2",
+      "1001:1:1"
+    ]
   },
   "warnings": [
     {

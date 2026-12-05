@@ -86,7 +86,8 @@ func TestTrackGapStarted(t *testing.T) {
 	require.Equal(t, "buy", p.Action)
 	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}, {TypeID: 3001, Quantity: 50}}, p.Short)
 	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 150}}, r.ClaimsOpen)
-	require.Empty(t, r.Schedule.CriticalPath)
+	// The live schedule (T10): the running 1002:1:1 is off the path.
+	require.Equal(t, []string{"1002:1:2", "1001:1:1"}, r.Schedule.CriticalPath)
 
 	r = runNet(t, readNetInput(t, "started-gap-newer"))
 	p = netState(t, r, "1001:1:1")

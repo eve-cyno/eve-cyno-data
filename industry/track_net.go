@@ -50,8 +50,8 @@ type netCtx struct {
 
 // carriedLive is the live overlay of one basis WIP key (spec 1.2C: the basis
 // carries units only): its linked row's output place (placeId, else the
-// facility id, else 0) and end time. Kept for the schedule and the drift;
-// TrackResult.Schedule stays empty in T7.
+// facility id, else 0) and end time. Kept for the schedule (carriedReady)
+// and the drift.
 type carriedLive struct {
 	Key     string
 	TypeID  int32

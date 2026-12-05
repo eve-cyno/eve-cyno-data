@@ -1,0 +1,182 @@
+package industry
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// slackDiamond is A -> {B, C} -> D: A (type 10) feeds B (300 s) and C
+// (100 s), both feed D (50 s). Planned from scratch, A-B-D is critical and C
+// has 200 s of slack.
+func slackDiamond() []PlanJob {
+	return []PlanJob{
+		{ID: "10:1:1", TypeID: 10, Activity: 1, Seconds: 100, Needs: []Need{},
+			Inputs: []PlanQty{{TypeID: 1, Quantity: 5}}},
+		{ID: "20:1:1", TypeID: 20, Activity: 1, Seconds: 300, Needs: []Need{{Node: "10:1", Through: 0}},
+			Inputs: []PlanQty{{TypeID: 10, Quantity: 1}}},
+		{ID: "30:1:1", TypeID: 30, Activity: 1, Seconds: 100, Needs: []Need{{Node: "10:1", Through: 0}},
+			Inputs: []PlanQty{{TypeID: 10, Quantity: 1}}},
+		{ID: "40:1:1", TypeID: 40, Activity: 1, Seconds: 50,
+			Needs:  []Need{{Node: "20:1", Through: 0}, {Node: "30:1", Through: 0}},
+			Inputs: []PlanQty{{TypeID: 20, Quantity: 1}, {TypeID: 30, Quantity: 1}}},
+	}
+}
+
+func slackStates(jobs []PlanJob, set map[string]TrackJobState) []TrackJobState {
+	out := make([]TrackJobState, len(jobs))
+	for i, j := range jobs {
+		s := set[j.ID]
+		s.ID = j.ID
+		if s.State == "" {
+			s.State = "planned"
+		}
+		out[i] = s
+	}
+	return out
+}
+
+// TestTrackSlackDiamondPlanned: nothing started; the schedule is the basis
+// schedule and the slack is the backward pass over Needs.
+func TestTrackSlackDiamondPlanned(t *testing.T) {
+	jobs := slackDiamond()
+	sch, slack, crit := trackSchedule(jobs, slackStates(jobs, nil), nil, 1_000_000)
+	require.Equal(t, TrackSchedule{Makespan: 450, CriticalPath: []string{"10:1:1", "20:1:1", "40:1:1"}}, sch)
+	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 0, "30:1:1": 200, "40:1:1": 0}, slack)
+	require.Equal(t, map[string]bool{"10:1:1": true, "20:1:1": true, "40:1:1": true}, crit)
+}
+
+// TestTrackSlackRunningShortensBranch: A is delivered and B runs with 50.5 s
+// left (rounded up to 51); C is now the long branch, B has 49 s of slack.
+// The running job starts now, whatever its producers.
+func TestTrackSlackRunningShortensBranch(t *testing.T) {
+	jobs := slackDiamond()
+	const now = 1_000_000
+	states := slackStates(jobs, map[string]TrackJobState{
+		"10:1:1": {State: "delivered"},
+		"20:1:1": {State: "running", EndAt: now + 50_500},
+	})
+	sch, slack, crit := trackSchedule(jobs, states, nil, now)
+	require.Equal(t, TrackSchedule{Makespan: 150, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}}, sch)
+	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 49, "30:1:1": 0, "40:1:1": 0}, slack)
+	require.Equal(t, map[string]bool{"10:1:1": true, "30:1:1": true, "40:1:1": true}, crit)
+	// The basis jobs are not touched.
+	require.Equal(t, slackDiamond(), jobs)
+}
+
+// TestTrackSlackRemaining covers B's remaining duration (C and D take 150 s
+// after the delivered A): a running job past its end or with no end and a
+// ready, a delivered and a cancelled job take 0 s; a running job's
+// remainder is rounded up to the second; any other state takes Seconds.
+func TestTrackSlackRemaining(t *testing.T) {
+	jobs := slackDiamond()
+	const now = 5_000
+	for _, tc := range []struct {
+		name     string
+		b        TrackJobState
+		makespan int64
+	}{
+		{"past end", TrackJobState{State: "running", EndAt: now - 1}, 150},
+		{"no end", TrackJobState{State: "running"}, 150},
+		{"one ms", TrackJobState{State: "running", EndAt: now + 1}, 150},
+		{"one s and one ms", TrackJobState{State: "running", EndAt: now + 120_001}, 171},
+		{"exact second", TrackJobState{State: "running", EndAt: now + 250_000}, 300},
+		{"ready", TrackJobState{State: "ready", EndAt: now + 999_000}, 150},
+		{"delivered", TrackJobState{State: "delivered"}, 150},
+		{"cancelled", TrackJobState{State: "cancelled"}, 150},
+		{"blocked", TrackJobState{State: "blocked"}, 350},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			states := slackStates(jobs, map[string]TrackJobState{"10:1:1": {State: "delivered"}, "20:1:1": tc.b})
+			sch, _, _ := trackSchedule(jobs, states, nil, now)
+			require.Equal(t, tc.makespan, sch.Makespan)
+		})
+	}
+}
+
+// TestTrackSlackCarriedWIP: carried units of type 10 that a running row
+// makes for another 500 s hold back every open job that takes type 10, and
+// the makespan is at least their time (as Plan's wipReady).
+func TestTrackSlackCarriedWIP(t *testing.T) {
+	jobs := slackDiamond()
+	states := slackStates(jobs, map[string]TrackJobState{"10:1:1": {State: "delivered"}})
+	sch, slack, _ := trackSchedule(jobs, states, map[int32]int64{10: 500}, 0)
+	require.Equal(t, TrackSchedule{Makespan: 850, CriticalPath: []string{"20:1:1", "40:1:1"}}, sch)
+	require.Equal(t, int64(200), slack["30:1:1"])
+
+	// Units of a type no open job takes only floor the makespan.
+	sch, slack, crit := trackSchedule(jobs, states, map[int32]int64{99: 1_000}, 0)
+	require.Equal(t, int64(1_000), sch.Makespan)
+	require.Equal(t, int64(650), slack["20:1:1"])
+	require.Empty(t, crit)
+
+	// A started job does not wait for carried units.
+	states[1].State, states[1].EndAt = "running", 10_000
+	sch, _, _ = trackSchedule(jobs, states, map[int32]int64{10: 500}, 0)
+	require.Equal(t, int64(650), sch.Makespan) // C 500..600, D 600..650
+}
+
+// TestTrackSlackEmpty: no jobs give an empty schedule with a non-nil path.
+func TestTrackSlackEmpty(t *testing.T) {
+	sch, slack, crit := trackSchedule(nil, nil, nil, 0)
+	require.Equal(t, TrackSchedule{CriticalPath: []string{}}, sch)
+	require.Empty(t, slack)
+	require.Empty(t, crit)
+}
+
+// TestTrackSlackCarriedReady: the overlay of a carried key gives its
+// seconds to go, rounded up; a key cancelled or delivered (by a fact or its
+// row) gives nothing, and of two keys of one type the later counts, in
+// either order.
+func TestTrackSlackCarriedReady(t *testing.T) {
+	end := func(v int64) *int64 { return &v }
+	c := netCtx{
+		in: &TrackInput{Now: 10_000},
+		links: map[string]trackLink{
+			"10:1:1": {ESIJobID: 1}, "10:1:2": {ESIJobID: 2}, "20:1:1": {ESIJobID: 3}, "30:1:1": {ESIJobID: 4},
+			"60:1:1": {ESIJobID: 6}, "60:1:2": {ESIJobID: 7}, "70:1:1": {ESIJobID: 8}, "80:1:1": {ESIJobID: 9},
+		},
+		rows: map[int64]*TrackJob{
+			1: {JobID: 1, Status: "active", EndAt: end(15_001)},
+			2: {JobID: 2, Status: "active", EndAt: end(40_000)},
+			3: {JobID: 3, Status: "cancelled", EndAt: end(90_000)},
+			4: {JobID: 4, Status: "active", EndAt: end(90_000)},
+			6: {JobID: 6, Status: "active", EndAt: end(20_001)},
+			7: {JobID: 7, Status: "active", EndAt: end(12_000)},
+			8: {JobID: 8, Status: "delivered", EndAt: end(90_000)},
+			9: {JobID: 9, Status: "reverted", EndAt: end(90_000)},
+		},
+		facts: foldedFacts{Jobs: map[string]factMark{
+			"30:1:1": {State: "delivered"}, "10:1:2": {State: "running"}, "60:1:2": {}, "80:1:1": {},
+			"90:1:1": {State: "cancelled"},
+		}},
+	}
+	carried := []carriedLive{
+		{Key: "10:1:1", TypeID: 10, Units: 1, ReadyAt: 15_001},
+		{Key: "10:1:2", TypeID: 10, Units: 1, ReadyAt: 40_000},
+		{Key: "20:1:1", TypeID: 20, Units: 1, ReadyAt: 90_000},
+		{Key: "30:1:1", TypeID: 30, Units: 1, ReadyAt: 90_000},
+		{Key: "50:1:1", TypeID: 50, Units: 1, ReadyAt: 5_000},
+		{Key: "60:1:1", TypeID: 60, Units: 1, ReadyAt: 20_001},
+		{Key: "60:1:2", TypeID: 60, Units: 1, ReadyAt: 12_000},
+		{Key: "70:1:1", TypeID: 70, Units: 1, ReadyAt: 90_000},
+		{Key: "80:1:1", TypeID: 80, Units: 1, ReadyAt: 90_000},
+		{Key: "90:1:1", TypeID: 90, Units: 1, ReadyAt: 90_000},
+	}
+	require.Equal(t, map[int32]int64{10: 30, 50: 0, 60: 11}, c.carriedReady(carried))
+}
+
+// TestTrackSlackRunningIgnoresProducers: a running job holds its inputs, so
+// it does not wait for a producer that is still open (here a blocked A).
+func TestTrackSlackRunningIgnoresProducers(t *testing.T) {
+	jobs := slackDiamond()
+	const now = 0
+	states := slackStates(jobs, map[string]TrackJobState{
+		"10:1:1": {State: "blocked"},
+		"20:1:1": {State: "running", EndAt: 50_500},
+	})
+	sch, slack, _ := trackSchedule(jobs, states, nil, now)
+	// A 0..100, C 100..200, D 200..250; B 0..51 needs nothing.
+	require.Equal(t, TrackSchedule{Makespan: 250, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}}, sch)
+	require.Equal(t, int64(149), slack["20:1:1"])
+}

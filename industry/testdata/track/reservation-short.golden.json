@@ -286,6 +286,7 @@
       "reason": "reserved_elsewhere",
       "action": "change_priority",
       "slack": 0,
+      "critical": true,
       "short": [
         {
           "typeId": 1002,
@@ -300,12 +301,13 @@
     {
       "id": "1002:1:1",
       "state": "materials_ready",
-      "slack": 0
+      "slack": 6000
     },
     {
       "id": "1002:1:2",
       "state": "materials_ready",
-      "slack": 0
+      "slack": 0,
+      "critical": true
     }
   ],
   "steps": [],
@@ -322,8 +324,11 @@
     }
   ],
   "schedule": {
-    "makespan": 0,
-    "criticalPath": []
+    "makespan": 12000,
+    "criticalPath": [
+      "1002:1:2",
+      "1001:1:1"
+    ]
   },
   "warnings": [
     {

@@ -391,7 +391,8 @@
       "state": "running",
       "esiJobId": 301,
       "linkedBy": "match",
-      "slack": 0
+      "slack": 0,
+      "critical": true
     },
     {
       "id": "1001:1:2",
@@ -475,7 +476,9 @@
   "claimsOpen": [],
   "schedule": {
     "makespan": 0,
-    "criticalPath": []
+    "criticalPath": [
+      "1001:1:1"
+    ]
   },
   "warnings": [
     {

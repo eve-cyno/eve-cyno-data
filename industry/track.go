@@ -41,6 +41,12 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
 		}
 	}
+	// The live schedule and each job's slack (T10).
+	sch, slack, crit := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now)
+	for i := range states.States {
+		states.States[i].Slack = slack[states.States[i].ID]
+		states.States[i].Critical = crit[states.States[i].ID]
+	}
 	return &TrackResult{
 		EngineVersion: EngineVersion,
 		Rev:           in.Revision.Rev,
@@ -53,7 +59,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		InsideJobs:    inside,
 		Drift:         drifts,
 		ClaimsOpen:    net.ClaimsOpen,
-		Schedule:      TrackSchedule{CriticalPath: []string{}},
+		Schedule:      sch,
 		Warnings:      warns.sorted(),
 		StockAsOf:     in.StockAsOf,
 		JobsAsOf:      in.JobsAsOf,

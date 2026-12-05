@@ -698,19 +698,20 @@
       "state": "running",
       "esiJobId": 102,
       "linkedBy": "fact",
-      "slack": 0
+      "slack": 24000
     },
     {
       "id": "1001:1:2",
       "state": "running",
       "esiJobId": 104,
       "linkedBy": "match",
-      "slack": 0
+      "slack": 24000
     },
     {
       "id": "1001:1:3",
       "state": "planned",
       "slack": 0,
+      "critical": true,
       "short": [
         {
           "typeId": 3001,
@@ -800,7 +801,7 @@
       "state": "running",
       "esiJobId": 106,
       "linkedBy": "match",
-      "slack": 0
+      "slack": 24000
     }
   ],
   "steps": [],
@@ -840,8 +841,10 @@
   "drift": [],
   "claimsOpen": [],
   "schedule": {
-    "makespan": 0,
-    "criticalPath": []
+    "makespan": 24000,
+    "criticalPath": [
+      "1001:1:3"
+    ]
   },
   "warnings": [
     {

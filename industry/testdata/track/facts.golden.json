@@ -594,6 +594,7 @@
       "id": "1001:1:1",
       "state": "planned",
       "slack": 0,
+      "critical": true,
       "short": [
         {
           "typeId": 3001,
@@ -617,7 +618,7 @@
       "state": "delivered",
       "esiJobId": 77,
       "linkedBy": "fact",
-      "slack": 0
+      "slack": 24000
     },
     {
       "id": "1001:1:4",
@@ -700,7 +701,7 @@
       "id": "1001:1:11",
       "state": "cancelled",
       "action": "restart",
-      "slack": 0
+      "slack": 24000
     }
   ],
   "steps": [],
@@ -717,8 +718,10 @@
   ],
   "claimsOpen": [],
   "schedule": {
-    "makespan": 0,
-    "criticalPath": []
+    "makespan": 24000,
+    "criticalPath": [
+      "1001:1:1"
+    ]
   },
   "warnings": [
     {

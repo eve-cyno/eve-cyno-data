@@ -629,7 +629,7 @@
       "state": "running",
       "esiJobId": 201,
       "linkedBy": "fact",
-      "slack": 0,
+      "slack": 16190,
       "endAt": 20000
     },
     {
@@ -638,7 +638,7 @@
       "paused": true,
       "esiJobId": 202,
       "linkedBy": "fact",
-      "slack": 0,
+      "slack": 16200,
       "endAt": 5000
     },
     {
@@ -646,7 +646,7 @@
       "state": "ready",
       "esiJobId": 203,
       "linkedBy": "fact",
-      "slack": 0,
+      "slack": 16200,
       "endAt": 9000
     },
     {
@@ -654,7 +654,7 @@
       "state": "ready",
       "esiJobId": 204,
       "linkedBy": "fact",
-      "slack": 0,
+      "slack": 16200,
       "endAt": 9000
     },
     {
@@ -662,7 +662,7 @@
       "state": "delivered",
       "esiJobId": 205,
       "linkedBy": "fact",
-      "slack": 0,
+      "slack": 16200,
       "endAt": 8000
     },
     {
@@ -671,7 +671,7 @@
       "esiJobId": 206,
       "linkedBy": "fact",
       "action": "restart",
-      "slack": 0,
+      "slack": 16200,
       "endAt": 20000
     },
     {
@@ -680,7 +680,7 @@
       "esiJobId": 207,
       "linkedBy": "fact",
       "action": "restart",
-      "slack": 0,
+      "slack": 16200,
       "endAt": 20000
     },
     {
@@ -688,25 +688,26 @@
       "state": "running",
       "esiJobId": 208,
       "linkedBy": "fact",
-      "slack": 0
+      "slack": 16200
     },
     {
       "id": "1001:1:9",
       "state": "delivered",
       "esiJobId": 209,
       "linkedBy": "fact",
-      "slack": 0
+      "slack": 16200
     },
     {
       "id": "1001:1:10",
       "state": "cancelled",
       "action": "restart",
-      "slack": 0
+      "slack": 16200
     },
     {
       "id": "1001:1:11",
       "state": "materials_ready",
-      "slack": 0
+      "slack": 0,
+      "critical": true
     }
   ],
   "steps": [],
@@ -732,8 +733,10 @@
   "drift": [],
   "claimsOpen": [],
   "schedule": {
-    "makespan": 0,
-    "criticalPath": []
+    "makespan": 16200,
+    "criticalPath": [
+      "1001:1:11"
+    ]
   },
   "warnings": [
     {
