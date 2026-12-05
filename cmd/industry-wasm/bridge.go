@@ -203,6 +203,17 @@ func (h *handler) handle(line []byte) (out []byte) {
 			return mapErr(id, err)
 		}
 		return succeed(id, res)
+	case "Assist":
+		// The params are the AssistInput itself, decoded as strictly as Plan.
+		var in industry.AssistInput
+		if err := strict(req.Params, &in); err != nil {
+			return fail(id, "bad_request", paramsMsg("assist", err))
+		}
+		res, err := industry.Assist(d, in)
+		if err != nil {
+			return mapErr(id, err)
+		}
+		return succeed(id, res)
 	default:
 		return fail(id, "unknown_op", "unknown op")
 	}

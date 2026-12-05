@@ -226,7 +226,7 @@ func sentinels(err error) map[string]bool {
 func TestShapesFrozen(t *testing.T) {
 	require.Equal(t, "2.1.0", industry.EngineVersion)
 	d := miniPack(t, "mini.json")
-	require.Equal(t, []string{"Info", "Catalog", "Search", "Recipe", "Plan", "FacilityTerms", "Track"}, industry.Info(d).Ops)
+	require.Equal(t, []string{"Info", "Catalog", "Search", "Recipe", "Plan", "FacilityTerms", "Track", "Assist"}, industry.Info(d).Ops)
 
 	_, planErr := industry.Plan(d, industry.PlanInput{}, industry.Snapshots{})
 	_, unknownErr := industry.Plan(d, industry.PlanInput{Targets: industry.TargetInputs(industry.Target{TypeID: 999999, Quantity: 1})}, industry.Snapshots{})

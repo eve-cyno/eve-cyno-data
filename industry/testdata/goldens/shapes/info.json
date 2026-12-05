@@ -35,7 +35,8 @@
       "Recipe",
       "Plan",
       "FacilityTerms",
-      "Track"
+      "Track",
+      "Assist"
     ]
   },
   "result": {

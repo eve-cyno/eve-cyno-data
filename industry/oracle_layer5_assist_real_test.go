@@ -215,8 +215,10 @@ func TestLayer5AssistReal(t *testing.T) {
 	t.Logf("single_character won %d of %d targets", wins, len(cases))
 }
 
-// realConflictPins are the input's pins plus every assign proposal with a
-// startAfter of 1 second on a job whose inputs end later.
+// realConflictPins are the input's pins plus every assign proposal whose node
+// starts after 1 s in the accepted plan, with a startAfter of 1 second. The
+// first start can be late because its inputs end later or because it waits
+// for a slot, so the pin is only a candidate for a conflict, not a certain one.
 func realConflictPins(t testing.TB, in PlanInput, r *AssistResult, acc *PlanResult) json.RawMessage {
 	pins, _ := decodePins(in.AssistPins)
 	starts := map[string]int64{}

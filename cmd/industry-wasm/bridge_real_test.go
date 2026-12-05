@@ -44,7 +44,7 @@ func readLines(t *testing.T) map[string][]byte {
 		out[h.ID] = line
 		order = append(order, h.ID)
 	}
-	require.Len(t, order, 29)
+	require.Len(t, order, 38)
 	return out
 }
 
@@ -263,4 +263,77 @@ func TestBridgeFacilityTerms(t *testing.T) {
 	require.Len(t, res.Rows, 1)
 	require.Equal(t, int32(12005), res.Rows[0].TypeID)
 	require.True(t, res.Rows[0].CanBuild)
+}
+
+// TestBridgeAssistReal: the Assist request lines of the oracle on the real
+// pack, each with the outcome it was written for, and the two Plan lines that
+// read assignmentUnit, assistPins and busyUntil.
+func TestBridgeAssistReal(t *testing.T) {
+	skipIfBuildMoved(t)
+	ls := readLines(t)
+	h := realHandler()
+	type assistRes struct {
+		Proposals []struct{ Kind, Member string }
+		Unplaced  []struct {
+			Target  string
+			Reasons []struct{ Code string }
+		}
+		Warnings                []struct{ Code string }
+		Finish                  int64
+		FinishAll, FinishSingle int64
+	}
+	run := func(id string) assistRes {
+		r := call(t, h, ls[id])
+		require.True(t, r.OK, id)
+		var res assistRes
+		require.NoError(t, json.Unmarshal(r.Result, &res), id)
+		return res
+	}
+	unplacedCodes := func(r assistRes) map[string]bool {
+		out := map[string]bool{}
+		for _, u := range r.Unplaced {
+			for _, c := range u.Reasons {
+				out[c.Code] = true
+			}
+		}
+		return out
+	}
+	r := run("assist-ishtar-two")
+	require.NotEmpty(t, r.Proposals)
+	require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
+	require.True(t, unplacedCodes(r)["no_skill"])
+	require.True(t, unplacedCodes(run("assist-no-skill"))["no_skill"])
+	r = run("assist-no-pool")
+	require.Empty(t, r.Proposals)
+	require.True(t, unplacedCodes(r)["no_pool"])
+	// A pool saturated by busyUntil still places work, later.
+	r = run("assist-busy")
+	require.NotEmpty(t, r.Proposals)
+	require.Greater(t, r.FinishAll, r.Finish)
+	r = run("assist-pin-delayed")
+	require.Len(t, r.Warnings, 1)
+	require.Equal(t, "assist_pin_delayed", r.Warnings[0].Code)
+	for id, msg := range map[string]string{"assist-bad-pins": "assistPins", "assist-empty-characters": "characters"} {
+		resp := call(t, h, ls[id])
+		require.False(t, resp.OK, id)
+		require.Equal(t, "bad_request", resp.Error.Code, id)
+		require.Contains(t, resp.Error.Message, msg, id)
+	}
+	for _, id := range []string{"plan-assignment-unit", "plan-assist-pins"} {
+		resp := call(t, h, ls[id])
+		require.True(t, resp.OK, id)
+		var res industry.PlanResult
+		require.NoError(t, json.Unmarshal(resp.Result, &res), id)
+		assigned := 0
+		for _, j := range res.Jobs {
+			if j.CharacterID != 0 {
+				assigned++
+			}
+		}
+		require.NotZero(t, assigned, id)
+		for _, w := range res.Warnings {
+			require.NotEqual(t, "input_not_used", w.Code, id)
+			require.NotEqual(t, "assignment_key_unknown", w.Code, id)
+		}
+	}
 }

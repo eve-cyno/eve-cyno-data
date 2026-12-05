@@ -33,7 +33,13 @@ func call(t *testing.T, h *handler, line []byte) respLine {
 // miniLoad loads industry/testdata/mini.json; it counts its calls.
 func miniLoad(t *testing.T, calls *int) func() (*industry.Data, error) {
 	t.Helper()
-	raw, err := os.ReadFile("../../industry/testdata/mini.json")
+	return miniFileLoad(t, "mini.json", calls)
+}
+
+// miniFileLoad loads industry/testdata/<name>; it counts its calls.
+func miniFileLoad(t *testing.T, name string, calls *int) func() (*industry.Data, error) {
+	t.Helper()
+	raw, err := os.ReadFile("../../industry/testdata/" + name)
 	require.NoError(t, err)
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
@@ -426,4 +432,67 @@ func TestHandlerTrackFunc(t *testing.T) {
 	require.False(t, r.OK)
 	require.Equal(t, "bad_request", r.Error.Code)
 	require.Equal(t, int64(42), got.Now)
+}
+
+// TestBridgeAssist is the bridge round trip of the Assist op on the
+// mini-assist pack: the params are the AssistInput (strict), the answer is its
+// result with every list on the wire as an array, and the error codes follow
+// the other ops (an invalid assistPins list or an empty character list is
+// bad_request).
+func TestBridgeAssist(t *testing.T) {
+	h := newHandler(miniFileLoad(t, "mini-assist.json", new(int)), okPlan)
+	const input = `"input":{"targets":[{"typeId":1001,"quantity":10}],"pi":"planned","manufacturing":{"security":"high"},"reactions":{"security":"null"}`
+	const snap = `"snapshots":{"slots":{"90":{"manufacturing":1}}}`
+	const chars = `"characters":[{"characterId":90,"member":"alt"}]`
+	line := func(params string) []byte { return []byte(`{"id":"a1","op":"Assist","params":` + params + `}`) }
+	r := call(t, h, line(`{`+input+`},`+snap+`,`+chars+`}`))
+	require.True(t, r.OK, string(r.Result))
+	var res struct {
+		EngineVersion string
+		Proposals     []struct{ Kind, Member string }
+		Unplaced      []json.RawMessage
+		Warnings      []json.RawMessage
+	}
+	require.NoError(t, json.Unmarshal(r.Result, &res))
+	require.Equal(t, industry.EngineVersion, res.EngineVersion)
+	require.NotEmpty(t, res.Proposals)
+	require.Equal(t, "alt", res.Proposals[0].Member)
+	require.NotNil(t, res.Unplaced)
+	require.NotNil(t, res.Warnings)
+
+	for _, c := range []struct{ name, line, code string }{
+		{"unknown-field", string(line(`{` + input + `},` + snap + `,` + chars + `,"bogus":1}`)), "bad_request"},
+		{"unknown-nested", string(line(`{` + input + `},` + snap + `,"characters":[{"characterId":90,"member":"a","bogus":1}]}`)), "bad_request"},
+		{"no-params", `{"id":"t","op":"Assist"}`, "bad_request"},
+		{"null-params", string(line(`null`)), "bad_request"},
+		{"empty-characters", string(line(`{` + input + `},` + snap + `,"characters":[]}`)), "bad_request"},
+		{"no-characters", string(line(`{` + input + `},` + snap + `}`)), "bad_request"},
+		{"invalid-pins", string(line(`{` + input + `,"assistPins":{}},` + snap + `,` + chars + `}`)), "bad_request"},
+		{"unknown-type", string(line(`{"input":{"targets":[{"typeId":999999,"quantity":1}]},` + chars + `}`)), "unknown_type"},
+	} {
+		r := call(t, h, []byte(c.line))
+		require.False(t, r.OK, c.name)
+		require.NotNil(t, r.Error, c.name)
+		require.Equal(t, c.code, r.Error.Code, c.name)
+		require.NotContains(t, r.Error.Message, "SENTINEL", c.name)
+	}
+	// The pins message names the field and echoes no caller text.
+	r = call(t, h, line(`{`+input+`,"assistPins":[{"target":"SENTINEL-7c1e","characterId":0}]},`+snap+`,`+chars+`}`))
+	require.False(t, r.OK)
+	require.Equal(t, "bad_request", r.Error.Code)
+	require.NotContains(t, r.Error.Message, "SENTINEL")
+
+	// A pack without ReqSkills (mini.json) answers ok with the one warning.
+	mini := newHandler(miniLoad(t, new(int)), okPlan)
+	r = call(t, mini, line(`{`+input+`},`+snap+`,`+chars+`}`))
+	require.True(t, r.OK, string(r.Result))
+	var mres struct{ Warnings []struct{ Code string } }
+	require.NoError(t, json.Unmarshal(r.Result, &mres))
+	require.Len(t, mres.Warnings, 1)
+	require.Equal(t, "assist_req_skills_unavailable", mres.Warnings[0].Code)
+
+	// Assist is a wire op, Info lists it.
+	ir := call(t, h, []byte(`{"id":"i","op":"Info","params":{}}`))
+	require.True(t, ir.OK)
+	require.Contains(t, string(ir.Result), `"Assist"`)
 }
