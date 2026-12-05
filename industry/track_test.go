@@ -62,6 +62,13 @@ func TestTrackValidate(t *testing.T) {
 			}
 			in.Revision.Basis.Claims = cs
 		}},
+		{"too many carried", func(in *TrackInput) {
+			cs := make(map[string]int64, maxTrackJobs+1)
+			for i := range maxTrackJobs + 1 {
+				cs["1001:1:"+strconv.Itoa(i+1)] = 1
+			}
+			in.Revision.Basis.Carried = cs
+		}},
 		{"carried bad key", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:01": 5} }},
 		{"carried zero ordinal", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:0": 5} }},
 		{"carried negative", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:1": -5} }},
@@ -144,6 +151,7 @@ func TestTrackValidate(t *testing.T) {
 		"too many claims":                  "revision.basis.claims has more than 20000 lines",
 		"too many facts":                   "facts has more than 10000 entries",
 		"too many jobs":                    "jobs has more than 5000 rows",
+		"too many carried":                 "revision.basis.carried has more than 5000 jobs",
 		"too many linkedElsewhere":         "linkedElsewhere has more than 100000 job ids",
 		"too many reservedElsewhere lines": "reservedElsewhere has more than 200000 lines",
 		"too many places":                  "places has more than 10000 entries",
@@ -205,6 +213,35 @@ func TestTrackListCapsAtBound(t *testing.T) {
 	for i := range maxTrackPlaces {
 		in.Places[int64(i)] = TrackPlace{}
 	}
+	_, err := Track(d, in)
+	require.NoError(t, err)
+}
+
+// Claims, facts, jobs and carried jobs each accept exactly their bound; the
+// over-bound cases are in TestTrackValidate.
+func TestTrackBasisListCapsAtBound(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	cs := make([]StockClaim, maxTrackClaims)
+	for i := range cs {
+		cs[i] = StockClaim{TypeID: int32(i + 1), Place: placeA, Quantity: 1}
+	}
+	in.Revision.Basis.Claims = cs
+	carried := make(map[string]int64, maxTrackJobs)
+	for i := range maxTrackJobs {
+		carried["1001:1:"+strconv.Itoa(i+1)] = 1
+	}
+	in.Revision.Basis.Carried = carried
+	fs := make([]TrackFact, maxTrackFacts)
+	for i := range fs {
+		fs[i] = TrackFact{ID: "f" + strconv.Itoa(i), Kind: "step_skipped", Step: "buy:3001"}
+	}
+	in.Facts = fs
+	js := make([]TrackJob, maxTrackJobs)
+	for i := range js {
+		js[i] = TrackJob{JobID: int64(i + 1), Activity: 1, Status: "active"}
+	}
+	in.Jobs = js
 	_, err := Track(d, in)
 	require.NoError(t, err)
 }
