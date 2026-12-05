@@ -328,6 +328,68 @@ func TestAssistUnitEndBeforeMakespan(t *testing.T) {
 	require.Equal(t, int64(1000), p.FinishChange, "25000 on 91 against 24000 on 90")
 }
 
+// A user startAfter pin that the proposals delay raises assist_pin_delayed
+// (coordinator ruling Q-A, 2026-12-05; the layer 5 seed 277 shape). 1002:1
+// is pinned to 90 with startAfter 1000; 90 has one manufacturing slot and is
+// the only character, so 1001:1 (24000 s, ready at 0) goes to it and holds
+// the slot until 24000. The base plan starts 1002:1 at 1000; the accepted
+// plan starts it at 24000, a pin_slot_conflict that the warning names.
+func TestAssistPinDelayed(t *testing.T) {
+	d := loadTestPack(t, "mini-assist.json")
+	in := miniInput(Target{1001, 40}, Target{1002, 10})
+	in.AssistPins = pinsJSON(t, AssistPin{Target: "1002:1", CharacterID: 90, StartAfter: 1000})
+	snap := Snapshots{Slots: map[int64]SlotCount{90: {Manufacturing: 1}}}
+	ai := AssistInput{Input: in, Snapshots: snap, Characters: assistChars(90)}
+	base, err := Plan(d, in, snap)
+	require.NoError(t, err)
+	require.Empty(t, warnCodes(base, "pin_slot_conflict"))
+	r := assistRun(t, "mini-assist.json", ai)
+	require.NotNil(t, assistOf(r, "assign", "1001:1"))
+	acc, err := Plan(d, assistAccepted(t, in, r), snap)
+	require.NoError(t, err)
+	conf := warnCodes(acc, "pin_slot_conflict")
+	require.Len(t, conf, 1)
+	var got []PlanWarning
+	for _, w := range r.Warnings {
+		if w.Code == "assist_pin_delayed" {
+			got = append(got, w)
+		}
+	}
+	require.Len(t, got, 1)
+	require.Equal(t, SeverityWarn, got[0].Severity)
+	require.Equal(t, conf[0].JobID, got[0].JobID)
+	require.Equal(t, "1002:1", got[0].Node)
+	require.Equal(t, int32(1002), got[0].TypeID)
+	require.Equal(t, "started 23000 s after its inputs and startAfter", got[0].Detail)
+	assistSingleCheck(t, d, ai, r)
+
+	// The same pin with 90 free of 1001:1 (a second character takes it):
+	// nothing is delayed.
+	snap.Slots[91] = SlotCount{Manufacturing: 1}
+	ai = AssistInput{Input: in, Snapshots: snap, Characters: assistChars(91)}
+	r = assistRun(t, "mini-assist.json", ai)
+	for _, w := range r.Warnings {
+		require.NotEqual(t, "assist_pin_delayed", w.Code)
+	}
+	assistSingleCheck(t, d, ai, r)
+
+	// A pin the base plan already delays is no new delay: 90's slot is busy
+	// until 5000, so 1002:1 (startAfter 1) waits in the base plan too, and
+	// its pin_slot_conflict is not Assist's doing, however long it grows.
+	snap = Snapshots{Slots: map[int64]SlotCount{90: {Manufacturing: 1}},
+		BusyUntil: map[int64]SlotBusy{90: {Manufacturing: []int64{5000}}}}
+	in.AssistPins = pinsJSON(t, AssistPin{Target: "1002:1", CharacterID: 90, StartAfter: 1})
+	ai = AssistInput{Input: in, Snapshots: snap, Characters: assistChars(90)}
+	base, err = Plan(d, in, snap)
+	require.NoError(t, err)
+	require.Len(t, warnCodes(base, "pin_slot_conflict"), 1)
+	r = assistRun(t, "mini-assist.json", ai)
+	for _, w := range r.Warnings {
+		require.NotEqual(t, "assist_pin_delayed", w.Code)
+	}
+	assistSingleCheck(t, d, ai, r)
+}
+
 // free_slots is the slot wait past the job's ready time, and the ready time
 // includes the WIP floor (p.ready). 1001:1 takes all 158 of 3001 from WIP
 // ready at 3600, so it is ready at 3600; 90's one slot frees at 5000, so the
@@ -488,15 +550,21 @@ func l5EachAssist(t *testing.T, f func(t *testing.T, d *Data, ai AssistInput, r 
 // P6: never later than the single-best baseline, which is no later than any
 // character's baseline, and the accepted proposals reproduce FinishAll.
 func TestLayer5AssistSingleBound(t *testing.T) {
-	undelayed := 0
+	undelayed, delayed := 0, 0
 	defer func() {
 		if !t.Failed() {
 			require.Greater(t, undelayed, l5Cases/4, "the generator must reach inputs without startAfter pins")
+			require.Positive(t, delayed, "the generator must reach assist_pin_delayed")
 		}
 	}()
 	l5EachAssist(t, func(t *testing.T, d *Data, ai AssistInput, r *AssistResult) {
 		if assistSingleCheck(t, d, ai, r) {
 			undelayed++
+		}
+		for _, w := range r.Warnings {
+			if w.Code == "assist_pin_delayed" {
+				delayed++
+			}
 		}
 	})
 }
@@ -508,20 +576,16 @@ func assistSingleCheck(t testing.TB, d *Data, ai AssistInput, r *AssistResult) (
 	acc, err := Plan(d, assistAccepted(t, ai.Input, r), ai.Snapshots)
 	require.NoError(t, err)
 	require.Equal(t, r.FinishAll, acc.Makespan, "Plan(input + every proposal)")
-	// Proposals carry no startAfter, so they raise no pin_slot_conflict of
-	// their own (the warning fires only on a pinned start); the input's
-	// own startAfter pins may still wait for a slot.
-	delayed := false
-	pins, _ := decodePins(ai.Input.AssistPins)
-	for _, p := range pins {
-		delayed = delayed || p.StartAfter > 0
-	}
 	for _, p := range r.Proposals {
 		require.Zero(t, p.Pin.StartAfter)
 	}
-	if !delayed && len(r.Proposals) > 0 {
-		undelayed = true
-		require.Empty(t, warnCodes(acc, "pin_slot_conflict"))
+	base, err := Plan(d, ai.Input, ai.Snapshots)
+	require.NoError(t, err)
+	assistDelayCheck(t, base, acc, r)
+	undelayed = len(r.Proposals) > 0
+	pins, _ := decodePins(ai.Input.AssistPins)
+	for _, p := range pins {
+		undelayed = undelayed && p.StartAfter == 0
 	}
 	for _, p := range r.Proposals {
 		if strings.Contains(strings.Join(reasonCodes(p.Reasons), ","), "single_character") {
@@ -556,6 +620,39 @@ func assistSingleCheck(t testing.TB, d *Data, ai AssistInput, r *AssistResult) (
 		require.LessOrEqual(t, r.FinishSingle, ac.Makespan, "character %d", ch.CharacterID)
 	}
 	return undelayed
+}
+
+// assistDelayCheck is ruling Q-A on one result: proposals carry no
+// startAfter, so every pin_slot_conflict of the accepted plan that the base
+// plan does not have is on a job with a user startAfter pin that the
+// proposals delayed, and Assist names exactly those jobs with
+// assist_pin_delayed. It returns how many it named.
+func assistDelayCheck(t testing.TB, base, acc *PlanResult, r *AssistResult) int {
+	t.Helper()
+	ids := func(ws []PlanWarning) map[string]bool {
+		out := map[string]bool{}
+		for _, w := range ws {
+			out[w.JobID] = true
+		}
+		return out
+	}
+	before := ids(warnCodes(base, "pin_slot_conflict"))
+	fresh := map[string]bool{}
+	for id := range ids(warnCodes(acc, "pin_slot_conflict")) {
+		if !before[id] {
+			fresh[id] = true
+		}
+	}
+	named := map[string]bool{}
+	for _, w := range r.Warnings {
+		if w.Code == "assist_pin_delayed" {
+			require.False(t, named[w.JobID], "two warnings for %s", w.JobID)
+			named[w.JobID] = true
+			require.True(t, strings.HasSuffix(w.Detail, " s after its inputs and startAfter"), w.Detail)
+		}
+	}
+	require.Equal(t, fresh, named, "new pin_slot_conflict jobs against assist_pin_delayed")
+	return len(named)
 }
 
 // assistCanDo is the test's own reading of 3.5 step 3: c's skills meet the
@@ -842,7 +939,7 @@ func assistCodesCheck(t testing.TB, r *AssistResult, sentinel string) []string {
 		require.NotEmpty(t, u.Reasons)
 	}
 	for _, w := range r.Warnings {
-		require.Contains(t, []string{"assist_budget_exhausted", "assist_req_skills_unavailable"}, w.Code)
+		require.Contains(t, []string{"assist_budget_exhausted", "assist_pin_delayed", "assist_req_skills_unavailable"}, w.Code)
 	}
 	if sentinel != "" {
 		for _, x := range []any{r.Unplaced, r.Warnings} {
@@ -945,6 +1042,9 @@ func FuzzAssist(f *testing.F) {
 		acc, err := Plan(d, assistAccepted(t, in, r), snap)
 		require.NoError(t, err)
 		require.Equal(t, r.FinishAll, acc.Makespan, "Plan(input + every proposal)")
+		base, err := Plan(d, in, snap)
+		require.NoError(t, err)
+		assistDelayCheck(t, base, acc, r)
 		l5PoolCheck(t, &snap, acc)
 		l5PrefixCheck(t, acc)
 	})

@@ -651,6 +651,11 @@ var warningSeverity = map[string]string{
 	"assist_budget_exhausted": SeverityInfo,
 	// Assist: the pack has no ReqSkills, so the skill check is skipped.
 	"assist_req_skills_unavailable": SeverityWarn,
+	// Assist: the proposals make a job with a startAfter pin of the input
+	// start later than its inputs and its startAfter, where Plan(input) did
+	// not; accepting them raises pin_slot_conflict on it. The detail gives
+	// the delay in seconds.
+	"assist_pin_delayed": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

@@ -537,21 +537,63 @@ func (a *assister) stats(r *assistSched) *assistSched {
 		for _, j := range js {
 			r.uEnd[u] = max64(r.uEnd[u], r.end[j])
 			r.uSecs[u] = satAdd(r.uSecs[u], r.jobs[j].Seconds)
-			ready := r.after[j]
-			if r.floor != nil {
-				ready = max64(ready, r.floor[j])
-			}
-			for _, nd := range r.jobs[j].Needs {
-				for _, p := range needProducers(prod, nd) {
-					ready = max64(ready, r.end[p])
-				}
-			}
-			if r.start[j] > ready {
-				r.uWait[u] = satAdd(r.uWait[u], r.start[j]-ready)
+			if w := r.wait(prod, j); w > 0 {
+				r.uWait[u] = satAdd(r.uWait[u], w)
 			}
 		}
 	}
 	return r
+}
+
+// wait is how long job j started after its ready time: max(floor,
+// startAfter, the latest end of its Need prefixes), as pinConflicts reads
+// it. prod is producerJobs(r.jobs).
+func (r *assistSched) wait(prod map[string][]int, j int) int64 {
+	ready := r.after[j]
+	if r.floor != nil {
+		ready = max64(ready, r.floor[j])
+	}
+	for _, nd := range r.jobs[j].Needs {
+		for _, p := range needProducers(prod, nd) {
+			ready = max64(ready, r.end[p])
+		}
+	}
+	return r.start[j] - ready
+}
+
+// pinDelays raises assist_pin_delayed (coordinator ruling Q-A, 2026-12-05)
+// on each job with a startAfter pin of the input that the chosen schedule
+// starts later than its inputs and its startAfter while the base plan did
+// not: the proposals took the slot the pinned job would have used, and the
+// accepted plan raises a pin_slot_conflict on it. Proposals carry no
+// startAfter, so only the input's pins can be delayed. 2.2.0 reserves no
+// slot for a pinned start.
+func (a *assister) pinDelays(chosen *assistSched) {
+	base := a.schedOf(a.base)
+	baseAt := make(map[string]int, len(base.jobs))
+	for i := range base.jobs {
+		baseAt[base.jobs[i].ID] = i
+	}
+	bprod, cprod := producerJobs(base.jobs), producerJobs(chosen.jobs)
+	for j := range chosen.jobs {
+		if chosen.after[j] <= 0 {
+			continue
+		}
+		d := chosen.wait(cprod, j)
+		if d <= 0 {
+			continue
+		}
+		if i, ok := baseAt[chosen.jobs[j].ID]; ok && base.after[i] > 0 && base.wait(bprod, i) > 0 {
+			// The base plan raised pin_slot_conflict on it too: no delay of
+			// Assist's. base.after[i] > 0 mirrors pinConflicts' rule; today
+			// it always holds here (a job keeps its input pin when the
+			// proposals add theirs), so dropping it survives every test.
+			continue
+		}
+		job := &chosen.jobs[j]
+		a.warns.addNode("assist_pin_delayed", job.TypeID, jobNode(*job), job.ID,
+			fmt.Sprintf("started %d s after its inputs and startAfter", d))
+	}
 }
 
 // run is 3.5 steps 3-10.
@@ -638,6 +680,7 @@ func (a *assister) run() (*AssistResult, error) {
 	}
 	res.FinishAll = chosen.makespan
 	res.FinishChange = res.FinishAll - res.Finish
+	a.pinDelays(chosen)
 
 	// Step 7: assign proposals and unplaced units, in unit order.
 	for u := range a.units {
