@@ -258,10 +258,34 @@ func TestBuildRigRowWithoutEffectFails(t *testing.T) {
 	require.ErrorContains(t, err, "2591")
 }
 
+// TestBuildReqSkills: every activity's required skills and levels from
+// industryActivitySkills, sorted by skill id, whether or not the skill sets
+// the time (Industry 3380 has no attribute 1982 and is kept).
+func TestBuildReqSkills(t *testing.T) {
+	p := buildFixture(t)
+	require.Equal(t, int8(1), p.Blueprints[0].Acts[0].ID)
+	require.Equal(t, []industry.ReqSkill{{Type: 3380, Level: 1}, {Type: 3397, Level: 1}, {Type: 11452, Level: 2}},
+		p.Blueprints[0].Acts[0].ReqSkills)
+	require.Equal(t, []industry.ReqSkill{{Type: 11450, Level: 1}}, p.Blueprints[0].Acts[1].ReqSkills)
+}
+
+// A required level outside 0..5 is a build error.
+func TestBuildReqSkillLevelFails(t *testing.T) {
+	path := fixtureSDE(t)
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE industryActivitySkills SET level = 6 WHERE skill_typeID = 11450`)
+	require.NoError(t, err)
+	_, err = build(db, "test-build", true)
+	require.NoError(t, db.Close())
+	require.ErrorContains(t, err, "blueprint 590")
+	require.ErrorContains(t, err, "level 6")
+}
+
 // pinnedFixtureSHA is the sha256 of the gzip pack the builder writes for fixtureSDE with
 // build label "test-build". It guards the byte-identical output across the move into
 // internal/industrypack.
-const pinnedFixtureSHA = "72ddda87fd59f3d7f7264465ee44f9747b44f83d0faeec98536d50f7ec56afa2"
+const pinnedFixtureSHA = "0b599d8295c17abe3a8cd17d49c8ff7aeb42b963fe10e94bf77d21344024b34d"
 
 func TestRunOutputShaPinned(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "pack.json.gz")

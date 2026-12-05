@@ -197,7 +197,7 @@ func TestBuilderTypeVolumeReal(t *testing.T) {
 }
 
 // pinnedRealSHA is the sha256 of the pack JSON built from the real SDE build 3682781_20261110.
-const pinnedRealSHA = "66e8f193fdd841a889171e46962624835df9494f4adc625ec9b8844de63b4ddc"
+const pinnedRealSHA = "fdeccb1b8142ff3128db51312728694663b2cc4184084569c42269131caec3ed"
 
 func TestBuilderRealJSONShaPinned(t *testing.T) {
 	p := realPack(t)

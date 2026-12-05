@@ -293,6 +293,30 @@ func build(db *sql.DB, version string, names bool) (*industry.Pack, error) {
 		return nil, err
 	}
 
+	// Required skills: every activity's skills and levels, by skill id.
+	rows, err = db.Query(`SELECT blueprint_typeID, activityID, skill_typeID, level FROM industryActivitySkills
+		WHERE activityID IN (1,3,4,5,8,11) ORDER BY 1, 2, 3`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var bp, act, skill, level int32
+		if err := rows.Scan(&bp, &act, &skill, &level); err != nil {
+			return nil, err
+		}
+		a := actIdx[[2]int32{bp, act}]
+		if a == nil {
+			continue
+		}
+		if level < 0 || level > 5 {
+			return nil, fmt.Errorf("blueprint %d activity %d: skill %d level %d out of range 0..5", bp, act, skill, level)
+		}
+		a.ReqSkills = append(a.ReqSkills, industry.ReqSkill{Type: skill, Level: int8(level)})
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
 	// Schematics.
 	scIdx := map[int32]*industry.Schematic{}
 	rows, err = db.Query(`SELECT CAST(schematicID AS INTEGER), CAST(cycleTime AS INTEGER) FROM planetSchematics ORDER BY 1`)

@@ -27,7 +27,9 @@ type Qty struct {
 // activity 8 only (0.26 is 2600). TimeSkills is set for activity 1 only: the
 // activity's required skills that carry manufactureTimePerLevel (SDE
 // attribute 1982), sorted by skill id; an additive field, absent from older
-// packs.
+// packs. ReqSkills is every skill the activity requires with its level (SDE
+// industryActivitySkills), sorted by skill id, on any activity; an additive
+// field (engine 2.2.0), absent from older packs (Data.hasReqSkills).
 type Activity struct {
 	ID         int8
 	Time       int64
@@ -35,6 +37,14 @@ type Activity struct {
 	Prods      []Qty
 	ProbE4     int64
 	TimeSkills []TimeSkill `json:",omitempty"`
+	ReqSkills  []ReqSkill  `json:",omitempty"`
+}
+
+// ReqSkill is a skill an activity requires, at a level 0..5 (SDE
+// industryActivitySkills).
+type ReqSkill struct {
+	Type  int32
+	Level int8
 }
 
 // TimeSkill is a required skill of a manufacturing activity with its
@@ -328,6 +338,7 @@ type Data struct {
 	attrs            map[attrKey]int64
 	modSourcesByType map[int32][]int
 	timeSkills       map[int32][]TimeSkill // blueprint id -> manufacturing TimeSkills
+	reqSkillsBy      map[reqSkillKey][]ReqSkill
 	warnings         []string
 	dropped          []LoadWarning
 }
@@ -384,6 +395,7 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		attrs:            make(map[attrKey]int64, len(p.Attrs)),
 		modSourcesByType: map[int32][]int{},
 		timeSkills:       map[int32][]TimeSkill{},
+		reqSkillsBy:      map[reqSkillKey][]ReqSkill{},
 		warnings:         []string{},
 	}
 	for _, t := range p.Types {
@@ -402,6 +414,12 @@ func LoadPack(gzBytes []byte) (*Data, error) {
 		for _, act := range bp.Acts {
 			if err := checkTimeSkills(bp.ID, act); err != nil {
 				return nil, err
+			}
+			if err := checkReqSkills(bp.ID, act); err != nil {
+				return nil, err
+			}
+			if len(act.ReqSkills) > 0 {
+				d.reqSkillsBy[reqSkillKey{bp.ID, ActivityID(act.ID)}] = act.ReqSkills
 			}
 			if act.ID == 5 && act.Time > 0 {
 				d.copies[bp.ID] = CopyRecipe{BlueprintID: bp.ID, Time: act.Time, MaxRuns: bp.MaxRuns,
@@ -637,6 +655,41 @@ func checkTimeSkills(bpID int32, act Activity) error {
 		}
 		if ts.E4 < -100000 || ts.E4 > 0 {
 			return fmt.Errorf("industry pack: blueprint %d TimeSkills skill %d E4 %d out of range -100000..0", bpID, ts.Type, ts.E4)
+		}
+	}
+	return nil
+}
+
+// reqSkillKey is a blueprint activity.
+type reqSkillKey struct {
+	bp  int32
+	act ActivityID
+}
+
+// reqSkills is the required skills of a blueprint's activity (a copy; nil
+// when it requires none or the pack has no ReqSkills, see hasReqSkills).
+func (d *Data) reqSkills(blueprintID int32, act ActivityID) []ReqSkill {
+	return slices.Clone(d.reqSkillsBy[reqSkillKey{blueprintID, act}])
+}
+
+// hasReqSkills reports whether the pack carries ReqSkills: true when any
+// activity has a non-empty list. A pack built before engine 2.2.0 has none,
+// and then no activity's requirements are known (plan D13).
+func (d *Data) hasReqSkills() bool { return len(d.reqSkillsBy) > 0 }
+
+// checkReqSkills rejects ReqSkills the skill check cannot read: not strictly
+// increasing by skill id (the builder sorts them), a skill id <= 0, or a
+// level outside 0..5.
+func checkReqSkills(bpID int32, act Activity) error {
+	for i, rs := range act.ReqSkills {
+		if i > 0 && rs.Type <= act.ReqSkills[i-1].Type {
+			return fmt.Errorf("industry pack: blueprint %d activity %d ReqSkills are not strictly increasing by skill id", bpID, act.ID)
+		}
+		if rs.Type <= 0 {
+			return fmt.Errorf("industry pack: blueprint %d activity %d ReqSkills skill id %d", bpID, act.ID, rs.Type)
+		}
+		if rs.Level < 0 || rs.Level > 5 {
+			return fmt.Errorf("industry pack: blueprint %d activity %d ReqSkills skill %d level %d out of range 0..5", bpID, act.ID, rs.Type, rs.Level)
 		}
 	}
 	return nil
