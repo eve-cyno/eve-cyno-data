@@ -171,7 +171,8 @@
       "maxDemand": 0
     },
     "fees": null,
-    "loadWarnings": null
+    "loadWarnings": null,
+    "ops": null
   },
   "industry.InventionInput": {
     "enabled": false,

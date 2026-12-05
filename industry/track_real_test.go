@@ -320,3 +320,145 @@ func TestTrackReal(t *testing.T) {
 		})
 	}
 }
+
+// requestsPath is the layer-8 request file (cmd/industry-wasm/oracle): the
+// native and the WASM engine must answer its Track lines byte for byte.
+const requestsPath = "../cmd/industry-wasm/testdata/requests.ndjson"
+
+// trackRealScenario builds one of the four M7 exit scenarios on the Fermionic
+// chain (plan 4.2, Q15) from its zero-progress input. mfg is the first job of
+// the manufacturing node that makes 4312, the Fermionic components of three
+// reactions.
+func trackRealScenario(t *testing.T, name string, zero industry.TrackInput, basis []industry.PlanJob) industry.TrackInput {
+	t.Helper()
+	ptr := func(v int64) *int64 { return &v }
+	var comp industry.PlanJob
+	for _, j := range basis {
+		if j.ID == "4312:1:1" {
+			comp = j
+		}
+	}
+	require.NotEmpty(t, comp.ID, "the Fermionic chain has a 4312 manufacturing job")
+	bp, prod := comp.BlueprintTypeID, comp.TypeID
+	row := func(id int64, status string) industry.TrackJob {
+		r := industry.TrackJob{JobID: id, Activity: 1, BlueprintTypeID: &bp, ProductTypeID: &prod,
+			Runs: ptr(comp.Runs), Status: status, StartAt: ptr(trackRealT0 + 60_000),
+			FacilityID: ptr(trackRealMfgPlace), PlaceID: ptr(trackRealMfgPlace), Holder: "character", OwnerKey: "c1"}
+		if status == "delivered" {
+			r.EndAt, r.CompletedAt = ptr(trackRealT0+120_000), ptr(trackRealT0+180_000)
+		} else {
+			r.EndAt = ptr(trackRealNow + comp.Seconds*500)
+		}
+		return r
+	}
+	link := industry.TrackFact{ID: "f1", At: trackRealT0 + 30_000, Kind: "job_linked", JobKey: comp.ID, ESIJobID: trackRealJobID0}
+	in := zero
+	// Own the stock maps: the scenarios change them.
+	in.Snapshots.Stock = map[int64]map[int32]int64{}
+	for pl, m := range zero.Snapshots.Stock {
+		in.Snapshots.Stock[pl] = map[int32]int64{}
+		for k, v := range m {
+			in.Snapshots.Stock[pl][k] = v
+		}
+	}
+	switch name {
+	case "track-start-gap":
+		// The row started after the stock was read: the read still holds its
+		// inputs, which are taken out.
+		in.Facts = []industry.TrackFact{link}
+		in.Jobs = []industry.TrackJob{row(trackRealJobID0, "active")}
+	case "track-delivered-gap":
+		// The row delivered after the stock was read: its output is not in the
+		// read and is added at the row's place.
+		in.Facts = []industry.TrackFact{link}
+		in.Jobs = []industry.TrackJob{row(trackRealJobID0, "delivered")}
+	case "track-ambiguous":
+		// Two identical rows, no fact: neither is taken, the plugin is asked.
+		in.Jobs = []industry.TrackJob{row(trackRealJobID0, "active"), row(trackRealJobID0+1, "active")}
+	case "track-reservation-input":
+		// Another project reserved bought input of the first Fermionic
+		// component job; the live stock is that much short.
+		in.Facts, in.Jobs = nil, nil
+		var first industry.PlanQty
+		for _, q := range comp.Inputs {
+			if q.TypeID != comp.BlueprintTypeID && in.Snapshots.Stock[trackRealMfgPlace][q.TypeID] >= q.Quantity {
+				first = q
+				break
+			}
+		}
+		require.NotZero(t, first.TypeID)
+		in.Snapshots.Stock[trackRealMfgPlace][first.TypeID] -= first.Quantity
+		in.ReservedElsewhere = map[int64]map[int32]int64{trackRealMfgPlace: {first.TypeID: first.Quantity}}
+	default:
+		t.Fatalf("unknown scenario %s", name)
+	}
+	return in
+}
+
+// TestTrackRequests keeps the nine Track lines of the layer-8 request file
+// (the five oracle targets, mid-progress, and the four exit scenarios) equal
+// to what the engine inputs of this file give. Rewrite with
+// go test -tags industrypack ./industry -run TestTrackRequests -update.
+func TestTrackRequests(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	var lines []string
+	add := func(name string, in industry.TrackInput) {
+		params, err := json.Marshal(in)
+		require.NoError(t, err)
+		lines = append(lines, `{"id":"`+name+`","op":"Track","params":`+string(params)+`}`)
+	}
+	for _, c := range layer7Cases() {
+		rev, zeroIn := trackRealRevision(t, d, trackRealInput(c.in))
+		mid, _ := trackRealMid(t, zeroIn, rev.Jobs)
+		add("track-"+c.name, mid)
+		if c.name != "fermionic" {
+			continue
+		}
+		zero := trackRealRun(t, d, zeroIn)
+		for _, name := range []string{"track-start-gap", "track-delivered-gap", "track-ambiguous", "track-reservation-input"} {
+			in := trackRealScenario(t, name, zeroIn, rev.Jobs)
+			r := trackRealRun(t, d, in)
+			trackRealChecks(t, rev, r)
+			require.NotEqual(t, string(l7JSON(t, zero.Jobs)), string(l7JSON(t, r.Jobs))+string(l7JSON(t, r.Ask)), name+" changes the answer")
+			switch name {
+			case "track-ambiguous":
+				require.NotEmpty(t, r.Ask, name)
+			case "track-reservation-input":
+				found := false
+				for _, s := range r.Jobs {
+					found = found || s.Reason == "reserved_elsewhere"
+				}
+				require.True(t, found, "a job is blocked by the reservation")
+			default:
+				want := map[string]string{"track-start-gap": "running", "track-delivered-gap": "delivered"}[name]
+				found := false
+				for _, s := range r.Jobs {
+					found = found || (s.ID == "4312:1:1" && s.State == want)
+				}
+				require.True(t, found, "%s: 4312:1:1 is %s", name, want)
+			}
+			add(name, in)
+		}
+	}
+	require.Len(t, lines, 9)
+
+	raw, err := os.ReadFile(requestsPath)
+	require.NoError(t, err)
+	var keep []string
+	var have []string
+	for _, l := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+		if strings.HasPrefix(l, `{"id":"track-`) {
+			have = append(have, l)
+		} else {
+			keep = append(keep, l)
+		}
+	}
+	if *update {
+		out := strings.Join(append(keep, lines...), "\n") + "\n"
+		require.NoError(t, os.WriteFile(requestsPath, []byte(out), 0o644))
+		return
+	}
+	require.Equal(t, lines, have, "requests.ndjson Track lines differ; run go test -tags industrypack ./industry -run TestTrackRequests -update")
+}

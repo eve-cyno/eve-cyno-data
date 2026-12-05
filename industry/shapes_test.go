@@ -224,8 +224,9 @@ func sentinels(err error) map[string]bool {
 // changed file needs -update and, for a removed or renamed name, a major
 // version bump.
 func TestShapesFrozen(t *testing.T) {
-	require.Equal(t, "2.0.0", industry.EngineVersion)
+	require.Equal(t, "2.1.0", industry.EngineVersion)
 	d := miniPack(t, "mini.json")
+	require.Equal(t, []string{"Info", "Catalog", "Search", "Recipe", "Plan", "FacilityTerms", "Track"}, industry.Info(d).Ops)
 
 	_, planErr := industry.Plan(d, industry.PlanInput{}, industry.Snapshots{})
 	_, unknownErr := industry.Plan(d, industry.PlanInput{Targets: industry.TargetInputs(industry.Target{TypeID: 999999, Quantity: 1})}, industry.Snapshots{})
@@ -279,6 +280,10 @@ func TestShapesFrozen(t *testing.T) {
 		"facilityterms.json": map[string]any{
 			"input":  inputShape[industry.FacilityTermsInput](t),
 			"result": shape[industry.FacilityTermsResult](t),
+		},
+		"track.json": map[string]any{
+			"input":  inputShape[industry.TrackInput](t),
+			"result": shape[industry.TrackResult](t),
 		},
 		// The zero JSON of every struct type reachable from an op's input or
 		// output: an omitempty added or removed on a nested field changes it.

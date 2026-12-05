@@ -54,7 +54,13 @@ type InfoResult struct {
 	Rules         PlanRules `json:"rules"`
 	Fees          []InfoFee `json:"fees"`
 	LoadWarnings  []string  `json:"loadWarnings"`
+	// Ops are the wire ops, in a fixed order (new in 2.1.0).
+	Ops []string `json:"ops"`
 }
+
+// wireOps is InfoResult.Ops: the ops of the line protocol, in the order
+// doc.go lists them.
+var wireOps = []string{"Info", "Catalog", "Search", "Recipe", "Plan", "FacilityTerms", "Track"}
 
 // Info describes the engine and the pack it runs on.
 func Info(d *Data) InfoResult {
@@ -67,7 +73,7 @@ func Info(d *Data) InfoResult {
 		fees = append(fees, InfoFee(f))
 	}
 	return InfoResult{EngineVersion: EngineVersion, SDEBuild: d.SDEBuild(), PackSHA256: d.SHA256(),
-		PackFormat: d.Format(), Rules: Rules(), Fees: fees, LoadWarnings: w}
+		PackFormat: d.Format(), Rules: Rules(), Fees: fees, LoadWarnings: w, Ops: slices.Clone(wireOps)}
 }
 
 // ActivityName is the name of an activity id: 0 is the planetary schematic.

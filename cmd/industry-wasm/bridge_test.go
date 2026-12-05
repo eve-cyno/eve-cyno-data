@@ -344,3 +344,73 @@ func TestHandlerFacilityTerms(t *testing.T) {
 		require.Equal(t, c.code, r.Error.Code, c.name)
 	}
 }
+
+// TestHandlerTrack is the bridge round trip of the Track op on the mini
+// pack: the params are the TrackInput (strict), the answer is its result, and
+// the error codes follow the other ops.
+func TestHandlerTrack(t *testing.T) {
+	h := newHandler(miniLoad(t, new(int)), okPlan)
+	raw, err := os.ReadFile("../../industry/testdata/track/ambiguous.json")
+	require.NoError(t, err)
+	line := func(params string) []byte {
+		return []byte(`{"id":"t1","op":"Track","params":` + params + `}`)
+	}
+	r := call(t, h, line(string(raw)))
+	require.True(t, r.OK, string(r.Result))
+	var res struct {
+		EngineVersion string
+		Rev           int
+		Jobs          []json.RawMessage
+	}
+	require.NoError(t, json.Unmarshal(r.Result, &res))
+	require.Equal(t, industry.EngineVersion, res.EngineVersion)
+	require.Equal(t, 3, res.Rev)
+	require.NotEmpty(t, res.Jobs)
+
+	var in map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(raw, &in))
+	with := func(mut func(map[string]json.RawMessage)) []byte {
+		m := map[string]json.RawMessage{}
+		for k, v := range in {
+			m[k] = v
+		}
+		mut(m)
+		b, err := json.Marshal(m)
+		require.NoError(t, err)
+		return line(string(b))
+	}
+	for _, c := range []struct {
+		name string
+		line []byte
+		code string
+	}{
+		{"unknown-field", with(func(m map[string]json.RawMessage) { m["bogus"] = json.RawMessage("1") }), "bad_request"},
+		{"unknown-nested", with(func(m map[string]json.RawMessage) {
+			m["revision"] = json.RawMessage(`{"rev":1,"createdAt":1,"bogus":1}`)
+		}), "bad_request"},
+		{"no-params", []byte(`{"id":"t","op":"Track"}`), "bad_request"},
+		{"null-params", line("null"), "bad_request"},
+		{"empty-params", line("{}"), "bad_request"},
+		{"missing-input", with(func(m map[string]json.RawMessage) { delete(m, "input") }), "bad_request"},
+		{"unknown-op-still", []byte(`{"id":"t","op":"Tracks","params":{}}`), "unknown_op"},
+	} {
+		r := call(t, h, c.line)
+		require.False(t, r.OK, c.name)
+		require.NotNil(t, r.Error, c.name)
+		require.Equal(t, c.code, r.Error.Code, c.name)
+	}
+}
+
+// TestHandlerTrackFunc: the Track op goes through the injected function.
+func TestHandlerTrackFunc(t *testing.T) {
+	h := newHandler(miniLoad(t, new(int)), okPlan)
+	var got industry.TrackInput
+	h.track = func(_ *industry.Data, in industry.TrackInput) (*industry.TrackResult, error) {
+		got = in
+		return nil, errors.Join(industry.ErrBadInput)
+	}
+	r := call(t, h, []byte(`{"id":"t","op":"Track","params":{"now":42}}`))
+	require.False(t, r.OK)
+	require.Equal(t, "bad_request", r.Error.Code)
+	require.Equal(t, int64(42), got.Now)
+}

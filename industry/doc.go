@@ -21,6 +21,28 @@
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
 //
+// Changes in 2.1.0 (additive, minor; the Track lane, spec 18 C1 and C12 to C16):
+//   - New op Track (TrackInput in, TrackResult out; Go function Track): the
+//     live state of one stored revision, its next steps and its drift.
+//   - Info: "ops" lists the wire ops in a fixed order.
+//   - PlanWarning: "action" (omitempty).
+//   - PlanNode: "name", "groupId" and "categoryId".
+//   - PlanInput: "frozen" (the revision's node decisions, blueprint ME and TE);
+//     PlanResult: "frozen", "carried" and "stockTaken" (what a Track basis
+//     stores).
+//   - Fix, not a major bump: the schedule waits for the whole producer
+//     prefix of a job, not for the last producer job. Makespans can grow when
+//     a split leaves a short remainder job.
+//
+// The C1 ruling (what a revision stores and what Track rebuilds): a revision
+// stores the node decisions, the blueprint ME and TE, createdAt and a basis
+// (the stock it claimed, the units it carried, the frozen decisions). Track
+// rebuilds the fixed job list as Plan(rev.input + basis.frozen, Stock =
+// basis.claims, WIP = basis.carried, everything else live). A second plan on
+// the live snapshots only detects drift (drift[] and replan_suggested);
+// nothing is applied silently. A null basis falls back to the live plan (the
+// option A of C1) and raises basis_missing.
+//
 // Changes from 1.0.0, in one list:
 //   - PlanInput: "facilities" and "assign" are read (1.0.0 carried
 //     "facilities"); "rigOverlap" defaults to "multiply".
@@ -46,9 +68,10 @@
 //	func Search(d *Data, in SearchInput) ([]SearchHit, error)
 //	func Recipe(d *Data, in RecipeInput) (*RecipeResult, error)
 //	func FacilityTermsOp(d *Data, in FacilityTermsInput) (*FacilityTermsResult, error)
+//	func Track(d *Data, in TrackInput) (*TrackResult, error)
 //
-// The wire ops are Info, Catalog, Search, Recipe, Plan and FacilityTerms (the
-// last is FacilityTermsOp).
+// The wire ops are Info, Catalog, Search, Recipe, Plan, FacilityTerms and
+// Track (FacilityTerms is FacilityTermsOp).
 //
 // The pack and its frozen accessors:
 //

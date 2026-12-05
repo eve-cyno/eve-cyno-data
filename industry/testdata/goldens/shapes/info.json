@@ -1,6 +1,6 @@
 {
   "mini": {
-    "engineVersion": "2.0.0",
+    "engineVersion": "2.1.0",
     "sdeBuild": "mini",
     "packSha256": "058087482299f24e83367d36b3aa8cc79f7a19eb37d5cc9949d1c21675709611",
     "packFormat": 3,
@@ -27,6 +27,15 @@
     ],
     "loadWarnings": [
       "1 invented blueprints have several inventors; lowest blueprint id used by Inventor"
+    ],
+    "ops": [
+      "Info",
+      "Catalog",
+      "Search",
+      "Recipe",
+      "Plan",
+      "FacilityTerms",
+      "Track"
     ]
   },
   "result": {
@@ -52,6 +61,9 @@
       ],
       "loadWarnings": [
         "s"
+      ],
+      "ops": [
+        "s"
       ]
     },
     "zero": {
@@ -67,7 +79,8 @@
         "maxDemand": 0
       },
       "fees": null,
-      "loadWarnings": null
+      "loadWarnings": null,
+      "ops": null
     }
   }
 }

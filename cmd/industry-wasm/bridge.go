@@ -31,6 +31,8 @@ func defaultLoad() (*industry.Data, error) {
 type handler struct {
 	load func() (*industry.Data, error)
 	plan planFunc
+	// track is industry.Track unless a test injects another.
+	track trackFunc
 
 	mu   sync.Mutex
 	data *industry.Data
@@ -47,8 +49,11 @@ type planParams struct {
 	Snapshots industry.Snapshots `json:"snapshots"`
 }
 
+// trackFunc is the shape of industry.Track.
+type trackFunc func(*industry.Data, industry.TrackInput) (*industry.TrackResult, error)
+
 func newHandler(load func() (*industry.Data, error), plan planFunc) *handler {
-	return &handler{load: load, plan: plan}
+	return &handler{load: load, plan: plan, track: industry.Track}
 }
 
 // pack returns the loaded pack, loading it under the mutex on first use. The
@@ -183,6 +188,17 @@ func (h *handler) handle(line []byte) (out []byte) {
 			return fail(id, "bad_request", paramsMsg("facilityTerms", err))
 		}
 		res, err := industry.FacilityTermsOp(d, in)
+		if err != nil {
+			return mapErr(id, err)
+		}
+		return succeed(id, res)
+	case "Track":
+		// The params are the TrackInput itself, decoded as strictly as Plan.
+		var in industry.TrackInput
+		if err := strict(req.Params, &in); err != nil {
+			return fail(id, "bad_request", paramsMsg("track", err))
+		}
+		res, err := h.track(d, in)
 		if err != nil {
 			return mapErr(id, err)
 		}
