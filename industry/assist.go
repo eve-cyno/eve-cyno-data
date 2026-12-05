@@ -402,6 +402,12 @@ func (a *assister) sameJobs(q *planner) bool {
 		if x.ID != y.ID || x.Runs != y.Runs || x.Activity != y.Activity || !slices.Equal(x.Needs, y.Needs) {
 			return false
 		}
+		// Defensive: no input reaches this today. A job's seconds read only
+		// its own node's skills (planner.skillsFor via nodeChar), and a
+		// retime adds node pins only to unit nodes, so a job outside the
+		// units keeps its base seconds; dropping this check survives every
+		// test (mutation run of 2026-12-05). It guards a future seconds rule
+		// that reads another node's character.
 		if !inUnit[j] && x.Seconds != y.Seconds {
 			return false
 		}

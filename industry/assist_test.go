@@ -227,6 +227,79 @@ func TestAssistSingleBaseline(t *testing.T) {
 	}
 }
 
+// The per-unit trial ranks a character by the unit's own end first and the
+// trial makespan second (3.5 step 4). 1002:1 (6000 s) is pinned to 90, which
+// has one manufacturing slot; 91's one slot is busy until 1000. The unit
+// 1001:1 (24000 s, the larger bottom level, so placed before 1002:1) ends at
+// 24000 on 90 and pushes 1002:1 to 30000; on 91 it ends at 25000 and 1002:1
+// ends at 6000. The unit's end picks 90 (makespan 30000); the single-character
+// schedule of 91 (makespan 25000) then wins. A trial ranked by makespan first
+// would pick 91 in the per-unit pass, with earliest_finish and no
+// single_character.
+func TestAssistUnitEndBeforeMakespan(t *testing.T) {
+	in := miniInput(Target{1001, 40}, Target{1002, 10})
+	in.AssistPins = pinsJSON(t, AssistPin{Target: "1002:1", CharacterID: 90})
+	snap := Snapshots{
+		Slots:     map[int64]SlotCount{90: {Manufacturing: 1}, 91: {Manufacturing: 1}},
+		BusyUntil: map[int64]SlotBusy{91: {Manufacturing: []int64{1000}}},
+	}
+	r := assistRun(t, "mini-assist.json", AssistInput{Input: in, Snapshots: snap, Characters: assistChars(90, 91)})
+	require.Equal(t, int64(91), r.SingleCharacterID)
+	require.Equal(t, int64(25000), r.FinishSingle)
+	require.Equal(t, int64(25000), r.FinishAll)
+	p := assistOf(r, "assign", "1001:1")
+	require.NotNil(t, p)
+	require.Equal(t, int64(91), p.Pin.CharacterID)
+	require.Equal(t, []string{"single_character", "free_slots"}, reasonCodes(p.Reasons)[:2])
+	require.Equal(t, int64(1000), p.Reasons[1].Seconds, "91's slot frees at 1000")
+	require.Equal(t, int64(1000), p.FinishChange, "25000 on 91 against 24000 on 90")
+}
+
+// free_slots is the slot wait past the job's ready time, and the ready time
+// includes the WIP floor (p.ready). 1001:1 takes all 158 of 3001 from WIP
+// ready at 3600, so it is ready at 3600; 90's one slot frees at 5000, so the
+// job waits 1400 s for the slot, not 5000.
+func TestAssistFreeSlotsWIPFloor(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	snap := Snapshots{
+		WIP:       map[string]WIPEntry{"3001:1:1": {Done: 158, ReadyAt: 3600}},
+		Slots:     map[int64]SlotCount{90: {Manufacturing: 1}},
+		BusyUntil: map[int64]SlotBusy{90: {Manufacturing: []int64{5000}}},
+	}
+	r, err := Assist(buildable3001(t), AssistInput{Input: in, Snapshots: snap, Characters: assistChars(90)})
+	require.NoError(t, err)
+	p := assistOf(r, "assign", "1001:1")
+	require.NotNil(t, p)
+	var wait *AssistReason
+	for i := range p.Reasons {
+		if p.Reasons[i].Code == "free_slots" {
+			wait = &p.Reasons[i]
+		}
+	}
+	require.NotNil(t, wait)
+	require.Equal(t, int64(1400), wait.Seconds)
+}
+
+// A retime that changes only the units' seconds keeps the fast mode: the
+// seconds check in sameJobs skips the unit jobs.
+func TestAssistRetimeKeepsFastMode(t *testing.T) {
+	d := loadTestPack(t, "mini-assist.json")
+	in := miniInput(Target{1001, 10}, Target{1002, 10})
+	snap := Snapshots{Skills: map[int64]Skills{90: {Industry: 5, Implants: []int32{7101}}, 91: {Industry: 1}}}
+	base, err := plan(d, in, snap)
+	require.NoError(t, err)
+	a := newAssister(d, AssistInput{Input: in, Snapshots: snap, Characters: assistChars(90, 91)}, base)
+	require.NoError(t, a.retime())
+	require.False(t, a.full)
+	require.Len(t, a.secs, 2)
+	var keys []string
+	for k := range a.secs {
+		keys = append(keys, k)
+	}
+	require.NotEqual(t, a.secs[keys[0]], a.secs[keys[1]], "the two skill sets time the units apart")
+}
+
 func TestAssistBudget(t *testing.T) {
 	defer func(b int64) { assistBudget = b }(assistBudget)
 	assistBudget = 0
