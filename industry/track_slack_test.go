@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -145,7 +146,64 @@ func TestTrackSlackPrefixNeed(t *testing.T) {
 	}
 }
 
-// TestTrackSlackEmpty:no jobs give an empty schedule with a non-nil path.
+// TestTrackSlackMatchesPlan: at zero progress (no rows, no facts) Track's
+// live schedule is Plan's: the same start of every job, the same makespan
+// and the same critical path, over targets x splits x ME x free stock (144
+// cases). Plan and Track share one schedule rule.
+func TestTrackSlackMatchesPlan(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	targets := []struct {
+		name string
+		tg   []TargetInput
+	}{
+		{"single", []TargetInput{{TypeID: 1001, Quantity: 37}}},
+		{"buildAlsoIn", []TargetInput{{TypeID: 1001, Quantity: 37}, {TypeID: 1002, Quantity: 15}}},
+		{"keepAndBuild", []TargetInput{{TypeID: 1001, Quantity: 37}, {TypeID: 1002, Quantity: 15}, {TypeID: 1002, Quantity: 10, Goal: GoalKeep}}},
+		{"twoTargets", []TargetInput{{TypeID: 1001, Quantity: 20}, {TypeID: 1001, Quantity: 17}}},
+		{"keepOnlyIn", []TargetInput{{TypeID: 1001, Quantity: 37}, {TypeID: 1002, Quantity: 15, Goal: GoalKeep}}},
+		{"build1002x2", []TargetInput{{TypeID: 1001, Quantity: 23}, {TypeID: 1002, Quantity: 7}, {TypeID: 1002, Quantity: 8}}},
+	}
+	splits := []struct {
+		name string
+		sp   SplitPolicy
+	}{
+		{"mpl", SplitPolicy{MaxProductionLimit: true}}, {"jobs2", SplitPolicy{Jobs: 2}},
+		{"jobs3", SplitPolicy{Jobs: 3}}, {"maxRuns7", SplitPolicy{MaxRuns: 7}},
+	}
+	cases := 0
+	for _, tc := range targets {
+		for _, sc := range splits {
+			for _, me := range []int64{0, 4, 10} {
+				for _, free := range []int64{0, 20} {
+					name := fmt.Sprintf("%s/%s/me%d/free%d", tc.name, sc.name, me, free)
+					in := c1Input(1)
+					in.Targets = append([]TargetInput(nil), tc.tg...)
+					in.Split, in.ME = sc.sp, me
+					st := stockAt(placeA, 3001, 1500)
+					if free > 0 {
+						st[placeA][1002] = free
+					}
+					r, base := revisionOf(t, d, in, Snapshots{Stock: st})
+					base.Revision.CreatedAt = 1000
+					got, err := Track(d, c1Track(base, r.Jobs, nil, 0, 0, nil))
+					require.NoError(t, err, name)
+					require.Equal(t, r.Makespan, got.Schedule.Makespan, name)
+					require.Equal(t, r.CriticalPath, got.Schedule.CriticalPath, name)
+
+					sch, _, _, start := trackSchedule(r.Jobs, slackStates(r.Jobs, nil), nil, 0)
+					require.Equal(t, r.Makespan, sch.Makespan, name)
+					for _, j := range r.Jobs {
+						require.Equal(t, j.Start, start[j.ID], "%s %s", name, j.ID)
+					}
+					cases++
+				}
+			}
+		}
+	}
+	require.Equal(t, 144, cases)
+}
+
+// TestTrackSlackEmpty: no jobs give an empty schedule with a non-nil path.
 func TestTrackSlackEmpty(t *testing.T) {
 	sch, slack, crit, _ := trackSchedule(nil, nil, nil, 0)
 	require.Equal(t, TrackSchedule{CriticalPath: []string{}}, sch)

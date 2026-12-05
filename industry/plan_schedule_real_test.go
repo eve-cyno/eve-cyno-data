@@ -68,11 +68,13 @@ func TestScheduleIshtarCriticalPath(t *testing.T) {
 		ids[m.ID] = true
 	}
 	require.Equal(t, int64(makespan), r.Makespan)
-	// The path ends at a manufacturing job and runs back through the last
-	// invention job (the consumer's Through) to the copy that feeds it.
+	// The path ends at a manufacturing job and runs back through an
+	// invention job of the consumer's prefix (all three end together, so the
+	// tie goes to the lowest key, the first) to the copy that feeds it.
 	require.Len(t, r.CriticalPath, 3)
-	require.Equal(t, by[5][2].ID, r.CriticalPath[0])
-	require.Equal(t, by[8][2].ID, r.CriticalPath[1])
+	require.Equal(t, "971:5:1", by[5][0].ID)
+	require.Equal(t, by[5][0].ID, r.CriticalPath[0])
+	require.Equal(t, by[8][0].ID, r.CriticalPath[1])
 	// All ten manufacturing jobs end together; the tie goes to the lowest job
 	// key compared as numbers (ordinal 1, not "10" before "2").
 	require.True(t, ids[r.CriticalPath[2]], r.CriticalPath[2])

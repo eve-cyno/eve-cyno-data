@@ -14,14 +14,18 @@ import (
 // load (slots_short, info).
 //
 // Rules, all deterministic:
-//   - start of a job = the largest END of producer job Through over its Needs,
-//     and no earlier than the ReadyAt of the WIP units it takes (WIPEntry); a
-//     job with neither starts at 0 (the plan has no start time of its own).
-//     end = start + Seconds.
+//   - a game job starts only when all its inputs are in the hangar, so a Need
+//     waits for every producer job of its prefix, jobs 0..Through of the
+//     node, not only job Through (a remainder job split last can end before
+//     the full jobs ahead of it). start of a job = the largest END over the
+//     prefix jobs of all its Needs, and no earlier than the ReadyAt of the WIP
+//     units it takes (WIPEntry); a job with neither starts at 0 (the plan has
+//     no start time of its own). end = start + Seconds. Track's live schedule
+//     uses the same rule (needProducers).
 //   - the makespan is the largest end, and no earlier than the latest
 //     ReadyAt of the WIP units the plan takes (a target or a job).
 //   - the critical path ends at the job with the largest end and walks back
-//     through the need whose producer ends exactly at the job's start. A tie,
+//     through a prefix job, of any need, that ends exactly at the job's start. A tie,
 //     at the last job and at each step back, goes to the lowest job key: type
 //     id, then activity, then ordinal, each compared as a number.
 //   - the slot load of a family is a step function: one point (Time, Running)
@@ -125,21 +129,23 @@ func producerJobs(jobs []PlanJob) map[string][]int {
 	return m
 }
 
+// needProducers is the producer jobs a Need waits for: jobs 0..Through of its
+// node, in job order. It is nil for a Need the plan does not carry (no such
+// node, or a Through past its jobs).
+func needProducers(prod map[string][]int, nd Need) []int {
+	l := prod[nd.Node]
+	if nd.Through < 0 || nd.Through >= len(l) {
+		return nil
+	}
+	return l[:nd.Through+1]
+}
+
 // runSchedule schedules the jobs on unlimited slots. floor, when not nil,
 // is the earliest start of each job.
 func runSchedule(jobs []PlanJob, floor []int64) schedule {
 	n := len(jobs)
 	s := schedule{start: make([]int64, n), end: make([]int64, n)}
 	prod := producerJobs(jobs)
-	// producerOf resolves a need to a job index, or -1 for a need the plan
-	// does not carry (no such node, or a Through past its jobs).
-	producerOf := func(nd Need) int {
-		l := prod[nd.Node]
-		if nd.Through < 0 || nd.Through >= len(l) {
-			return -1
-		}
-		return l[nd.Through]
-	}
 	const (
 		todo = iota
 		busy
@@ -154,15 +160,16 @@ func runSchedule(jobs []PlanJob, floor []int64) schedule {
 			st = floor[i]
 		}
 		for _, nd := range jobs[i].Needs {
-			p := producerOf(nd)
-			if p < 0 || state[p] == busy { // a cycle cannot occur in a plan; ignore it
-				continue
-			}
-			if state[p] == todo {
-				visit(p)
-			}
-			if s.end[p] > st {
-				st = s.end[p]
+			for _, p := range needProducers(prod, nd) {
+				if state[p] == busy { // a cycle cannot occur in a plan; ignore it
+					continue
+				}
+				if state[p] == todo {
+					visit(p)
+				}
+				if s.end[p] > st {
+					st = s.end[p]
+				}
 			}
 		}
 		s.start[i] = st
@@ -194,12 +201,13 @@ func runSchedule(jobs []PlanJob, floor []int64) schedule {
 		s.critical = append(s.critical, i)
 		next := -1
 		for _, nd := range jobs[i].Needs {
-			p := producerOf(nd)
-			if p < 0 || s.end[p] != s.start[i] {
-				continue
-			}
-			if next < 0 || jobKeyLess(&jobs[p], &jobs[next]) {
-				next = p
+			for _, p := range needProducers(prod, nd) {
+				if s.end[p] != s.start[i] {
+					continue
+				}
+				if next < 0 || jobKeyLess(&jobs[p], &jobs[next]) {
+					next = p
+				}
 			}
 		}
 		i = next

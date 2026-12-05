@@ -82,6 +82,48 @@ func TestScheduleThroughIndex(t *testing.T) {
 	require.Equal(t, []string{"40:1:2", "42:1:1"}, idsOf(jobs, s.critical))
 }
 
+// A game job starts only when all its inputs are in the hangar, so a Need
+// waits for the LATEST end over producer jobs 0..Through, not only job
+// Through's. The producer node is split 7 jobs of 10 runs (6000 s) and a
+// remainder job of 4 runs (2400 s), remainder last: the consumer of the whole
+// output (Through 7) starts at 6000, not at the remainder's 2400. The critical
+// path walks back through the lowest key of the prefix jobs that end at the
+// consumer's start.
+func TestSchedulePrefixWaitsForLatest(t *testing.T) {
+	var jobs []PlanJob
+	for k := 1; k <= 7; k++ {
+		jobs = append(jobs, sj(40, 1, k, 6000))
+	}
+	jobs = append(jobs, sj(40, 1, 8, 2400), sj(41, 1, 1, 100, Need{"40:1", 7}))
+	s := runSchedule(jobs, nil)
+	require.Equal(t, int64(6000), s.start[8])
+	require.Equal(t, int64(6100), s.end[8])
+	require.Equal(t, int64(6100), s.makespan)
+	require.Equal(t, []string{"40:1:1", "41:1:1"}, idsOf(jobs, s.critical))
+
+	// A prefix stops at Through: a later, longer job of the node is not waited for.
+	jobs = []PlanJob{sj(40, 1, 1, 100), sj(40, 1, 2, 300), sj(40, 1, 3, 900), sj(41, 1, 1, 10, Need{"40:1", 1})}
+	s = runSchedule(jobs, nil)
+	require.Equal(t, int64(300), s.start[3])
+	require.Equal(t, []string{"40:1:3"}, idsOf(jobs, s.critical))
+}
+
+// The Plan-level regression of the schedule rule (probe single/mpl): 37 of
+// type 1001 split at the production limit wait for every job of the 1002
+// prefix. Before the fix Plan waited for job Through only (makespan 24600,
+// 23400 and 26400 at ME 0, 4 and 10); the whole prefix gives 28200 for all.
+func TestPlanSchedulePrefixRegression(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	for _, me := range []int64{0, 4, 10} {
+		in := c1Input(37)
+		in.ME = me
+		r, err := Plan(d, in, Snapshots{Stock: stockAt(placeA, 3001, 1500)})
+		require.NoError(t, err)
+		require.Equal(t, int64(28200), r.Makespan, "ME %d", me)
+		require.Equal(t, []string{"1002:1:1", "1001:1:1"}, r.CriticalPath, "ME %d", me)
+	}
+}
+
 // A consumer of an invention node waits for its last job (through = the last
 // index), whatever the earlier invention jobs took.
 func TestScheduleInventionThroughLastJob(t *testing.T) {
@@ -150,7 +192,7 @@ func TestScheduleOverflowSaturates(t *testing.T) {
 // A need the plan does not carry (unknown node, through past the jobs) is
 // ignored.
 func TestScheduleStrayNeedIgnored(t *testing.T) {
-	jobs := []PlanJob{sj(1, 1, 1, 10), sj(2, 1, 1, 10, Need{"9:9", 0}, Need{"1:1", 5}, Need{"1:1", -1})}
+	jobs := []PlanJob{sj(1, 1, 1, 10), sj(2, 1, 1, 10, Need{"9:9", 0}, Need{"1:1", 5}, Need{"1:1", -1}, Need{"1:1", -2})}
 	s := runSchedule(jobs, nil)
 	require.Equal(t, int64(0), s.start[1])
 }
