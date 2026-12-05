@@ -282,13 +282,14 @@ func TestBridgeAssistReal(t *testing.T) {
 		Finish                  int64
 		FinishAll, FinishSingle int64
 	}
-	run := func(id string) assistRes {
-		r := call(t, h, ls[id])
+	runLine := func(id string, line []byte) assistRes {
+		r := call(t, h, line)
 		require.True(t, r.OK, id)
 		var res assistRes
 		require.NoError(t, json.Unmarshal(r.Result, &res), id)
 		return res
 	}
+	run := func(id string) assistRes { return runLine(id, ls[id]) }
 	unplacedCodes := func(r assistRes) map[string]bool {
 		out := map[string]bool{}
 		for _, u := range r.Unplaced {
@@ -301,15 +302,36 @@ func TestBridgeAssistReal(t *testing.T) {
 	r := run("assist-ishtar-two")
 	require.NotEmpty(t, r.Proposals)
 	require.LessOrEqual(t, r.FinishAll, r.FinishSingle)
+	// Two equal characters with two slots each: the work is split, so both
+	// members get proposals.
+	members := map[string]bool{}
+	for _, p := range r.Proposals {
+		members[p.Member] = true
+	}
+	require.True(t, members["alpha"] && members["beta"], "members %v", members)
 	require.True(t, unplacedCodes(r)["no_skill"])
 	require.True(t, unplacedCodes(run("assist-no-skill"))["no_skill"])
 	r = run("assist-no-pool")
 	require.Empty(t, r.Proposals)
 	require.True(t, unplacedCodes(r)["no_pool"])
-	// A pool saturated by busyUntil still places work, later.
+	// A pool saturated by busyUntil still places work, later: every slot of
+	// the one character frees at 259200, so against the same input without
+	// busyUntil the assigned schedules shift by exactly 259200 and the
+	// unlimited-slot Finish does not move.
 	r = run("assist-busy")
 	require.NotEmpty(t, r.Proposals)
-	require.Greater(t, r.FinishAll, r.Finish)
+	var busyLine map[string]any
+	require.NoError(t, json.Unmarshal(ls["assist-busy"], &busyLine))
+	snaps := busyLine["params"].(map[string]any)["snapshots"].(map[string]any)
+	require.Contains(t, snaps, "busyUntil")
+	delete(snaps, "busyUntil")
+	freeLine, err := json.Marshal(busyLine)
+	require.NoError(t, err)
+	free := runLine("assist-busy-free", freeLine)
+	require.NotEmpty(t, free.Proposals)
+	require.Equal(t, free.Finish, r.Finish)
+	require.Equal(t, free.FinishAll+259200, r.FinishAll)
+	require.Equal(t, free.FinishSingle+259200, r.FinishSingle)
 	r = run("assist-pin-delayed")
 	require.Len(t, r.Warnings, 1)
 	require.Equal(t, "assist_pin_delayed", r.Warnings[0].Code)

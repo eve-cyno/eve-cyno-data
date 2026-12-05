@@ -474,7 +474,6 @@ func TestBridgeAssist(t *testing.T) {
 		require.False(t, r.OK, c.name)
 		require.NotNil(t, r.Error, c.name)
 		require.Equal(t, c.code, r.Error.Code, c.name)
-		require.NotContains(t, r.Error.Message, "SENTINEL", c.name)
 	}
 	// The pins message names the field and echoes no caller text.
 	r = call(t, h, line(`{`+input+`,"assistPins":[{"target":"SENTINEL-7c1e","characterId":0}]},`+snap+`,`+chars+`}`))

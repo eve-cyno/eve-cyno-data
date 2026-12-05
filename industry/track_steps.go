@@ -248,9 +248,10 @@ func (c *netCtx) stepLeft(st TrackStep) int64 {
 	return 0
 }
 
-// assign is the worker of a node: input.assignmentUnit by node key. The plan
-// also looks a stage name up (Q13), but the engine has no stage names, so a
-// stage entry is never read (UNVERIFIED: open question Q13).
+// assign is the worker of a node: input.assignmentUnit by node key. Since
+// 2.2.0 Plan also reads a stage entry (PlanNode.stage, D3); this lookup does
+// not yet, so a node assigned by stage only has a step with no member
+// (UNVERIFIED: open question Q13).
 func (c *netCtx) assign(node string) AssignmentUnit {
 	return c.in.Input.AssignmentUnit[node]
 }

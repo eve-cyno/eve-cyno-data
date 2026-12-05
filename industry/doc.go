@@ -37,13 +37,16 @@
 //   - The pack carries the required skills of each activity (ReqSkills);
 //     Assist reads them, and a pack without them raises
 //     assist_req_skills_unavailable.
-//   - Track: a live stock figure is clamped (liveStock), never below zero.
+//   - Track: the drift plan's live stock (liveStock) is clamped at both
+//     ends: a place below zero reads as empty, one above maxDemand reads as
+//     maxDemand, so no valid Track input makes the drift plan bad_request.
 //   - New warning codes: assignment_invalid, assignment_key_unknown,
 //     assignment_no_slots, assignment_skills_missing, assist_pins_invalid,
 //     pin_target_unknown, pin_duplicate, pin_skills_differ,
 //     pin_overrides_assignment, pin_slot_conflict, pin_dependency_conflict,
-//     skills_unknown, assist_pin_delayed, assist_pins_capped,
-//     assist_budget_exhausted and assist_req_skills_unavailable. An invalid
+//     skills_unknown, skills_invalid, slots_unknown, slots_busy_invalid,
+//     assist_pin_delayed, assist_pins_capped, assist_budget_exhausted and
+//     assist_req_skills_unavailable (19 codes). An invalid
 //     assistPins list is bad_request for Assist and the warning
 //     assist_pins_invalid for Plan.
 //   - Info: "ops" lists Assist after Track.
@@ -118,7 +121,8 @@
 // The frozen types: the inputs and outputs of the operations above (PlanInput,
 // Snapshots, PlanResult, InfoResult, CatalogInput, CatalogResult,
 // SearchInput, SearchHit, RecipeInput, RecipeResult, FacilityTermsInput,
-// FacilityTermsResult), Data, and every struct type reachable from them on the
+// FacilityTermsResult, TrackInput, TrackResult, AssistInput, AssistResult),
+// Data, and every struct type reachable from them on the
 // wire, as listed in testdata/goldens/shapes/nested.json (Target, Facility,
 // Skills, PlanWarning, PlanJob, PlanCoveredJob, PlanMaterialTerms,
 // PlanTimeTerms, PlanRigTerm, HaulItem, NodeDecision, BlueprintInput,
@@ -176,7 +180,8 @@
 // takes none; Catalog takes an optional {"rigTypeIds"}; Search takes {"text",
 // "limit", "kind"} with kind "buildable", "plannable" or "any"; Recipe takes
 // {"typeId"}; FacilityTerms takes the FacilityTermsInput fields (see
-// FacilityTerms). Params are decoded strictly: an unknown name is bad_request.
+// FacilityTerms); Track takes the TrackInput fields and Assist the
+// AssistInput fields. Params are decoded strictly: an unknown name is bad_request.
 // Catalog's params may be left out or null (the whole catalog); when present
 // and not null they are decoded strictly too.
 //
@@ -185,9 +190,9 @@
 // PlanInput JSON names: targets [{typeId, quantity, goal}], defaultPolicy, pi,
 // decisions, me, te, split, manufacturing, reactions, skills, invention,
 // research, alpha, facilities, assign, blueprints, splits, stockPlaces,
-// reserve, assignmentUnit, assistPins, priceBasis, rigOverlap. Snapshots JSON
-// names: adjustedPrices, blueprints, indices, prices, skills, slots, stock,
-// wip.
+// reserve, assignmentUnit, assistPins, priceBasis, rigOverlap, frozen.
+// Snapshots JSON names: adjustedPrices, blueprints, busyUntil, indices,
+// prices, skills, slots, stock, wip.
 //
 // Enums: goal is "build" (or empty) or "keep"; defaultPolicy is "build" (or
 // empty), "buy" or "cheapest"; pi is "planned" or "bought" (empty means
@@ -210,7 +215,11 @@
 // me 0..10 and te 0..20; skill levels 0..5; at most 10 implants; skills.levels
 // holds at most 64 entries, each a skill type id to a level 0..5, and gives
 // the time skills of a recipe (without it the plan warns time_skills_unset and
-// plans no time skill bonus; snapshots.skills does not supply them); every
+// plans no time skill bonus). Since 2.2.0 a node whose character is known
+// (assistPins or assignmentUnit with a characterId) is timed with that
+// character's snapshots.skills entry instead; a character with no entry warns
+// skills_unknown and one with an invalid entry warns skills_invalid, and both
+// fall back to the input's skills; every
 // taxE4 and activityTaxE4 value 0..10000; invention confidenceE4 0..9999; at
 // most 1,000,000 snapshot blueprints; a wip key's ordinal 1..1e12 and its
 // readyAt 0..1e12 seconds. A bad research request is a blocking warning, not
@@ -227,8 +236,9 @@
 // blueprints {me, te, runs, assumed} is read for me and te; runs is carried
 // and a non-zero one warns input_not_used ("blueprints[].runs"); assumed is
 // carried for the plugin and never read, with no warning. snapshots.skills is
-// carried and warns input_not_used ("snapshots.skills"): the plan's skills
-// come from the input's skills only. A decision's decidedBy is carried for
+// read per character since 2.2.0 (see Plan input); a plan that sets it but
+// reads no character's entry (no node has a character with an entry) warns
+// input_not_used ("snapshots.skills"). A decision's decidedBy is carried for
 // the plugin and never changes the plan. A later minor version may start
 // reading a carried field; its name does not change.
 //
@@ -355,13 +365,15 @@
 //
 // PlanNode: key ("<typeId>:<activity>", always set and unique; a research node
 // uses its blueprint type and 3 or 4), activity (always set; 0 for a bought
-// leaf), typeId, kind, depth, demand, stock, wip, runs, unitsPerRun, produced,
+// leaf), typeId, name, groupId, categoryId, kind, stage (2.2.0; omitted when
+// the node has no stage), depth, demand, stock, wip, runs, unitsPerRun, produced,
 // surplus, jobIds, marketOnly, rebuildKey (set only on a leaf the plan bought
 // that a decision can build: "<typeId>:1" or "<typeId>:0" for a planetary
 // product), me, te, invention, blueprint, research, buildCost, buyCost.
 //
 // PlanJob: id, typeId, activity, blueprintTypeId, runs, me, te, inputs,
-// outputs, material, time, seconds, facility, needs, start, end, attemptsRule,
+// outputs, material, time, seconds, facility, characterId and member (2.2.0;
+// omitted when unassigned), needs, start, end, attemptsRule,
 // confidenceE4 and fee. The outputs of an invention job are its maximum
 // yield. PlanWarning: {code, typeId, jobId, node, detail, severity}; node
 // ("<typeId>:<activity>") is set whenever the warning is about a node.
@@ -468,8 +480,11 @@
 // jobs that use it), fee_incomplete, index_missing and
 // invention_probability_zero.
 //
-// info: structure_unknown, slots_short, time_skills_unset. Every other code
-// is warn, among them market_only, input_not_used, rule_unverified,
+// info: structure_unknown, slots_short, time_skills_unset; Track's
+// drift_deferred, estimate_inputs, job_activity_unknown and job_runs_differ;
+// and since 2.2.0 assignment_skills_missing, assist_budget_exhausted,
+// assist_pins_capped, pin_overrides_assignment, pin_skills_differ,
+// skills_unknown and slots_unknown. Every other code is warn, among them market_only, input_not_used, rule_unverified,
 // fee_rule_unverified, facility_place_unknown and cheapest_unstable.
 //
 // Warnings are sorted by code, type id, job id, node text, then detail; the
@@ -535,9 +550,11 @@
 //     the blueprint type itself (Q3), and that of an invention job the T2
 //     blueprint type it makes (Q4) (trackProducts); manufacturing and
 //     reactions are pinned by the fixtures;
-//   - the worker of a node is looked up by node key only: the plan also
-//     looks a stage name up (Q13), but the engine has no stage names, so a
-//     stage entry is never read;
+//   - the worker of a next step is looked up by node key only (Q13). Since
+//     2.2.0 the engine is the only source of stages (D3, PlanNode.stage), and
+//     Plan reads a stage entry of assignmentUnit after the node key entry;
+//     the step's worker does not read it yet, so a node assigned by stage
+//     only has a step with no member;
 //   - that the sync never lists a BPC as stock: a job's blueprint input is
 //     read from the blueprint snapshots;
 //   - whether a cancelled job's materials come back: none are counted either
