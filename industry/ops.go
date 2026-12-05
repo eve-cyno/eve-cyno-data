@@ -662,7 +662,7 @@ func (d *Data) facilityTermsRow(in FacilityTermsInput, typeID int32) FacilityTer
 		warns: warnSet{}, rules: map[string]string{}}
 	act, fac := in.Activity, in.Facility
 	gn := GraphNode{TypeID: typeID, Activity: ActivityID(act)}
-	terms := p.facilityTerms(typeID, act, fac, in.ME, in.TE)
+	terms := p.facilityTerms(gn.Key(), typeID, act, fac, in.ME, in.TE)
 	be := p.validate(gn, act, fac)
 	if be == nil {
 		be = p.rigGuard(typeID, act, terms)

@@ -259,6 +259,13 @@
         "code": "rule_unverified",
         "detail": "time_rounding: job seconds round ceil",
         "severity": "warn"
+      },
+      {
+        "code": "skills_unknown",
+        "typeId": 1002,
+        "node": "1002:1",
+        "detail": "the node's character has no snapshots.skills entry; its jobs are timed with input.skills",
+        "severity": "info"
       }
     ],
     "makespan": 12000,
@@ -436,6 +443,13 @@
       "code": "rule_unverified",
       "detail": "time_rounding: job seconds round ceil",
       "severity": "warn"
+    },
+    {
+      "code": "skills_unknown",
+      "typeId": 1002,
+      "node": "1002:1",
+      "detail": "the node's character has no snapshots.skills entry; its jobs are timed with input.skills",
+      "severity": "info"
     }
   ],
   "stockAsOf": 4000,

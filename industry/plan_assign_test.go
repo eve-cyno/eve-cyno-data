@@ -232,7 +232,8 @@ func TestAssignWarnings(t *testing.T) {
 	codes := func(r *PlanResult) []string {
 		var out []string
 		for _, w := range r.Warnings {
-			if w.Code != "rule_unverified" && w.Code != "blueprint_assumed" && w.Code != "product_pick_default" {
+			// skills_unknown (no snapshots here) is TestSkillsFallback's.
+			if w.Code != "rule_unverified" && w.Code != "blueprint_assumed" && w.Code != "product_pick_default" && w.Code != "skills_unknown" {
 				out = append(out, w.Code+"|"+w.Node+"|"+w.JobID+"|"+w.Severity)
 			}
 			require.NotContains(t, w.Detail, "SENTINEL")
@@ -286,8 +287,9 @@ func TestAssignWarnings(t *testing.T) {
 		in.AssistPins = pinsJSON(t, AssistPin{Target: "1003:1", CharacterID: 5}, AssistPin{Target: "1003:1", CharacterID: 6})
 	}))
 	// A pin naming another character than the assignment: info, per node
-	// (a job pin: per job).
-	require.Equal(t, []string{"pin_overrides_assignment|1003:1||info", "pin_overrides_assignment|2003:8|2003:8:1|info"}, run(func(in *PlanInput) {
+	// (a job pin: per job). The job pin also keeps the node's time (3.3).
+	require.Equal(t, []string{"pin_overrides_assignment|1003:1||info", "pin_overrides_assignment|2003:8|2003:8:1|info",
+		"pin_skills_differ|2003:8|2003:8:1|info"}, run(func(in *PlanInput) {
 		in.AssignmentUnit = map[string]AssignmentUnit{"hull-assembly": {CharacterID: 5}, "invention": {CharacterID: 5}}
 		in.AssistPins = pinsJSON(t, AssistPin{Target: "1003:1", CharacterID: 6}, AssistPin{Target: "2003:8:1", CharacterID: 6},
 			AssistPin{Target: "2001:5", CharacterID: 5})
@@ -298,4 +300,143 @@ func TestAssignWarnings(t *testing.T) {
 		"pin_overrides_assignment": SeverityInfo} {
 		require.Equal(t, s, warningSeverity[c], c)
 	}
+}
+
+// skillsPlan plans in on the named mini pack with snap and returns the kept
+// pass.
+func skillsPlan(t *testing.T, pack string, in PlanInput, snap Snapshots) *planner {
+	t.Helper()
+	p, err := plan(loadTestPack(t, pack), in, snap)
+	require.NoError(t, err)
+	return p
+}
+
+// D4 and 3.3: the node's character times its jobs with its snapshot skills;
+// a job-level pin to another character keeps the node's seconds
+// (pin_skills_differ); snapshots.skills is input_not_used only when no node
+// read a character's skills.
+func TestSkillsPerCharacter(t *testing.T) {
+	const job = "1001:1:1"
+	snap := Snapshots{Skills: map[int64]Skills{
+		91: {AdvancedIndustry: 5},
+		92: {},
+	}}
+	in := miniInput(Target{1001, 10})
+	base := skillsPlan(t, "mini.json", in, snap)
+	slow := jobByID(t, base, job).Seconds
+	require.Len(t, warnCodes(base.res, "input_not_used"), 1, "no node read a character's skills")
+
+	in.AssignmentUnit = map[string]AssignmentUnit{"1001:1": {CharacterID: 91, Member: "m"}}
+	p := skillsPlan(t, "mini.json", in, snap)
+	fast := jobByID(t, p, job).Seconds
+	require.Less(t, fast, slow, "Advanced Industry 5 of character 91 shortens the job")
+	require.Empty(t, warnCodes(p.res, "input_not_used"))
+	require.Empty(t, warnCodes(p.res, "skills_unknown"))
+	require.Empty(t, warnCodes(p.res, "pin_skills_differ"))
+
+	// A stage pin moves the node to character 92, whose skills are untrained.
+	in.AssistPins = pinsJSON(t, AssistPin{Target: "hull-assembly", CharacterID: 92})
+	p = skillsPlan(t, "mini.json", in, snap)
+	require.Equal(t, slow, jobByID(t, p, job).Seconds)
+
+	// A job-level pin keeps the node's time and warns.
+	in.AssistPins = pinsJSON(t, AssistPin{Target: job, CharacterID: 92})
+	p = skillsPlan(t, "mini.json", in, snap)
+	require.Equal(t, fast, jobByID(t, p, job).Seconds)
+	w := warnCodes(p.res, "pin_skills_differ")
+	require.Len(t, w, 1)
+	require.Equal(t, SeverityInfo, w[0].Severity)
+	require.Equal(t, job, w[0].JobID)
+	require.Equal(t, "1001:1", w[0].Node)
+	require.NotContains(t, w[0].Detail, "92")
+}
+
+// D4: an assigned node whose character has no skills entry uses input.skills
+// and warns skills_unknown (info); option A: an assigned character missing
+// the node's ReqSkills warns assignment_skills_missing (info), and a pack
+// without ReqSkills skips the check silently (D13).
+func TestSkillsFallback(t *testing.T) {
+	const job = "1001:1:1"
+	in := miniInput(Target{1001, 10})
+	in.Skills = Skills{AdvancedIndustry: 5}
+	want := jobByID(t, skillsPlan(t, "mini.json", in, Snapshots{}), job).Seconds
+
+	in.AssignmentUnit = map[string]AssignmentUnit{"1001:1": {CharacterID: 93}}
+	p := skillsPlan(t, "mini.json", in, Snapshots{Skills: map[int64]Skills{94: {}}})
+	require.Equal(t, want, jobByID(t, p, job).Seconds, "input.skills times the node")
+	w := warnCodes(p.res, "skills_unknown")
+	require.Len(t, w, 1)
+	require.Equal(t, SeverityInfo, w[0].Severity)
+	require.Equal(t, "1001:1", w[0].Node)
+	require.NotContains(t, w[0].Detail, "93")
+	require.Len(t, warnCodes(p.res, "input_not_used"), 1, "character 94's skills were not read")
+
+	// ReqSkills: 1003:1 needs 3380 (Industry) at 5 and 3388 (Advanced
+	// Industry) at 1; 1001:1 needs Industry at 1.
+	t2 := miniInput(Target{1003, 1}, Target{1001, 1})
+	t2.AssignmentUnit = map[string]AssignmentUnit{"1003:1": {CharacterID: 91}, "1001:1": {CharacterID: 91}}
+	snap := Snapshots{Skills: map[int64]Skills{91: {Industry: 4, AdvancedIndustry: 1}}}
+	p = skillsPlan(t, "mini-assist.json", t2, snap)
+	w = warnCodes(p.res, "assignment_skills_missing")
+	require.Len(t, w, 1)
+	require.Equal(t, SeverityInfo, w[0].Severity)
+	require.Equal(t, "1003:1", w[0].Node)
+	require.Contains(t, w[0].Detail, "3380")
+	require.NotContains(t, w[0].Detail, "3388")
+	snap.Skills[91] = Skills{Industry: 5, AdvancedIndustry: 1}
+	require.Empty(t, warnCodes(skillsPlan(t, "mini-assist.json", t2, snap).res, "assignment_skills_missing"))
+	// A ReqSkill of a skill outside the named fields reads Levels.
+	r := miniInput(Target{1101, 200})
+	r.AssignmentUnit = map[string]AssignmentUnit{"reactions": {CharacterID: 91}}
+	snap.Skills[91] = Skills{}
+	w = warnCodes(skillsPlan(t, "mini-assist.json", r, snap).res, "assignment_skills_missing")
+	require.Len(t, w, 1)
+	require.Contains(t, w[0].Detail, "45746")
+	snap.Skills[91] = Skills{Reactions: 1}
+	require.Empty(t, warnCodes(skillsPlan(t, "mini-assist.json", r, snap).res, "assignment_skills_missing"))
+	// A character with no skills entry is not checked (skills_unknown).
+	require.Empty(t, warnCodes(skillsPlan(t, "mini-assist.json", t2, Snapshots{}).res, "assignment_skills_missing"))
+	// D13: no ReqSkills in the pack, no check.
+	snap.Skills[91] = Skills{}
+	require.Empty(t, warnCodes(skillsPlan(t, "mini.json", t2, snap).res, "assignment_skills_missing"))
+}
+
+// D4: an invalid skills entry of the node's character warns skills_invalid
+// (warn) and times the node with input.skills.
+func TestSkillsInvalid(t *testing.T) {
+	const job = "1001:1:1"
+	in := miniInput(Target{1001, 10})
+	want := jobByID(t, skillsPlan(t, "mini.json", in, Snapshots{}), job).Seconds
+	in.AssignmentUnit = map[string]AssignmentUnit{"1001:1": {CharacterID: 91}}
+	many := map[int32]int64{}
+	for i := range int32(maxSnapSkillLevels + 1) {
+		many[i+1] = 1
+	}
+	implants := make([]int32, maxImplants+1)
+	for i := range implants {
+		implants[i] = 7101
+	}
+	for name, sk := range map[string]Skills{
+		"named field high":     {AdvancedIndustry: 6},
+		"named field negative": {Science: -1},
+		"level high":           {AdvancedIndustry: 5, Levels: map[int32]int64{3380: 6}},
+		"level skill id":       {AdvancedIndustry: 5, Levels: map[int32]int64{0: 1}},
+		"too many levels":      {AdvancedIndustry: 5, Levels: many},
+		"too many implants":    {AdvancedIndustry: 5, Implants: implants},
+		"implant id":           {AdvancedIndustry: 5, Implants: []int32{0}},
+	} {
+		p := skillsPlan(t, "mini.json", in, Snapshots{Skills: map[int64]Skills{91: sk}})
+		require.Equal(t, want, jobByID(t, p, job).Seconds, name)
+		w := warnCodes(p.res, "skills_invalid")
+		require.Len(t, w, 1, name)
+		require.Equal(t, SeverityWarn, w[0].Severity, name)
+		require.Equal(t, "1001:1", w[0].Node, name)
+		require.Empty(t, warnCodes(p.res, "input_not_used"), name)
+	}
+	// The bounds are valid.
+	p := skillsPlan(t, "mini.json", in, Snapshots{Skills: map[int64]Skills{91: {
+		Industry: 5, AdvancedIndustry: 5, Reactions: 0, Science: 5, Research: 5, Metallurgy: 5,
+		Levels: map[int32]int64{3380: 0, 99: 5}, Implants: []int32{7101}}}})
+	require.Empty(t, warnCodes(p.res, "skills_invalid"))
+	require.Less(t, jobByID(t, p, job).Seconds, want)
 }

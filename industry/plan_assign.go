@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -149,6 +150,9 @@ type assignState struct {
 	// unitIndex is the index of each assignmentUnit key in sorted key
 	// order (warning details name it, never the key).
 	unitIndex map[string]int
+	// skillsRead is set once skillsFor finds a snapshots.skills entry for a
+	// node's character; snapshots.skills is then not input_not_used.
+	skillsRead bool
 }
 
 // initAssign reads assignmentUnit and assistPins and the stage of every graph
@@ -257,10 +261,133 @@ func (p *planner) resolveChar(job *PlanJob) (cid int64, member string, startAfte
 	return u.CharacterID, u.Member, 0
 }
 
+// maxSnapSkillLevels bounds the Levels of one snapshots.skills entry; past
+// it the entry is invalid (skills_invalid).
+const maxSnapSkillLevels = 1024
+
+// validSnapSkills says whether a snapshots.skills entry can time a job: every
+// named field and level in 0..5, at most maxSnapSkillLevels levels of skill
+// ids > 0, at most maxImplants implants of type ids > 0.
+func validSnapSkills(s Skills) bool {
+	for _, v := range []int64{s.Industry, s.AdvancedIndustry, s.Reactions, s.Science, s.Research, s.Metallurgy} {
+		if v < 0 || v > 5 {
+			return false
+		}
+	}
+	if len(s.Levels) > maxSnapSkillLevels || len(s.Implants) > maxImplants {
+		return false
+	}
+	for id, v := range s.Levels {
+		if id <= 0 || v < 0 || v > 5 {
+			return false
+		}
+	}
+	for _, id := range s.Implants {
+		if id <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// skillsFor is the skills that time the jobs of a node (D4): the snapshot
+// skills of the node's character (nodeChar, without the job-id pin, so the
+// jobs of one node share one time). A node with no character, a character
+// with no snapshots.skills entry (skills_unknown) or an invalid entry
+// (skills_invalid) takes input.skills.
+func (p *planner) skillsFor(node NodeKey) Skills {
+	cid, _ := p.nodeChar(node)
+	if cid == 0 {
+		return p.in.Skills
+	}
+	sk, ok := p.snap.Skills[cid]
+	if !ok {
+		p.warns.addNode("skills_unknown", node.Type, node, "",
+			"the node's character has no snapshots.skills entry; its jobs are timed with input.skills")
+		return p.in.Skills
+	}
+	p.as.skillsRead = true
+	if !validSnapSkills(sk) {
+		p.warns.addNode("skills_invalid", node.Type, node, "",
+			fmt.Sprintf("the snapshots.skills entry of the node's character has a level outside 0..5, more than %d levels or more than %d implants, or an id <= 0; its jobs are timed with input.skills",
+				maxSnapSkillLevels, maxImplants))
+		return p.in.Skills
+	}
+	return sk
+}
+
+// namedSkills maps the skill type ids of the named Skills fields to them:
+// 3380 Industry, 3388 Advanced Industry, 3402 Science, 3403 Research, 3409
+// Metallurgy, 45746 Reactions.
+var namedSkills = map[int32]func(Skills) int64{
+	3380:  func(s Skills) int64 { return s.Industry },
+	3388:  func(s Skills) int64 { return s.AdvancedIndustry },
+	3402:  func(s Skills) int64 { return s.Science },
+	3403:  func(s Skills) int64 { return s.Research },
+	3409:  func(s Skills) int64 { return s.Metallurgy },
+	45746: func(s Skills) int64 { return s.Reactions },
+}
+
+// trainedLevel is a character's level of a skill: the named field for the six
+// named skills, else Levels (a missing skill is level 0).
+func trainedLevel(s Skills, skill int32) int64 {
+	if f, ok := namedSkills[skill]; ok {
+		return f(s)
+	}
+	return s.Levels[skill]
+}
+
+// nodeBlueprint is the blueprint whose activity a graph node runs: the copy
+// node's own type, else its producer's blueprint (0 for a schematic or a
+// leaf).
+func nodeBlueprint(gn GraphNode) int32 {
+	if gn.Kind == KindCopy {
+		return gn.TypeID
+	}
+	if gn.Producer != nil {
+		return gn.Producer.BlueprintID
+	}
+	return 0
+}
+
+// skillsMissingWarnings raises assignment_skills_missing (info, option A) for
+// each node whose character has a valid snapshots.skills entry below a level
+// the node's activity requires (ReqSkills). A pack with no ReqSkills skips the
+// check silently (D13); a node with no jobs is not checked, nor a character with no entry (skills_unknown) or an
+// invalid one (skills_invalid) is not checked.
+func (p *planner) skillsMissingWarnings() {
+	if !p.d.hasReqSkills() {
+		return
+	}
+	for i, gn := range p.g.Nodes {
+		node := gn.Key()
+		if len(p.res.Nodes[i].JobIDs) == 0 {
+			continue
+		}
+		cid, _ := p.nodeChar(node)
+		sk, ok := p.snap.Skills[cid]
+		if cid == 0 || !ok || !validSnapSkills(sk) {
+			continue
+		}
+		var miss []string
+		for _, rs := range p.d.reqSkills(nodeBlueprint(gn), gn.Activity) {
+			if trainedLevel(sk, rs.Type) < int64(rs.Level) {
+				miss = append(miss, strconv.Itoa(int(rs.Type)))
+			}
+		}
+		if len(miss) > 0 {
+			p.warns.addNode("assignment_skills_missing", gn.TypeID, node, "",
+				"the node's character is below the required level of skills "+strings.Join(miss, ", "))
+		}
+	}
+}
+
 // assignWarnings raises the input warnings of assignmentUnit and assistPins
 // on the kept pass, once the nodes and jobs are known: the input checks of
 // initAssign, keys and targets that name nothing in the plan, and pins that
-// override an assignment unit's character.
+// override an assignment unit's character, the ReqSkills an assigned
+// character lacks (skillsMissingWarnings) and job pins whose character is
+// not the node's (pin_skills_differ: the job keeps the node's time, 3.3).
 func (p *planner) assignWarnings() {
 	a := &p.as
 	for _, n := range a.notes {
@@ -297,6 +424,17 @@ func (p *planner) assignWarnings() {
 		}
 		p.warns.add("pin_target_unknown", 0, "",
 			fmt.Sprintf("assistPins[%d]: a %s that names nothing in the plan; the pin is not used", i, kind))
+	}
+	p.skillsMissingWarnings()
+	for i := range p.res.Jobs {
+		j := &p.res.Jobs[i]
+		node := jobNode(*j)
+		if k, ok := a.pinAt[j.ID]; ok {
+			if cid, _ := p.nodeChar(node); a.pins[k].CharacterID != cid {
+				p.warns.addNode("pin_skills_differ", j.TypeID, node, j.ID,
+					fmt.Sprintf("assistPins[%d] names another character than the node's; the job keeps the node's time", k))
+			}
+		}
 	}
 	for i := range p.res.Jobs {
 		j := &p.res.Jobs[i]

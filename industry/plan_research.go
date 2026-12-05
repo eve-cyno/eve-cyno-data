@@ -34,7 +34,7 @@ func (p *planner) researchTime(rr ResearchRecipe, from, to int64) (int64, Terms,
 		key = rr.BlueprintID
 	}
 	_, fac := p.facilityFor(GraphNode{TypeID: rr.BlueprintID, Activity: ActivityID(rr.Activity), Kind: KindResearch})
-	terms := p.facilityTerms(key, rr.Activity, fac, 0, 0)
+	terms := p.facilityTerms(NodeKey{rr.BlueprintID, ActivityID(rr.Activity)}, key, rr.Activity, fac, 0, 0)
 	levels := p.d.ResearchTable().Levels
 	if len(levels) == 0 {
 		return 0, terms, false
@@ -259,7 +259,7 @@ func (p *planner) suggestResearch() {
 func (p *planner) materialSaved(i int, level int64, jobAt map[string][]int) []PlanQty {
 	gn := p.g.Nodes[i]
 	_, fac := p.facilityFor(gn)
-	terms := p.facilityTerms(gn.TypeID, 1, fac, level, p.in.TE)
+	terms := p.facilityTerms(gn.Key(), gn.TypeID, 1, fac, level, p.in.TE)
 	if len(terms.NonPositive) > 0 {
 		return nil // the node is blocked (rig_factor_nonpositive) and has no job
 	}

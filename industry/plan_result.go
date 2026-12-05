@@ -609,6 +609,21 @@ var warningSeverity = map[string]string{
 	"pin_target_unknown": SeverityWarn,
 	// a later pin with the target of an earlier one; the first wins.
 	"pin_duplicate": SeverityWarn,
+	// a node's character has no snapshots.skills entry: its jobs are timed
+	// with input.skills (D4).
+	"skills_unknown": SeverityInfo,
+	// a node's character has a snapshots.skills entry with a level or named
+	// field outside 0..5, more than maxSnapSkillLevels levels, more than
+	// maxImplants implants or an id <= 0: its jobs are timed with
+	// input.skills.
+	"skills_invalid": SeverityWarn,
+	// a job pin names another character than the job's node: the job keeps
+	// the node's time (one time per node, Q7).
+	"pin_skills_differ": SeverityInfo,
+	// a node's character is below a level its activity requires
+	// (ReqSkills, option A). The detail lists the skill ids. Not raised when
+	// the pack has no ReqSkills (D13).
+	"assignment_skills_missing": SeverityInfo,
 }
 
 func (w warnSet) sorted() []PlanWarning {

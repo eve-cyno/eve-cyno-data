@@ -16,11 +16,12 @@ const (
 )
 
 // facilityTerms is the one place the planner asks for the terms of a job: with
-// the plan's skills and rig overlap setting. It records the rig rules the
+// the skills of the node's character (skillsFor, D4) and the plan's rig
+// overlap setting. It records the rig rules the
 // call relied on (rig_applicability when the facility holds a rig, rig_overlap
 // when several rigs of one kind applied), which finish() reports once.
-func (p *planner) facilityTerms(typeID int32, act int8, fac Facility, me, te int64) Terms {
-	terms := p.d.FacilityTermsOpt(typeID, act, fac, me, te, p.in.Skills, TermOptions{Overlap: p.in.RigOverlap})
+func (p *planner) facilityTerms(node NodeKey, typeID int32, act int8, fac Facility, me, te int64) Terms {
+	terms := p.d.FacilityTermsOpt(typeID, act, fac, me, te, p.skillsFor(node), TermOptions{Overlap: p.in.RigOverlap})
 	if len(fac.RigTypeIDs) > 0 {
 		p.rules["rig_applicability"] = ruleRigApplicability
 	}
@@ -68,7 +69,8 @@ func (p *planner) termWarnings(terms Terms, node NodeKey) {
 }
 
 // timeSkillsUnsetWarn adds time_skills_unset (info) when the blueprint that
-// manufactures the type has TimeSkills and Skills.Levels names none of them:
+// manufactures the type has TimeSkills and the Levels of the node's skills
+// (skillsFor) name none of them:
 // the caller most likely forgot Levels, and the job time is then the
 // untrained one. Any one level given, even 0, counts as set.
 func (p *planner) timeSkillsUnsetWarn(typeID int32, node NodeKey) {
@@ -76,9 +78,10 @@ func (p *planner) timeSkillsUnsetWarn(typeID int32, node NodeKey) {
 	if len(ts) == 0 {
 		return
 	}
+	levels := p.skillsFor(node).Levels
 	ids := make([]string, len(ts))
 	for i, s := range ts {
-		if _, ok := p.in.Skills.Levels[s.Type]; ok {
+		if _, ok := levels[s.Type]; ok {
 			return
 		}
 		ids[i] = strconv.Itoa(int(s.Type))
@@ -240,7 +243,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	fixed := p.frozenCaps(gn.Key(), len(segs))
 	var jobs int64
 	for si, sg := range segs {
-		terms[si] = p.facilityTerms(gn.TypeID, act, fac, sg.me, sg.te)
+		terms[si] = p.facilityTerms(gn.Key(), gn.TypeID, act, fac, sg.me, sg.te)
 		if runsTotal > 0 {
 			if be := p.rigGuard(gn.TypeID, act, terms[si]); be != nil {
 				return be
@@ -475,7 +478,7 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if be := p.serviceMissing(gn.TypeID, 8, fac); be != nil {
 		return be
 	}
-	terms := p.facilityTerms(gn.TypeID, 8, fac, 0, 0)
+	terms := p.facilityTerms(gn.Key(), gn.TypeID, 8, fac, 0, 0)
 	if be := p.rigGuard(gn.TypeID, 8, terms); be != nil {
 		return be
 	}
@@ -632,7 +635,7 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	if be := p.serviceMissing(gn.TypeID, 5, fac); be != nil {
 		return be
 	}
-	terms := p.facilityTerms(key, 5, fac, 0, 0)
+	terms := p.facilityTerms(gn.Key(), key, 5, fac, 0, 0)
 	if be := p.rigGuard(gn.TypeID, 5, terms); be != nil {
 		return be
 	}

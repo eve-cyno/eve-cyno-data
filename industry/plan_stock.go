@@ -246,8 +246,9 @@ func validateBlueprintInputs(in PlanInput) error {
 }
 
 // snapCarried names the carried parts of the snapshots and the input that the
-// plan sets, in a fixed order.
-func snapCarried(in PlanInput, snap Snapshots) []string {
+// plan sets, in a fixed order. snapshots.skills is carried only when no node
+// read a character's skills (skillsRead, D4).
+func snapCarried(in PlanInput, snap Snapshots, skillsRead bool) []string {
 	var out []string
 	runs := false
 	for _, b := range in.Blueprints {
@@ -256,7 +257,7 @@ func snapCarried(in PlanInput, snap Snapshots) []string {
 	if runs {
 		out = append(out, "blueprints[].runs")
 	}
-	if len(snap.Skills) > 0 {
+	if len(snap.Skills) > 0 && !skillsRead {
 		out = append(out, "snapshots.skills")
 	}
 	return out

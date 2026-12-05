@@ -74,9 +74,6 @@ func runPass(d *Data, in PlanInput, snap Snapshots, targets []Target, piNodes ma
 	for _, f := range carriedFields(in) {
 		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
 	}
-	for _, f := range snapCarried(in, snap) {
-		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
-	}
 	p.splitKeysUnused()
 	p.initAssign()
 	p.decideNodes()
@@ -90,6 +87,11 @@ func runPass(d *Data, in PlanInput, snap Snapshots, targets []Target, piNodes ma
 	p.planResearch()
 	p.linkJobs()
 	p.assignWarnings()
+	// After decide and research: snapshots.skills is unused only when no
+	// node read a character's skills (skillsFor).
+	for _, f := range snapCarried(in, snap, p.as.skillsRead) {
+		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
+	}
 	p.finish()
 	return p, nil
 }
