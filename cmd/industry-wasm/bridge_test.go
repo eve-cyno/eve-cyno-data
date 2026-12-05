@@ -392,6 +392,19 @@ func TestHandlerTrack(t *testing.T) {
 		{"null-params", line("null"), "bad_request"},
 		{"empty-params", line("{}"), "bad_request"},
 		{"missing-input", with(func(m map[string]json.RawMessage) { delete(m, "input") }), "bad_request"},
+		{"stock-negative", with(func(m map[string]json.RawMessage) {
+			m["snapshots"] = json.RawMessage(`{"stock":{"60003760":{"3001":-1}}}`)
+		}), "bad_request"},
+		// The internal Plan call keeps its code: an unknown target type is
+		// unknown_type, not bad_request.
+		{"unknown-type", with(func(m map[string]json.RawMessage) {
+			var pin map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(m["input"], &pin))
+			pin["targets"] = json.RawMessage(`[{"typeId":999999,"quantity":1}]`)
+			b, err := json.Marshal(pin)
+			require.NoError(t, err)
+			m["input"] = b
+		}), "unknown_type"},
 		{"unknown-op-still", []byte(`{"id":"t","op":"Tracks","params":{}}`), "unknown_op"},
 	} {
 		r := call(t, h, c.line)

@@ -112,6 +112,27 @@ func TestTrackValidate(t *testing.T) {
 		{"reservedElsewhere negative", func(in *TrackInput) {
 			in.ReservedElsewhere = map[int64]map[int32]int64{placeA: {3001: -1}}
 		}},
+		{"reservedElsewhere over maxDemand", func(in *TrackInput) {
+			in.ReservedElsewhere = map[int64]map[int32]int64{placeA: {3001: maxDemand + 1}}
+		}},
+		{"stock negative", func(in *TrackInput) { in.Snapshots.Stock[placeA][3001] = -1 }},
+		{"stock over maxDemand", func(in *TrackInput) { in.Snapshots.Stock[placeA][3001] = maxDemand + 1 }},
+		{"too many linkedElsewhere", func(in *TrackInput) {
+			in.LinkedElsewhere = make([]int64, maxTrackLinkedElsewhere+1)
+		}},
+		{"too many reservedElsewhere lines", func(in *TrackInput) {
+			in.ReservedElsewhere = map[int64]map[int32]int64{placeA: {}, placeA + 1: {}}
+			for i := range maxTrackReservedLines/2 + 1 {
+				in.ReservedElsewhere[placeA][int32(i)] = 1
+				in.ReservedElsewhere[placeA+1][int32(i)] = 1
+			}
+		}},
+		{"too many places", func(in *TrackInput) {
+			in.Places = make(map[int64]TrackPlace, maxTrackPlaces+1)
+			for i := range maxTrackPlaces + 1 {
+				in.Places[int64(i)] = TrackPlace{}
+			}
+		}},
 		{"plan input invalid", func(in *TrackInput) { in.Input.Targets = nil }},
 	}
 	for _, c := range cases {
@@ -124,6 +145,45 @@ func TestTrackValidate(t *testing.T) {
 			require.True(t, errors.Is(err, ErrBadInput), "want bad_request, got %v", err)
 		})
 	}
+}
+
+// The live stock is range-checked by Track itself: the basis Plan replaces
+// snapshots.stock with the claims, so Plan's own check never sees it. The
+// bounds 0 and maxDemand are accepted.
+func TestTrackValidateLiveStock(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	in.Snapshots.Stock[placeA][3001] = -1
+	_, err := Track(d, in)
+	require.ErrorIs(t, err, ErrBadInput)
+	require.Contains(t, err.Error(), "snapshots.stock[")
+	require.Contains(t, err.Error(), "out of range")
+	for _, q := range []int64{0, maxDemand} {
+		in = trackInput()
+		in.Snapshots.Stock[placeA][3001] = q
+		_, err = Track(d, in)
+		require.NoError(t, err, "stock %d", q)
+	}
+}
+
+// Each list cap accepts exactly its bound.
+func TestTrackListCapsAtBound(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	in.LinkedElsewhere = make([]int64, maxTrackLinkedElsewhere)
+	for i := range in.LinkedElsewhere {
+		in.LinkedElsewhere[i] = int64(1_000_000 + i)
+	}
+	in.ReservedElsewhere = map[int64]map[int32]int64{placeA: {}}
+	for i := range maxTrackReservedLines {
+		in.ReservedElsewhere[placeA][int32(i)] = 1
+	}
+	in.Places = make(map[int64]TrackPlace, maxTrackPlaces)
+	for i := range maxTrackPlaces {
+		in.Places[int64(i)] = TrackPlace{}
+	}
+	_, err := Track(d, in)
+	require.NoError(t, err)
 }
 
 // A fact string of exactly maxFactString bytes is accepted.

@@ -494,6 +494,30 @@
 //   - the reading of the rig applicability filter;
 //   - that the SDE volumes are exact in E4 (the pack builder rounds them).
 //
+// Track (2.1.0) adds these, none of which warns:
+//
+//   - the product an ESI row of a copy or an ME/TE research job reports is
+//     the blueprint type itself (Q3), and that of an invention job the T2
+//     blueprint type it makes (Q4) (trackProducts); manufacturing and
+//     reactions are pinned by the fixtures;
+//   - the worker of a node is looked up by node key only: the plan also
+//     looks a stage name up (Q13), but the engine has no stage names, so a
+//     stage entry is never read;
+//   - that the sync never lists a BPC as stock: a job's blueprint input is
+//     read from the blueprint snapshots;
+//   - whether a cancelled job's materials come back: none are counted either
+//     way;
+//   - that ESI always sends a startAt: a linked row with none counts no gap;
+//   - that a facility id is the stock place the sync reports, for a started
+//     job with no place;
+//   - the units per run of an unmatched running row (otherWip), for a node
+//     whose output per run is not a whole number: rounded down;
+//   - the decryptor of an inside invention row, which is not on the row and
+//     is not counted;
+//   - the carried units' hold on the live schedule: Plan holds a job back
+//     only for the WIP units its own take used, which the revision does not
+//     keep; Track holds back every open job that takes the type.
+//
 // # Known limits of 2.0.0
 //
 //   - Need.Through is an index into the node's job list, not an ordinal.

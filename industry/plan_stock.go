@@ -138,15 +138,25 @@ func wipKey(s string) (typ int32, act int8, ord int64, ok bool) {
 	return int32(v[0]), int8(v[1]), v[2], true
 }
 
-// validateSnap checks the shape of the snapshots. Like validate, an error
-// never echoes a string the caller sent.
-func validateSnap(snap Snapshots) error {
-	for _, place := range sortedMapKeys(snap.Stock) {
-		for _, typ := range sortedMapKeys(snap.Stock[place]) {
-			if n := snap.Stock[place][typ]; n < 0 || n > maxDemand {
+// validateStock checks each snapshots.stock entry is in 0..maxDemand. Plan
+// and Track both call it: Track's basis Plan replaces the live stock with the
+// claims, so Plan's check never sees the live entries.
+func validateStock(stock map[int64]map[int32]int64) error {
+	for _, place := range sortedMapKeys(stock) {
+		for _, typ := range sortedMapKeys(stock[place]) {
+			if n := stock[place][typ]; n < 0 || n > maxDemand {
 				return badf("snapshots.stock[%d][%d] out of range 0..%d", place, typ, int64(maxDemand))
 			}
 		}
+	}
+	return nil
+}
+
+// validateSnap checks the shape of the snapshots. Like validate, an error
+// never echoes a string the caller sent.
+func validateSnap(snap Snapshots) error {
+	if err := validateStock(snap.Stock); err != nil {
+		return err
 	}
 	if len(snap.Blueprints) > maxSnapBlueprints {
 		return badf("snapshots.blueprints: %d blueprints, at most %d", len(snap.Blueprints), maxSnapBlueprints)

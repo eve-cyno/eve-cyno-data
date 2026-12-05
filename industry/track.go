@@ -16,11 +16,15 @@ const assignmentUnitUnused = "assignmentUnit is accepted but not used yet"
 // Track derives one project's progress from its revision, its facts, the
 // live ESI job rows and the live stock (spec 10). Pure: no clock, no I/O.
 //
-// Engine 2.1.0 draft (Track plan, option C): the revision's job list is fixed
-// by re-planning its input against a frozen basis (the stock the revision
-// claimed and the units it carried), then the live jobs, stock and facts are
-// laid over it. Errors are bad_request for a malformed input and never echo a
-// caller string; an unknown fact ref, jobKey or ESI activity is not an error.
+// Engine 2.1.0, frozen (Track plan, option C): the revision's job list is
+// fixed by re-planning its input against a frozen basis (the stock the
+// revision claimed and the units it carried), then the live jobs, stock and
+// facts are laid over it. Errors are ErrBadInput (bad_request) for a
+// malformed input, and whatever the internal Plan calls return: ErrUnknownType
+// (unknown_type) for a target type the pack does not hold; ErrCycle (cycle)
+// stays possible in the mapping, though Plan never returns it today. An error
+// never echoes a caller string; an unknown fact ref, jobKey or ESI activity is
+// not an error.
 func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	if err := validateTrack(in); err != nil {
 		return nil, err
@@ -184,6 +188,15 @@ const (
 	maxTrackFacts  = 10_000
 	maxTrackJobs   = 5_000
 	maxTrackClaims = 20_000
+	// maxTrackLinkedElsewhere bounds the job ids other projects linked:
+	// twenty projects of maxTrackJobs each.
+	maxTrackLinkedElsewhere = 100_000
+	// maxTrackReservedLines bounds the (place, type) lines of
+	// reservedElsewhere, over all places: ten times maxTrackClaims, as the
+	// other projects' claims together.
+	maxTrackReservedLines = 200_000
+	// maxTrackPlaces bounds the facility and structure ids of places.
+	maxTrackPlaces = 10_000
 	// maxFactString bounds each string of a fact (id, nodeKey, step, ref,
 	// note), in bytes.
 	maxFactString = 256
@@ -215,6 +228,22 @@ func validateTrack(in TrackInput) error {
 	}
 	if err := validateTrackJobs(in.Jobs); err != nil {
 		return err
+	}
+	if err := validateStock(in.Snapshots.Stock); err != nil {
+		return err
+	}
+	if len(in.Places) > maxTrackPlaces {
+		return badf("places has more than %d entries", maxTrackPlaces)
+	}
+	if len(in.LinkedElsewhere) > maxTrackLinkedElsewhere {
+		return badf("linkedElsewhere has more than %d job ids", maxTrackLinkedElsewhere)
+	}
+	lines := 0
+	for _, m := range in.ReservedElsewhere {
+		lines += len(m)
+	}
+	if lines > maxTrackReservedLines {
+		return badf("reservedElsewhere has more than %d lines", maxTrackReservedLines)
 	}
 	for _, id := range in.LinkedElsewhere {
 		if id < 0 {
