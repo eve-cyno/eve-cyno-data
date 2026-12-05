@@ -27,6 +27,7 @@
         "groupId": 100,
         "categoryId": 10,
         "kind": "manufacturing",
+        "stage": "hull-assembly",
         "depth": 0,
         "demand": 227,
         "runs": 227,

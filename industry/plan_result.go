@@ -59,10 +59,13 @@ type PlanNode struct {
 	TypeID   int32   `json:"typeId"`
 	// Name, GroupID and CategoryID come from the pack's type row of TypeID
 	// (what Search returns); empty and 0 for a type the pack does not list.
-	Name        string   `json:"name"`
-	GroupID     int32    `json:"groupId"`
-	CategoryID  int32    `json:"categoryId"`
-	Kind        NodeKind `json:"kind"`
+	Name       string   `json:"name"`
+	GroupID    int32    `json:"groupId"`
+	CategoryID int32    `json:"categoryId"`
+	Kind       NodeKind `json:"kind"`
+	// Stage is the node's C8 stage (stageNames); "" when it has none
+	// (new in 2.2.0). The engine is the only source of stages (stageOf).
+	Stage       string   `json:"stage,omitempty"`
 	Depth       int      `json:"depth"`
 	Demand      int64    `json:"demand"`
 	Stock       int64    `json:"stock,omitempty"`
@@ -514,6 +517,9 @@ var warningSeverity = map[string]string{
 	// a manufacturing node whose blueprint has required skills with attribute
 	// 1982 and Skills.Levels holds none of them: its time skips that term.
 	"time_skills_unset": SeverityInfo,
+	// a pin names another character than the assignment unit of the same
+	// job; the pin wins (D1).
+	"pin_overrides_assignment": SeverityInfo,
 	// warn
 	"input_not_used":         SeverityWarn,
 	"rule_unverified":        SeverityWarn,
@@ -588,6 +594,21 @@ var warningSeverity = map[string]string{
 	// with empty inputs. The detail is "job <ESI job id>". A row with no runs
 	// is warned too ("job <id> has no runs"): its inputs are those of 0 runs.
 	"estimate_inputs": SeverityInfo,
+	// assignmentUnit holds more than maxAssignmentUnits entries (the map is
+	// ignored) or an entry with a negative characterId (the entry is
+	// ignored). The detail names the entry's index in sorted key order.
+	"assignment_invalid": SeverityWarn,
+	// an assignmentUnit key that is neither a node key of the plan nor a
+	// stage name; the detail names its index and kind, never the key.
+	"assignment_key_unknown": SeverityWarn,
+	// assistPins does not decode as a pin list, or breaks a cap: every pin
+	// is dropped (D7).
+	"assist_pins_invalid": SeverityWarn,
+	// a pin target that names no job, node or stage of the plan; the pin is
+	// skipped. The detail names its index and kind.
+	"pin_target_unknown": SeverityWarn,
+	// a later pin with the target of an earlier one; the first wins.
+	"pin_duplicate": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {

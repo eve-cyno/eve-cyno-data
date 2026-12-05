@@ -1,5 +1,8 @@
 {
   "adjusted_price_missing": "blocking",
+  "assignment_invalid": "warn",
+  "assignment_key_unknown": "warn",
+  "assist_pins_invalid": "warn",
   "basis_missing": "warn",
   "blueprint_assumed": "warn",
   "blueprint_runs_short": "warn",
@@ -29,6 +32,9 @@
   "linked_job_missing": "warn",
   "market_only": "warn",
   "no_rig": "warn",
+  "pin_duplicate": "warn",
+  "pin_overrides_assignment": "info",
+  "pin_target_unknown": "warn",
   "price_depth_short": "warn",
   "price_missing": "blocking",
   "price_top_of_book": "warn",

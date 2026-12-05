@@ -20,10 +20,11 @@ import (
 // where they are made (be.code from block, w from the Terms.Warnings, whose
 // keys must be warn* identifiers, checked below).
 var forwardedCodes = map[string]bool{
-	"plan_decide.go: decideNodes: be.code": true,
-	"plan_jobs.go: termWarnings: w":        true,
-	"ops.go: facilityTermsRow: be.code":    true,
-	"rigs.go: FacilityTermsOpt: w":         true,
+	"plan_decide.go: decideNodes: be.code":   true,
+	"plan_jobs.go: termWarnings: w":          true,
+	"ops.go: facilityTermsRow: be.code":      true,
+	"rigs.go: FacilityTermsOpt: w":           true,
+	"plan_assign.go: assignWarnings: n.code": true,
 }
 
 // emittedCodes scans the non-test files of the package for every warning code

@@ -8,6 +8,15 @@ import (
 // Plan runs the demand pass over the recipe graph of the targets, netted
 // against the user's assets in snap.
 func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
+	p, err := plan(d, in, snap)
+	if err != nil {
+		return nil, err
+	}
+	return p.res, nil
+}
+
+// plan is Plan, returning the planner of the kept pass.
+func plan(d *Data, in PlanInput, snap Snapshots) (*planner, error) {
 	if err := validate(in); err != nil {
 		return nil, err
 	}
@@ -45,11 +54,7 @@ func Plan(d *Data, in PlanInput, snap Snapshots) (*PlanResult, error) {
 		dcd.fix(p1)
 		dcd.pass = 2
 	}
-	p, err := runPass(d, in, snap, targets, piNodes, dcd)
-	if err != nil {
-		return nil, err
-	}
-	return p.res, nil
+	return runPass(d, in, snap, targets, piNodes, dcd)
 }
 
 // runPass expands the graph under the decider's choices and plans it.
@@ -73,6 +78,7 @@ func runPass(d *Data, in PlanInput, snap Snapshots, targets []Target, piNodes ma
 		p.warns.add("input_not_used", 0, "", f+" is accepted but not used yet")
 	}
 	p.splitKeysUnused()
+	p.initAssign()
 	p.decideNodes()
 	if dcd.pass == 1 {
 		// fix reads only the jobs and the node costs, which the fees and the
@@ -83,6 +89,7 @@ func runPass(d *Data, in PlanInput, snap Snapshots, targets []Target, piNodes ma
 	p.suggestResearch()
 	p.planResearch()
 	p.linkJobs()
+	p.assignWarnings()
 	p.finish()
 	return p, nil
 }

@@ -248,11 +248,13 @@ func (p *planner) decideNodes() {
 }
 
 // identify fills the name, group and category of a node from the pack's type
-// row (the source of Search).
+// row (the source of Search), and its C8 stage from its kind, depth, group
+// and category under the plan-global PI policy (stageOf).
 func (p *planner) identify(pn *PlanNode) {
 	if t, ok := p.d.Type(pn.TypeID); ok {
 		pn.Name, pn.GroupID, pn.CategoryID = t.Name, t.Group, t.Category
 	}
+	pn.Stage = stageOf(pn, p.in.PI)
 }
 
 // decideNode decides one node, or says why it is blocked: dem is its demand,

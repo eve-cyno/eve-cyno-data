@@ -693,9 +693,8 @@ func TestTrackDriftStepHints(t *testing.T) {
 	}, stepHints(basis, live, f))
 }
 
-// Track reads input.assignmentUnit (the next steps' worker), so Plan's
-// input_not_used for it is left out of Track's warnings; other carried
-// fields keep theirs.
+// Plan reads input.assignmentUnit since 2.2.0, so Track's warnings carry no
+// input_not_used for it; other carried fields keep theirs.
 func TestTrackAssignmentUnitNotWarned(t *testing.T) {
 	d := loadTestPack(t, "mini-track.json")
 	in := c1Cut(t, d, 1001, false, "")

@@ -213,6 +213,8 @@ type planner struct {
 	// fz is the frozen output being built (PlanFrozen), nil when the input
 	// has no Frozen.
 	fz *PlanFrozen
+	// as is assignmentUnit and assistPins as read (initAssign).
+	as assignState
 }
 
 func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {

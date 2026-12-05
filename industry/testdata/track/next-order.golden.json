@@ -27,6 +27,7 @@
         "groupId": 100,
         "categoryId": 10,
         "kind": "manufacturing",
+        "stage": "hull-assembly",
         "depth": 0,
         "demand": 10,
         "runs": 10,
@@ -249,11 +250,6 @@
       "incomplete": false
     },
     "warnings": [
-      {
-        "code": "input_not_used",
-        "detail": "assignmentUnit is accepted but not used yet",
-        "severity": "warn"
-      },
       {
         "code": "rule_unverified",
         "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",

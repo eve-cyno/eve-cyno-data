@@ -156,10 +156,11 @@ type AssignmentUnit struct {
 // the policies per node: Choice for a node, PI for a planetary product, and
 // a pin outranks an unpinned decision, which outranks DefaultPolicy.
 //
-// The fields listed by carriedFields (Reserve, AssignmentUnit, AssistPins,
-// PriceBasis) are accepted and carried but not read yet; a plan that sets one
-// gets the warning input_not_used for it until the task that reads it removes
-// the field from that list. Facilities and Assign (facility profiles, see
+// The fields listed by carriedFields (Reserve, PriceBasis) are accepted and
+// carried but not read yet; a plan that sets one gets the warning
+// input_not_used for it until the task that reads it removes the field from
+// that list. AssignmentUnit and AssistPins are read since 2.2.0
+// (plan_assign.go). Facilities and Assign (facility profiles, see
 // facilityFor), Blueprints (ME and TE), Splits and StockPlaces are read:
 // StockPlaces lists the places whose stock and blueprints count, in netting
 // order (see Snapshots).
@@ -204,9 +205,11 @@ type PlanInput struct {
 	Splits      map[NodeKey]SplitPolicy  `json:"splits,omitempty"`
 	StockPlaces []int64                  `json:"stockPlaces,omitempty"`
 	Reserve     *ReserveInput            `json:"reserve,omitempty"`
-	// AssignmentUnit maps a node key or stage name to its worker.
+	// AssignmentUnit maps a node key or stage name (stageNames) to its
+	// worker (resolveChar).
 	AssignmentUnit map[string]AssignmentUnit `json:"assignmentUnit,omitempty"`
-	// AssistPins is opaque to the engine before M8.
+	// AssistPins is a JSON list of AssistPin, decoded strictly by the
+	// engine (decodePins); a bad list warns and is dropped whole.
 	AssistPins json.RawMessage `json:"assistPins,omitempty"`
 	PriceBasis string          `json:"priceBasis,omitempty"`
 	// RigOverlap is read by the planner (facilityTerms); it is not a carried
@@ -228,8 +231,6 @@ func carriedFields(in PlanInput) []string {
 		}
 	}
 	add(in.Reserve != nil, "reserve")
-	add(len(in.AssignmentUnit) > 0, "assignmentUnit")
-	add(len(in.AssistPins) > 0, "assistPins")
 	add(in.PriceBasis != "", "priceBasis")
 	return out
 }

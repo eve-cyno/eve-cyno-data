@@ -285,8 +285,8 @@ func TestPlanInputCarriedFieldList(t *testing.T) {
 	}
 	// blueprints and stockPlaces are read since T20, splits since T24,
 	// facilities since I6.
-	require.Equal(t, []string{"reserve",
-		"assignmentUnit", "assistPins", "priceBasis"}, carriedFields(in))
+	// assignmentUnit and assistPins are read since 2.2.0 (plan_assign.go).
+	require.Equal(t, []string{"reserve", "priceBasis"}, carriedFields(in))
 	// rigOverlap is read by the planner, so setting it alone carries nothing.
 	require.Empty(t, carriedFields(PlanInput{RigOverlap: RigOverlapStrongest}))
 }

@@ -1,0 +1,453 @@
+{
+  "engineVersion": "2.1.0",
+  "sdeBuild": "mini",
+  "packSha256": "058087482299f24e83367d36b3aa8cc79f7a19eb37d5cc9949d1c21675709611",
+  "rules": {
+    "tie": "HalfUp",
+    "timeRounding": "ceil",
+    "thirtyDay": "oneRunMoreThanFits",
+    "maxJobsPerNode": 100000,
+    "maxDemand": 1000000000000000
+  },
+  "targets": [
+    {
+      "typeId": 1003,
+      "quantity": 3
+    }
+  ],
+  "nodes": [
+    {
+      "key": "1003:1",
+      "activity": 1,
+      "typeId": 1003,
+      "name": "Mini T2 Product",
+      "groupId": 100,
+      "categoryId": 10,
+      "kind": "manufacturing",
+      "depth": 0,
+      "demand": 3,
+      "runs": 3,
+      "unitsPerRun": 1,
+      "produced": 3,
+      "surplus": 0,
+      "jobIds": [
+        "1003:1:1",
+        "1003:1:2",
+        "1003:1:3"
+      ],
+      "me": 2,
+      "te": 4
+    },
+    {
+      "key": "2003:8",
+      "activity": 8,
+      "typeId": 2003,
+      "name": "Mini T2 Blueprint",
+      "groupId": 104,
+      "categoryId": 9,
+      "kind": "invention",
+      "depth": 1,
+      "demand": 3,
+      "runs": 8,
+      "unitsPerRun": 1,
+      "produced": 3,
+      "surplus": 0,
+      "jobIds": [
+        "2003:8:1"
+      ],
+      "invention": {
+        "probNum": 91,
+        "probDen": 240,
+        "copies": 3,
+        "attempts": 8
+      }
+    },
+    {
+      "key": "2001:5",
+      "activity": 5,
+      "typeId": 2001,
+      "name": "",
+      "groupId": 0,
+      "categoryId": 0,
+      "kind": "copy",
+      "depth": 2,
+      "demand": 8,
+      "runs": 8,
+      "unitsPerRun": 1,
+      "produced": 8,
+      "surplus": 0,
+      "jobIds": [
+        "2001:5:1"
+      ],
+      "blueprint": {
+        "typeId": 2001,
+        "source": "assumed",
+        "me": 0,
+        "te": 0
+      }
+    },
+    {
+      "key": "3005:0",
+      "activity": 0,
+      "typeId": 3005,
+      "name": "Material E",
+      "groupId": 200,
+      "categoryId": 4,
+      "kind": "leaf",
+      "depth": 2,
+      "demand": 64,
+      "runs": 0,
+      "unitsPerRun": 0,
+      "produced": 0,
+      "surplus": 0,
+      "jobIds": []
+    },
+    {
+      "key": "3006:0",
+      "activity": 0,
+      "typeId": 3006,
+      "name": "Material F",
+      "groupId": 200,
+      "categoryId": 4,
+      "kind": "leaf",
+      "depth": 1,
+      "demand": 12,
+      "runs": 0,
+      "unitsPerRun": 0,
+      "produced": 0,
+      "surplus": 0,
+      "jobIds": []
+    }
+  ],
+  "jobs": [
+    {
+      "id": "1003:1:1",
+      "typeId": 1003,
+      "activity": 1,
+      "blueprintTypeId": 2003,
+      "runs": 1,
+      "me": 2,
+      "te": 4,
+      "inputs": [
+        {
+          "typeId": 3006,
+          "quantity": 4
+        }
+      ],
+      "outputs": [
+        {
+          "typeId": 1003,
+          "quantity": 1
+        }
+      ],
+      "material": {
+        "me": 2,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 4,
+        "skillsE4": [
+          10000
+        ],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 1152,
+      "facility": "manufacturing",
+      "needs": [
+        {
+          "node": "2003:8",
+          "through": 0
+        }
+      ],
+      "start": 32640,
+      "end": 33792
+    },
+    {
+      "id": "1003:1:2",
+      "typeId": 1003,
+      "activity": 1,
+      "blueprintTypeId": 2003,
+      "runs": 1,
+      "me": 2,
+      "te": 4,
+      "inputs": [
+        {
+          "typeId": 3006,
+          "quantity": 4
+        }
+      ],
+      "outputs": [
+        {
+          "typeId": 1003,
+          "quantity": 1
+        }
+      ],
+      "material": {
+        "me": 2,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 4,
+        "skillsE4": [
+          10000
+        ],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 1152,
+      "facility": "manufacturing",
+      "needs": [
+        {
+          "node": "2003:8",
+          "through": 0
+        }
+      ],
+      "start": 32640,
+      "end": 33792
+    },
+    {
+      "id": "1003:1:3",
+      "typeId": 1003,
+      "activity": 1,
+      "blueprintTypeId": 2003,
+      "runs": 1,
+      "me": 2,
+      "te": 4,
+      "inputs": [
+        {
+          "typeId": 3006,
+          "quantity": 4
+        }
+      ],
+      "outputs": [
+        {
+          "typeId": 1003,
+          "quantity": 1
+        }
+      ],
+      "material": {
+        "me": 2,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 4,
+        "skillsE4": [
+          10000
+        ],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 1152,
+      "facility": "manufacturing",
+      "needs": [
+        {
+          "node": "2003:8",
+          "through": 0
+        }
+      ],
+      "start": 32640,
+      "end": 33792
+    },
+    {
+      "id": "2003:8:1",
+      "typeId": 2003,
+      "activity": 8,
+      "blueprintTypeId": 2001,
+      "runs": 8,
+      "me": 0,
+      "te": 0,
+      "inputs": [
+        {
+          "typeId": 3005,
+          "quantity": 64
+        }
+      ],
+      "outputs": [
+        {
+          "typeId": 2003,
+          "quantity": 8
+        }
+      ],
+      "material": {
+        "me": 0,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          10000
+        ],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 28800,
+      "facility": "manufacturing",
+      "needs": [
+        {
+          "node": "2001:5",
+          "through": 0
+        }
+      ],
+      "start": 3840,
+      "end": 32640,
+      "attemptsRule": "expected"
+    },
+    {
+      "id": "2001:5:1",
+      "typeId": 2001,
+      "activity": 5,
+      "blueprintTypeId": 2001,
+      "runs": 8,
+      "me": 0,
+      "te": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "typeId": 2001,
+          "quantity": 1
+        }
+      ],
+      "material": {
+        "me": 0,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          10000
+        ],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 3840,
+      "facility": "manufacturing",
+      "needs": [],
+      "start": 0,
+      "end": 3840
+    }
+  ],
+  "buyList": [
+    {
+      "typeId": 3005,
+      "quantity": 64
+    },
+    {
+      "typeId": 3006,
+      "quantity": 12
+    }
+  ],
+  "surplus": [],
+  "haulList": [],
+  "totals": {
+    "jobs": 5,
+    "manufacturingRuns": 3,
+    "reactionRuns": 0,
+    "schematicCycles": 0,
+    "inventionAttempts": 8,
+    "incomplete": false
+  },
+  "warnings": [
+    {
+      "code": "blueprint_assumed",
+      "typeId": 2001,
+      "node": "2001:5",
+      "detail": "no blueprint snapshot lists this Tech I original; it is assumed owned at ME 0 TE 0 and costs nothing in the totals",
+      "severity": "warn"
+    },
+    {
+      "code": "product_pick_default",
+      "typeId": 2003,
+      "node": "2003:8",
+      "detail": "several inventors (blueprints or relics) can invent this blueprint and none was picked; the inventor with the lowest id is used",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "invention_attempts: invention attempts are ceil(copies/P) rounded once",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "research_materials: research and copy materials are charged x1 per job, whatever the levels or the runs; UNVERIFIED: no source says whether research materials scale per level (open question)",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "time_rounding: job seconds round ceil",
+      "severity": "warn"
+    }
+  ],
+  "makespan": 33792,
+  "criticalPath": [
+    "2001:5:1",
+    "2003:8:1",
+    "1003:1:1"
+  ],
+  "slotLoad": {
+    "manufacturing": [
+      {
+        "time": 32640,
+        "running": 3
+      },
+      {
+        "time": 33792,
+        "running": 0
+      }
+    ],
+    "science": [
+      {
+        "time": 0,
+        "running": 1
+      },
+      {
+        "time": 32640,
+        "running": 0
+      }
+    ]
+  },
+  "slotPeak": {
+    "manufacturing": 3,
+    "science": 1
+  }
+}

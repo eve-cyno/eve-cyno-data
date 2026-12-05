@@ -1,0 +1,270 @@
+{
+  "engineVersion": "2.1.0",
+  "sdeBuild": "mini",
+  "packSha256": "058087482299f24e83367d36b3aa8cc79f7a19eb37d5cc9949d1c21675709611",
+  "rules": {
+    "tie": "HalfUp",
+    "timeRounding": "ceil",
+    "thirtyDay": "oneRunMoreThanFits",
+    "maxJobsPerNode": 100000,
+    "maxDemand": 1000000000000000
+  },
+  "targets": [
+    {
+      "typeId": 1101,
+      "quantity": 20
+    },
+    {
+      "typeId": 1201,
+      "quantity": 50
+    }
+  ],
+  "nodes": [
+    {
+      "key": "1101:11",
+      "activity": 11,
+      "typeId": 1101,
+      "name": "Mini Reaction Product",
+      "groupId": 102,
+      "categoryId": 4,
+      "kind": "reaction",
+      "depth": 0,
+      "demand": 20,
+      "runs": 1,
+      "unitsPerRun": 200,
+      "produced": 200,
+      "surplus": 180,
+      "jobIds": [
+        "1101:11:1"
+      ],
+      "me": 0,
+      "te": 0
+    },
+    {
+      "key": "1201:0",
+      "activity": 0,
+      "typeId": 1201,
+      "name": "Mini PI Product",
+      "groupId": 103,
+      "categoryId": 43,
+      "kind": "schematic",
+      "depth": 0,
+      "demand": 50,
+      "runs": 10,
+      "unitsPerRun": 5,
+      "produced": 50,
+      "surplus": 0,
+      "jobIds": [
+        "1201:0:1"
+      ]
+    },
+    {
+      "key": "3002:0",
+      "activity": 0,
+      "typeId": 3002,
+      "name": "Material B",
+      "groupId": 200,
+      "categoryId": 4,
+      "kind": "leaf",
+      "depth": 1,
+      "demand": 100,
+      "runs": 0,
+      "unitsPerRun": 0,
+      "produced": 0,
+      "surplus": 0,
+      "jobIds": []
+    },
+    {
+      "key": "3003:0",
+      "activity": 0,
+      "typeId": 3003,
+      "name": "Material C",
+      "groupId": 200,
+      "categoryId": 4,
+      "kind": "leaf",
+      "depth": 1,
+      "demand": 5,
+      "runs": 0,
+      "unitsPerRun": 0,
+      "produced": 0,
+      "surplus": 0,
+      "jobIds": []
+    },
+    {
+      "key": "3004:0",
+      "activity": 0,
+      "typeId": 3004,
+      "name": "Material D",
+      "groupId": 200,
+      "categoryId": 4,
+      "kind": "leaf",
+      "depth": 1,
+      "demand": 400,
+      "runs": 0,
+      "unitsPerRun": 0,
+      "produced": 0,
+      "surplus": 0,
+      "jobIds": [],
+      "marketOnly": true
+    }
+  ],
+  "jobs": [
+    {
+      "id": "1101:11:1",
+      "typeId": 1101,
+      "activity": 11,
+      "blueprintTypeId": 2101,
+      "runs": 1,
+      "me": 0,
+      "te": 0,
+      "inputs": [
+        {
+          "typeId": 3002,
+          "quantity": 100
+        },
+        {
+          "typeId": 3003,
+          "quantity": 5
+        }
+      ],
+      "outputs": [
+        {
+          "typeId": 1101,
+          "quantity": 200
+        }
+      ],
+      "material": {
+        "me": 0,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 10800,
+      "facility": "reactions",
+      "needs": [],
+      "start": 0,
+      "end": 10800
+    },
+    {
+      "id": "1201:0:1",
+      "typeId": 1201,
+      "activity": 0,
+      "blueprintTypeId": 4001,
+      "runs": 10,
+      "me": 0,
+      "te": 0,
+      "inputs": [
+        {
+          "typeId": 3004,
+          "quantity": 400
+        }
+      ],
+      "outputs": [
+        {
+          "typeId": 1201,
+          "quantity": 50
+        }
+      ],
+      "material": {
+        "me": 0,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 36000,
+      "facility": "",
+      "needs": [],
+      "start": 0,
+      "end": 36000
+    }
+  ],
+  "buyList": [
+    {
+      "typeId": 3002,
+      "quantity": 100
+    },
+    {
+      "typeId": 3003,
+      "quantity": 5
+    },
+    {
+      "typeId": 3004,
+      "quantity": 400,
+      "marketOnly": true
+    }
+  ],
+  "surplus": [
+    {
+      "typeId": 1101,
+      "quantity": 180
+    }
+  ],
+  "haulList": [],
+  "totals": {
+    "jobs": 2,
+    "manufacturingRuns": 0,
+    "reactionRuns": 1,
+    "schematicCycles": 10,
+    "inventionAttempts": 0,
+    "incomplete": false
+  },
+  "warnings": [
+    {
+      "code": "market_only",
+      "typeId": 3004,
+      "detail": "no SDE source; buy on the market",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "time_rounding: job seconds round ceil",
+      "severity": "warn"
+    }
+  ],
+  "makespan": 36000,
+  "criticalPath": [
+    "1201:0:1"
+  ],
+  "slotLoad": {
+    "reactions": [
+      {
+        "time": 0,
+        "running": 1
+      },
+      {
+        "time": 10800,
+        "running": 0
+      }
+    ]
+  },
+  "slotPeak": {
+    "reactions": 1
+  }
+}
