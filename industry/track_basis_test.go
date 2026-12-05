@@ -339,3 +339,26 @@ func TestTrackBasisTwoNodesManyCopies(t *testing.T) {
 	require.NoError(t, validateFrozen(r.Frozen))
 	require.NoError(t, validateTrack(tin))
 }
+
+// A fresh revision (no fact, no row, the live stock the planning stock)
+// leaves no job blocked when a node runs at a facility with no place and
+// the stock sits at two places: the jobs with no place start first and must
+// not draw the stock Plan kept for the jobs at the manufacturing place
+// (found by the Phase 5.1 sweep, case random/552).
+func TestTrackPlaceZeroNoFalseShort(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in := miniInput(Target{1001, 42})
+	in.Split, in.ME = SplitPolicy{Jobs: 4}, 10
+	in.Manufacturing.PlaceID = placeA
+	in.StockPlaces = []int64{placeA, placeB}
+	in.Facilities = map[string]Facility{"fb": {Security: "high"}}
+	in.Assign = map[string]string{"node:1002:1": "fb"}
+	snap := Snapshots{Stock: map[int64]map[int32]int64{placeA: {3001: 95}, placeB: {3001: 1003, 1002: 13}}}
+	_, tin := revisionOf(t, d, in, snap)
+	tin.Revision.CreatedAt, tin.Now, tin.StockAsOf = 1000, 1000, 1500
+	got, err := Track(d, tin)
+	require.NoError(t, err)
+	for _, s := range got.Jobs {
+		require.NotEqual(t, "blocked", s.State, s.ID)
+	}
+}

@@ -18,7 +18,8 @@ import (
 // demand per type from every stock place; Track binds a job to its
 // facility's place, since materials_ready means the inputs are where the job
 // runs. A job with no place (PI, or a facility profile with no placeId) draws
-// from place 0 first, then from the stock places in StockPlaces order.
+// from place 0 first, then from the stock places in StockPlaces order, the
+// units the open placed jobs still need there last (netPool.take).
 //
 // What is still to come is pending, per type only (a buy has no place, and a
 // haul in flight is not at either end): the outputs of the linked running
@@ -75,6 +76,9 @@ type netPool struct {
 	stock   map[netPT]int64
 	places  []int64
 	pending map[int32]int64
+	// held is, per place and type, what the open jobs at that place still to
+	// be netted need there; a job with no place draws it last (take).
+	held map[netPT]int64
 }
 
 // sadd adds two signed quantities, stopping at the int64 bounds.
@@ -109,9 +113,12 @@ func (p *netPool) avail(place int64, t int32) int64 {
 }
 
 // take removes q of t for a job at place and returns what it drew, by
-// place in draw order. Place 0 draws from 0, then from the stock places in
-// order; what none of them holds is taken from 0 (a gap may leave a place
-// below zero).
+// place in draw order. Place 0 draws from 0, then from each stock place's
+// surplus over what the open jobs at that place still need (held), then
+// from what the stock places hold, both in StockPlaces order; what none of
+// them holds is taken from 0 (a gap may leave a place below zero). With
+// held empty (the started-job draws of pool) the order is 0, then the stock
+// places.
 func (p *netPool) take(place int64, t int32, q int64) []StockClaim {
 	var out []StockClaim
 	if q <= 0 {
@@ -130,6 +137,11 @@ func (p *netPool) take(place int64, t int32, q int64) []StockClaim {
 		out = append(out, StockClaim{TypeID: t, Place: pl, Quantity: n})
 	}
 	draw(0, min(q, max(0, p.stock[netPT{0, t}])))
+	for _, pl := range p.places {
+		if pl != 0 {
+			draw(pl, min(q, max(0, p.stock[netPT{pl, t}]-p.held[netPT{pl, t}])))
+		}
+	}
 	for _, pl := range p.places {
 		if pl != 0 {
 			draw(pl, min(q, max(0, p.stock[netPT{pl, t}])))
@@ -545,9 +557,29 @@ func netJobs(c netCtx) netOut {
 		}
 		return 0
 	})
+	// A job with no place may draw any stock place; it draws the units the
+	// open jobs placed there still need last, so it does not leave them short
+	// of what Plan fed them from (Plan hands out stock in job order, not in
+	// Start order). Each job releases its own hold when its turn comes.
+	p.held = map[netPT]int64{}
+	hold := func(i int, sign int64) {
+		pl := c.placeOf(&c.jobs[i])
+		if pl == 0 {
+			return
+		}
+		need, _ := mergeQty(inputs(&c.jobs[i], nil))
+		for _, q := range need {
+			k := netPT{pl, q.TypeID}
+			p.held[k] = sadd(p.held[k], sign*q.Quantity)
+		}
+	}
+	for _, i := range order {
+		hold(i, 1)
+	}
 	mat := map[string][]StockClaim{}
 	for _, i := range order {
 		j, s := &c.jobs[i], &c.states[i]
+		hold(i, -1)
 		if r := c.override(j); r != "" {
 			s.State, s.Reason, s.Action = "blocked", r, blockedAction[r]
 			continue

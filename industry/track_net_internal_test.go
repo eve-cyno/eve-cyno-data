@@ -462,3 +462,40 @@ func TestNetPoolTake(t *testing.T) {
 	p.take(0, 3001, 20)
 	require.Equal(t, map[netPT]int64{{0, 3001}: -9}, nonZero(p.stock))
 }
+
+// TestNetNoPlaceLeavesPlacedStock: a job with no place draws first what the
+// open jobs at a place do not need there. Here it starts first and needs 15:
+// it takes them from 200, so the later job at 100 still finds its 5 (drawing
+// 100 first left it short, input_short with nothing to buy).
+func TestNetNoPlaceLeavesPlacedStock(t *testing.T) {
+	c := netBase(map[int64]map[int32]int64{100: {3001: 5}, 200: {3001: 20}}, netJob(1, "", 15), netJob(2, "manufacturing", 5))
+	out := netJobs(c)
+	require.Equal(t, "materials_ready", c.states[0].State)
+	require.Equal(t, "materials_ready", c.states[1].State)
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 200, Quantity: 15}}, out.MaterialsAt["1002:1:1"])
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 5}}, out.MaterialsAt["1002:1:2"])
+}
+
+// TestNetNoPlaceAfterPlacedJob: a placed job's hold ends at its turn, so a
+// later job with no place draws what it left at the place first, in
+// stock-place order, before the units at the next place.
+func TestNetNoPlaceAfterPlacedJob(t *testing.T) {
+	c := netBase(map[int64]map[int32]int64{100: {3001: 10}, 200: {3001: 5}}, netJob(1, "manufacturing", 5), netJob(2, "", 8))
+	out := netJobs(c)
+	require.Equal(t, "materials_ready", c.states[0].State)
+	require.Equal(t, "materials_ready", c.states[1].State)
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 5}}, out.MaterialsAt["1002:1:1"])
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 5}, {TypeID: 3001, Place: 200, Quantity: 3}}, out.MaterialsAt["1002:1:2"])
+}
+
+// TestNetPoolTakeHeld: take at place 0 draws the units no placed job holds
+// first (place 0, then each stock place above what is held there), then the
+// held units in stock-place order, then below zero at place 0.
+func TestNetPoolTakeHeld(t *testing.T) {
+	p := &netPool{stock: map[netPT]int64{{0, 3001}: 2, {100, 3001}: 10, {200, 3001}: 4}, places: []int64{100, 200},
+		held: map[netPT]int64{{100, 3001}: 8}}
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 2}, {TypeID: 3001, Place: 100, Quantity: 2}, {TypeID: 3001, Place: 200, Quantity: 1}}, p.take(0, 3001, 5))
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 200, Quantity: 3}, {TypeID: 3001, Place: 100, Quantity: 5}}, p.take(0, 3001, 8))
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 3}, {TypeID: 3001, Place: 0, Quantity: 2}}, p.take(0, 3001, 5))
+	require.Equal(t, map[netPT]int64{{0, 3001}: -2}, nonZero(p.stock))
+}
