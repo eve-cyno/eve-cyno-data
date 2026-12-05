@@ -406,6 +406,29 @@ func TestNetClaimsOpenEdges(t *testing.T) {
 	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 200, Quantity: 40}}, c.claimsOpen())
 }
 
+// TestNetClaimsOpenNoPlaceSurplusFirst: a started job with no place draws the
+// claims the started jobs placed there do not take first, as netPool.take
+// does. Here the job with no place comes first in job order and takes 10:
+// drawing place 100 first left the job at 100 nothing and a false open
+// claim of 10 at 200.
+func TestNetClaimsOpenNoPlaceSurplusFirst(t *testing.T) {
+	c := netBase(nil, netJob(1, "", 10), netJob(2, "manufacturing", 10))
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 10}, {TypeID: 3001, Place: 200, Quantity: 10}}
+	c.states[0].State, c.states[1].State = "running", "running"
+	require.Empty(t, c.claimsOpen())
+}
+
+// TestNetClaimsOpenFacilityFallback: a started job with no place takes its
+// inputs at its row's facility id, as the started gap of pool does.
+func TestNetClaimsOpenFacilityFallback(t *testing.T) {
+	c := netBase(nil, netJob(1, "", 10))
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 10}, {TypeID: 3001, Place: 200, Quantity: 10}}
+	c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+	c.rows[7] = &TrackJob{JobID: 7, Status: "active", StartAt: ptr(int64(10)), FacilityID: ptr(int64(200))}
+	c.states[0].State = "running"
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 10}}, c.claimsOpen())
+}
+
 // TestNetRunsDifferSkipsCancelled: a cancelled job's row runs warn nothing.
 func TestNetRunsDifferSkipsCancelled(t *testing.T) {
 	c := netBase(nil, netJob(1, "manufacturing", 10))

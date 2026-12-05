@@ -655,8 +655,10 @@ func mergeClaims(l []StockClaim) []StockClaim {
 // basis. A done haul first moves its done units of the claim from -> to,
 // at most what is open at from (whenever it was done: the claim follows the
 // goods, not the stock read). A started job takes its inputs (runs scaled)
-// at its place; a job with no place draws over the claim at the stock
-// places in order.
+// at its place; a job with no place takes them at its row's facility id,
+// else draws them as netPool.take does: the claim at place 0, then each
+// stock place's claim above what the started jobs placed there take, then
+// the rest, in StockPlaces order. Jobs go in job order.
 func (c *netCtx) claimsOpen() []StockClaim {
 	b := c.in.Revision.Basis
 	if b == nil {
@@ -678,26 +680,44 @@ func (c *netCtx) claimsOpen() []StockClaim {
 		open[from] -= n
 		open[to] = satAdd(open[to], n)
 	}
-	places := stockPlaces(c.in.Input)
+	// placeAt is a started job's place: its facility's, else (no place) its
+	// row's facility id, as the started gap of pool reads it.
+	placeAt := func(j *PlanJob) int64 {
+		place := c.placeOf(j)
+		if r := c.row(j.ID); place == 0 && r != nil && r.FacilityID != nil {
+			place = *r.FacilityID
+		}
+		return place
+	}
+	// A job with no place draws the claims through netPool.take: the units the
+	// started jobs placed there still take are held and drawn last, so a job
+	// with no place that comes first in job order does not drain a place and
+	// leave a false open claim at the next one.
+	p := &netPool{stock: open, places: stockPlaces(c.in.Input), held: map[netPT]int64{}}
+	for i := range c.jobs {
+		if j := &c.jobs[i]; c.started(i) {
+			if pl := placeAt(j); pl != 0 {
+				for _, q := range inputs(j, rowRuns(c.row(j.ID))) {
+					k := netPT{pl, q.TypeID}
+					p.held[k] = sadd(p.held[k], q.Quantity)
+				}
+			}
+		}
+	}
 	for i := range c.jobs {
 		if !c.started(i) {
 			continue
 		}
 		j := &c.jobs[i]
-		place := c.placeOf(j)
+		place := placeAt(j)
 		for _, q := range inputs(j, rowRuns(c.row(j.ID))) {
 			if place != 0 {
 				k := netPT{place, q.TypeID}
+				p.held[k] = sadd(p.held[k], -q.Quantity)
 				open[k] = max(0, sadd(open[k], -q.Quantity))
 				continue
 			}
-			left := q.Quantity
-			for _, pl := range places {
-				k := netPT{pl, q.TypeID}
-				n := min(left, open[k])
-				open[k] -= n
-				left -= n
-			}
+			p.take(0, q.TypeID, q.Quantity)
 		}
 	}
 	out := []StockClaim{}
