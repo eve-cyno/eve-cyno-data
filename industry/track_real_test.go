@@ -1,0 +1,322 @@
+//go:build industrypack
+
+package industry_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"eve-cyno.dev/go/data/industry"
+	"eve-cyno.dev/go/data/industry/embedded"
+	"eve-cyno.dev/go/data/industry/golden"
+)
+
+// The fixed frame of the oracle Track inputs (plan 4.2). The facility places
+// are synthetic structure ids; the times are Unix milliseconds.
+const (
+	trackRealMfgPlace int64 = 1_040_000_000_001 // the manufacturing profile's structure
+	trackRealReaPlace int64 = 1_040_000_000_002 // the reactions profile's structure
+	trackRealT0       int64 = 1_800_000_000_000 // revision createdAt and stockAsOf
+	trackRealNow      int64 = trackRealT0 + 600_000
+	trackRealJobID0   int64 = 7_000_000_001 // the first ESI job id of the live rows
+)
+
+// trackRealPlace is the structure a job runs at: its facility profile's
+// PlaceID in trackRealInput.
+func trackRealPlace(t *testing.T, j industry.PlanJob) int64 {
+	t.Helper()
+	switch j.Facility {
+	case "manufacturing":
+		return trackRealMfgPlace
+	case "reactions":
+		return trackRealReaPlace
+	}
+	t.Fatalf("job %s runs at facility %q, not a layer-7 profile", j.ID, j.Facility)
+	return 0
+}
+
+// trackRealInput is a layer-7 request with the two facility profiles placed
+// at their structures, which are the stock places.
+func trackRealInput(in industry.PlanInput) industry.PlanInput {
+	in.Manufacturing.PlaceID = trackRealMfgPlace
+	in.Reactions.PlaceID = trackRealReaPlace
+	in.StockPlaces = []int64{trackRealMfgPlace, trackRealReaPlace}
+	return in
+}
+
+// trackRealStock is the fixed stock of the revision: for every second job
+// of the stockless plan (job order, from the first), the bought inputs of
+// that job at the job's facility. Only bought types are stocked, so the
+// built nodes, and the job list, are the stockless plan's.
+func trackRealStock(t *testing.T, base *industry.PlanResult) map[int64]map[int32]int64 {
+	t.Helper()
+	bought := map[int32]bool{}
+	for _, b := range base.BuyList {
+		bought[b.TypeID] = true
+	}
+	st := map[int64]map[int32]int64{trackRealMfgPlace: {}, trackRealReaPlace: {}}
+	for i, j := range base.Jobs {
+		if i%2 != 0 {
+			continue
+		}
+		pl := trackRealPlace(t, j)
+		for _, q := range j.Inputs {
+			if bought[q.TypeID] && q.TypeID != j.BlueprintTypeID {
+				st[pl][q.TypeID] += q.Quantity
+			}
+		}
+	}
+	return st
+}
+
+// trackRealRevision plans the revision on the fixed stock with frozen {} and
+// returns that plan and the zero-progress Track call: the basis is the plan's
+// claims, carried units and decisions as Plan returned them (a JSON round
+// trip), the live stock is the revision's stock, there are no live rows and
+// no facts.
+func trackRealRevision(t *testing.T, d *industry.Data, in industry.PlanInput) (*industry.PlanResult, industry.TrackInput) {
+	t.Helper()
+	snap := industry.Snapshots{Stock: trackRealStock(t, realPlan(t, d, in))}
+	in.Frozen = &industry.PlanFrozen{}
+	r, err := industry.Plan(d, in, snap)
+	require.NoError(t, err)
+	raw, err := json.Marshal(industry.TrackBasis{Claims: r.StockTaken, Carried: r.Carried, Frozen: r.Frozen})
+	require.NoError(t, err)
+	var b industry.TrackBasis
+	require.NoError(t, json.Unmarshal(raw, &b))
+	stored := in
+	stored.Frozen = nil
+	return r, industry.TrackInput{
+		Input:     stored,
+		Snapshots: snap,
+		Revision:  industry.TrackRevision{Rev: 1, CreatedAt: trackRealT0, Basis: &b},
+		Now:       trackRealNow,
+		StockAsOf: trackRealT0,
+		JobsAsOf:  trackRealNow,
+	}
+}
+
+// TestTrackRealLeafFirstJobs pins the helper on a synthetic plan: the five
+// real targets have no leaf node with a second job, so they alone cannot.
+func TestTrackRealLeafFirstJobs(t *testing.T) {
+	jobs := []industry.PlanJob{
+		{ID: "10:1:1", Activity: 1},
+		{ID: "10:1:2", Activity: 1},
+		{ID: "11:1:1", Activity: 1, Needs: []industry.Need{{Node: "10:1", Through: 1}}},
+		{ID: "12:11:1", Activity: 11},
+		{ID: "13:1:1", Activity: 1, Needs: []industry.Need{{Node: "12:11", Through: 0}}},
+	}
+	var ids []string
+	for _, j := range trackRealLeafFirstJobs(jobs, 1) {
+		ids = append(ids, j.ID)
+	}
+	require.Equal(t, []string{"10:1:1", "13:1:1"}, ids)
+}
+
+// trackRealLeafFirstJobs is the first job (ordinal 1) of each leaf-most node
+// of activity act: a node none of whose jobs needs a node of the same
+// activity. Plan job order.
+func trackRealLeafFirstJobs(jobs []industry.PlanJob, act int8) []industry.PlanJob {
+	node := func(j industry.PlanJob) string { return j.ID[:strings.LastIndexByte(j.ID, ':')] }
+	of := map[string]bool{}
+	for _, j := range jobs {
+		if j.Activity == act {
+			of[node(j)] = true
+		}
+	}
+	inner := map[string]bool{}
+	for _, j := range jobs {
+		if j.Activity != act {
+			continue
+		}
+		for _, nd := range j.Needs {
+			if of[nd.Node] {
+				inner[node(j)] = true
+			}
+		}
+	}
+	var out []industry.PlanJob
+	for _, j := range jobs {
+		if j.Activity == act && !inner[node(j)] && strings.HasSuffix(j.ID, ":1") {
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+// trackRealMid turns the zero-progress call into the mid-progress one: a live
+// row for the first job of each leaf-most manufacturing node (reaction node
+// when the plan has no manufacturing job, as for the Fermionic Condensates),
+// all started after stockAsOf and matched by the rules, not by facts. The
+// first row is delivered, the second ready, the rest active with half their
+// time left.
+func trackRealMid(t *testing.T, zero industry.TrackInput, basis []industry.PlanJob) (industry.TrackInput, []industry.PlanJob) {
+	t.Helper()
+	linked := trackRealLeafFirstJobs(basis, 1)
+	esiAct := int32(1)
+	if len(linked) == 0 {
+		linked = trackRealLeafFirstJobs(basis, 11)
+		esiAct = 9 // ESI's reaction activity
+	}
+	require.GreaterOrEqual(t, len(linked), 2, "a delivered and a ready row need two leaf-most jobs")
+	ptr := func(v int64) *int64 { return &v }
+	mid := zero
+	mid.Jobs = make([]industry.TrackJob, 0, len(linked))
+	for i, j := range linked {
+		bp, prod := j.BlueprintTypeID, j.TypeID
+		pl := trackRealPlace(t, j)
+		row := industry.TrackJob{
+			JobID:           trackRealJobID0 + int64(i),
+			Activity:        esiAct,
+			BlueprintTypeID: &bp,
+			ProductTypeID:   &prod,
+			Runs:            ptr(j.Runs),
+			StartAt:         ptr(trackRealT0 + 60_000),
+			FacilityID:      ptr(pl),
+			PlaceID:         ptr(pl),
+			Holder:          "character",
+			OwnerKey:        "c1",
+		}
+		switch i {
+		case 0:
+			row.Status = "delivered"
+			row.EndAt = ptr(trackRealT0 + 120_000)
+			row.CompletedAt = ptr(trackRealT0 + 180_000)
+		case 1:
+			row.Status = "ready"
+			row.EndAt = ptr(trackRealT0 + 240_000)
+		default:
+			row.Status = "active"
+			row.EndAt = ptr(trackRealNow + j.Seconds*500)
+		}
+		mid.Jobs = append(mid.Jobs, row)
+	}
+	return mid, linked
+}
+
+// trackRealGolden is one golden file: the zero-progress result, and the
+// mid-progress result less its plan, which equals the zero-progress plan
+// (the same basis; asserted before writing).
+type trackRealGolden struct {
+	ZeroProgress *industry.TrackResult      `json:"zeroProgress"`
+	MidProgress  map[string]json.RawMessage `json:"midProgress"`
+}
+
+// trackRealChecks are the plan 4.2 checks on one result: the basis jobs are
+// the revision's (C1 on real data), the start steps put critical jobs
+// first, and every blocked job and step has a reason and an action.
+func trackRealChecks(t *testing.T, rev *industry.PlanResult, r *industry.TrackResult) {
+	t.Helper()
+	ids := func(js []industry.PlanJob) []string {
+		out := make([]string, len(js))
+		for i, j := range js {
+			out[i] = j.ID
+		}
+		return out
+	}
+	require.Equal(t, ids(rev.Jobs), ids(r.Plan.Jobs), "the basis job ids are the revision's")
+	nonCritical := false
+	for _, n := range r.Next {
+		if n.Kind == "start" {
+			require.False(t, n.Critical && nonCritical, "a critical start step after a non-critical one: %v", n.JobIDs)
+			nonCritical = nonCritical || !n.Critical
+		}
+		if n.Kind == "blocked" {
+			require.NotEmpty(t, n.Reason, "blocked step %v", n.JobIDs)
+			require.NotEmpty(t, n.Action, "blocked step %v", n.JobIDs)
+		}
+	}
+	for _, s := range r.Jobs {
+		if s.State == "blocked" {
+			require.NotEmpty(t, s.Reason, "blocked job %s", s.ID)
+			require.NotEmpty(t, s.Action, "blocked job %s", s.ID)
+		}
+	}
+}
+
+func trackRealRun(t *testing.T, d *industry.Data, in industry.TrackInput) *industry.TrackResult {
+	t.Helper()
+	r, err := industry.Track(d, in)
+	require.NoError(t, err)
+	again, err := industry.Track(d, in)
+	require.NoError(t, err)
+	require.Equal(t, l7JSON(t, r), l7JSON(t, again), "Track is deterministic")
+	return r
+}
+
+// TestTrackReal is the oracle Track golden per layer-7 target (plan 4.2,
+// T12): testdata/goldens/track/<build>/<name>.json holds a zero-progress and
+// a mid-progress Track result of one revision. Rewrite with
+// go test -tags industrypack ./industry -run TestTrackReal -update.
+func TestTrackReal(t *testing.T) {
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	golden.SkipIfBuildMoved(t, d.SDEBuild())
+	dir := filepath.Join("testdata", "goldens", "track", golden.PinnedSDEBuild)
+	if *update {
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+	}
+	for _, c := range layer7Cases() {
+		t.Run(c.name, func(t *testing.T) {
+			rev, zeroIn := trackRealRevision(t, d, trackRealInput(c.in))
+			require.NotEmpty(t, rev.StockTaken, "the fixed stock is claimed")
+
+			zero := trackRealRun(t, d, zeroIn)
+			trackRealChecks(t, rev, zero)
+			require.Empty(t, zero.Record, "no live row, nothing to record")
+			require.Empty(t, zero.Ask)
+			for _, s := range zero.Jobs {
+				require.Contains(t, []string{"planned", "blocked", "materials_ready"}, s.State, "job %s", s.ID)
+			}
+
+			midIn, linked := trackRealMid(t, zeroIn, rev.Jobs)
+			mid := trackRealRun(t, d, midIn)
+			trackRealChecks(t, rev, mid)
+			require.Equal(t, l7JSON(t, zero.Plan), l7JSON(t, mid.Plan), "one basis, one plan")
+			require.Empty(t, mid.Ask, "every row matches by the rules")
+			state := map[string]industry.TrackJobState{}
+			for _, s := range mid.Jobs {
+				state[s.ID] = s
+			}
+			want := map[string]int{"delivered": 1, "ready": 1}
+			if len(linked) > 2 {
+				want["running"] = len(linked) - 2
+			}
+			got := map[string]int{}
+			for i, j := range linked {
+				s := state[j.ID]
+				require.Equal(t, "match", s.LinkedBy, "job %s", j.ID)
+				require.Equal(t, trackRealJobID0+int64(i), s.ESIJobID, "job %s", j.ID)
+				got[s.State]++
+			}
+			require.Equal(t, want, got)
+			records := map[string]int{}
+			for _, rc := range mid.Record {
+				records[rc.Kind]++
+			}
+			require.Equal(t, map[string]int{"job_linked": len(linked), "delivered_seen": 1}, records)
+			require.Equal(t, "deliver", mid.Next[0].Kind)
+			require.Equal(t, []int64{trackRealJobID0 + 1}, mid.Next[0].ESIJobIDs)
+			t.Logf("%s: %d jobs, %d linked; next zero %d mid %d", c.name, len(rev.Jobs), len(linked), len(zero.Next), len(mid.Next))
+
+			var midMap map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(l7JSON(t, mid), &midMap))
+			delete(midMap, "plan")
+			got1 := l7JSON(t, trackRealGolden{ZeroProgress: zero, MidProgress: midMap})
+			path := filepath.Join(dir, c.name+".json")
+			if *update {
+				require.NoError(t, os.WriteFile(path, got1, 0o644))
+			}
+			want1, err := os.ReadFile(path)
+			require.NoError(t, err, "missing golden; run go test -tags industrypack ./industry -run TestTrackReal -update")
+			if diff := l7FirstDiff(want1, got1); diff != "" {
+				t.Fatalf("%s differs: %s; if the change is intended, run with -update and review the diff", path, diff)
+			}
+		})
+	}
+}

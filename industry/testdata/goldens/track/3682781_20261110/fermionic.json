@@ -1,0 +1,2063 @@
+{
+  "zeroProgress": {
+    "engineVersion": "2.0.0",
+    "rev": 1,
+    "plan": {
+      "engineVersion": "2.0.0",
+      "sdeBuild": "3682781_20261110",
+      "packSha256": "66e8f193fdd841a889171e46962624835df9494f4adc625ec9b8844de63b4ddc",
+      "rules": {
+        "tie": "HalfUp",
+        "timeRounding": "ceil",
+        "thirtyDay": "oneRunMoreThanFits",
+        "maxJobsPerNode": 100000,
+        "maxDemand": 1000000000000000
+      },
+      "targets": [
+        {
+          "typeId": 17317,
+          "quantity": 20000
+        }
+      ],
+      "nodes": [
+        {
+          "key": "17317:11",
+          "activity": 11,
+          "typeId": 17317,
+          "name": "Fermionic Condensates",
+          "groupId": 429,
+          "categoryId": 4,
+          "kind": "reaction",
+          "depth": 0,
+          "demand": 20000,
+          "runs": 100,
+          "unitsPerRun": 200,
+          "produced": 20000,
+          "surplus": 0,
+          "jobIds": [
+            "17317:11:1"
+          ],
+          "me": 0,
+          "te": 0
+        },
+        {
+          "key": "16663:11",
+          "activity": 11,
+          "typeId": 16663,
+          "name": "Caesarium Cadmide",
+          "groupId": 428,
+          "categoryId": 4,
+          "kind": "reaction",
+          "depth": 1,
+          "demand": 10000,
+          "runs": 50,
+          "unitsPerRun": 200,
+          "produced": 10000,
+          "surplus": 0,
+          "jobIds": [
+            "16663:11:1"
+          ],
+          "me": 0,
+          "te": 0
+        },
+        {
+          "key": "16647:0",
+          "activity": 0,
+          "typeId": 16647,
+          "name": "Caesium",
+          "groupId": 427,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 2,
+          "demand": 5000,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16668:11",
+          "activity": 11,
+          "typeId": 16668,
+          "name": "Dysporite",
+          "groupId": 428,
+          "categoryId": 4,
+          "kind": "reaction",
+          "depth": 1,
+          "demand": 10000,
+          "runs": 50,
+          "unitsPerRun": 200,
+          "produced": 10000,
+          "surplus": 0,
+          "jobIds": [
+            "16668:11:1"
+          ],
+          "me": 0,
+          "te": 0
+        },
+        {
+          "key": "4247:1",
+          "activity": 1,
+          "typeId": 4247,
+          "name": "Helium Fuel Block",
+          "groupId": 1136,
+          "categoryId": 4,
+          "kind": "manufacturing",
+          "depth": 2,
+          "demand": 750,
+          "runs": 19,
+          "unitsPerRun": 40,
+          "produced": 760,
+          "surplus": 10,
+          "jobIds": [
+            "4247:1:1"
+          ],
+          "me": 0,
+          "te": 0
+        },
+        {
+          "key": "16274:0",
+          "activity": 0,
+          "typeId": 16274,
+          "name": "Helium Isotopes",
+          "groupId": 423,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 8465,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16646:0",
+          "activity": 0,
+          "typeId": 16646,
+          "name": "Mercury",
+          "groupId": 427,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 2,
+          "demand": 5000,
+          "stock": 5000,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16650:0",
+          "activity": 0,
+          "typeId": 16650,
+          "name": "Dysprosium",
+          "groupId": 427,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 2,
+          "demand": 5000,
+          "stock": 5000,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "17769:11",
+          "activity": 11,
+          "typeId": 17769,
+          "name": "Fluxed Condensates",
+          "groupId": 428,
+          "categoryId": 4,
+          "kind": "reaction",
+          "depth": 1,
+          "demand": 10000,
+          "runs": 50,
+          "unitsPerRun": 200,
+          "produced": 10000,
+          "surplus": 0,
+          "jobIds": [
+            "17769:11:1"
+          ],
+          "me": 0,
+          "te": 0
+        },
+        {
+          "key": "16651:0",
+          "activity": 0,
+          "typeId": 16651,
+          "name": "Neodymium",
+          "groupId": 427,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 2,
+          "demand": 5000,
+          "stock": 5000,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16653:0",
+          "activity": 0,
+          "typeId": 16653,
+          "name": "Thulium",
+          "groupId": 427,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 2,
+          "demand": 5000,
+          "stock": 5000,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "17960:11",
+          "activity": 11,
+          "typeId": 17960,
+          "name": "Prometium",
+          "groupId": 428,
+          "categoryId": 4,
+          "kind": "reaction",
+          "depth": 1,
+          "demand": 10000,
+          "runs": 50,
+          "unitsPerRun": 200,
+          "produced": 10000,
+          "surplus": 0,
+          "jobIds": [
+            "17960:11:1"
+          ],
+          "me": 0,
+          "te": 0
+        },
+        {
+          "key": "4312:1",
+          "activity": 1,
+          "typeId": 4312,
+          "name": "Oxygen Fuel Block",
+          "groupId": 1136,
+          "categoryId": 4,
+          "kind": "manufacturing",
+          "depth": 2,
+          "demand": 750,
+          "runs": 19,
+          "unitsPerRun": 40,
+          "produced": 760,
+          "surplus": 10,
+          "jobIds": [
+            "4312:1:1"
+          ],
+          "me": 0,
+          "te": 0
+        },
+        {
+          "key": "44:0",
+          "activity": 0,
+          "typeId": 44,
+          "name": "Enriched Uranium",
+          "groupId": 1034,
+          "categoryId": 43,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 152,
+          "stock": 76,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": [],
+          "rebuildKey": "44:0"
+        },
+        {
+          "key": "3683:0",
+          "activity": 0,
+          "typeId": 3683,
+          "name": "Oxygen",
+          "groupId": 1042,
+          "categoryId": 43,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 828,
+          "stock": 414,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": [],
+          "rebuildKey": "3683:0"
+        },
+        {
+          "key": "3689:0",
+          "activity": 0,
+          "typeId": 3689,
+          "name": "Mechanical Parts",
+          "groupId": 1034,
+          "categoryId": 43,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 152,
+          "stock": 76,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": [],
+          "rebuildKey": "3689:0"
+        },
+        {
+          "key": "9832:0",
+          "activity": 0,
+          "typeId": 9832,
+          "name": "Coolant",
+          "groupId": 1034,
+          "categoryId": 43,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 340,
+          "stock": 170,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": [],
+          "rebuildKey": "9832:0"
+        },
+        {
+          "key": "9848:0",
+          "activity": 0,
+          "typeId": 9848,
+          "name": "Robotics",
+          "groupId": 1040,
+          "categoryId": 43,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 38,
+          "stock": 19,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": [],
+          "rebuildKey": "9848:0"
+        },
+        {
+          "key": "16272:0",
+          "activity": 0,
+          "typeId": 16272,
+          "name": "Heavy Water",
+          "groupId": 423,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 6396,
+          "stock": 3198,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16273:0",
+          "activity": 0,
+          "typeId": 16273,
+          "name": "Liquid Ozone",
+          "groupId": 423,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 13168,
+          "stock": 6584,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16275:0",
+          "activity": 0,
+          "typeId": 16275,
+          "name": "Strontium Clathrates",
+          "groupId": 423,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 754,
+          "stock": 377,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16643:0",
+          "activity": 0,
+          "typeId": 16643,
+          "name": "Cadmium",
+          "groupId": 427,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 2,
+          "demand": 10000,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "16652:0",
+          "activity": 0,
+          "typeId": 16652,
+          "name": "Promethium",
+          "groupId": 427,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 2,
+          "demand": 5000,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        },
+        {
+          "key": "17887:0",
+          "activity": 0,
+          "typeId": 17887,
+          "name": "Oxygen Isotopes",
+          "groupId": 423,
+          "categoryId": 4,
+          "kind": "leaf",
+          "depth": 3,
+          "demand": 8465,
+          "stock": 8465,
+          "runs": 0,
+          "unitsPerRun": 0,
+          "produced": 0,
+          "surplus": 0,
+          "jobIds": []
+        }
+      ],
+      "jobs": [
+        {
+          "id": "17317:11:1",
+          "typeId": 17317,
+          "activity": 11,
+          "blueprintTypeId": 46214,
+          "runs": 100,
+          "me": 0,
+          "te": 0,
+          "inputs": [
+            {
+              "typeId": 4247,
+              "quantity": 500
+            },
+            {
+              "typeId": 16663,
+              "quantity": 10000
+            },
+            {
+              "typeId": 16668,
+              "quantity": 10000
+            },
+            {
+              "typeId": 17769,
+              "quantity": 10000
+            },
+            {
+              "typeId": 17960,
+              "quantity": 10000
+            }
+          ],
+          "outputs": [
+            {
+              "typeId": 17317,
+              "quantity": 20000
+            }
+          ],
+          "material": {
+            "me": 0,
+            "structureE4": 10000,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "time": {
+            "te": 0,
+            "skillsE4": [
+              8000
+            ],
+            "structureE4": 7500,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "seconds": 648000,
+          "facility": "reactions",
+          "needs": [
+            {
+              "node": "4247:1",
+              "through": 0
+            },
+            {
+              "node": "16663:11",
+              "through": 0
+            },
+            {
+              "node": "16668:11",
+              "through": 0
+            },
+            {
+              "node": "17769:11",
+              "through": 0
+            },
+            {
+              "node": "17960:11",
+              "through": 0
+            }
+          ],
+          "start": 333884,
+          "end": 981884
+        },
+        {
+          "id": "16663:11:1",
+          "typeId": 16663,
+          "activity": 11,
+          "blueprintTypeId": 46166,
+          "runs": 50,
+          "me": 0,
+          "te": 0,
+          "inputs": [
+            {
+              "typeId": 4312,
+              "quantity": 250
+            },
+            {
+              "typeId": 16643,
+              "quantity": 5000
+            },
+            {
+              "typeId": 16647,
+              "quantity": 5000
+            }
+          ],
+          "outputs": [
+            {
+              "typeId": 16663,
+              "quantity": 10000
+            }
+          ],
+          "material": {
+            "me": 0,
+            "structureE4": 10000,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "time": {
+            "te": 0,
+            "skillsE4": [
+              8000
+            ],
+            "structureE4": 7500,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "seconds": 324000,
+          "facility": "reactions",
+          "needs": [
+            {
+              "node": "4312:1",
+              "through": 0
+            }
+          ],
+          "start": 9884,
+          "end": 333884
+        },
+        {
+          "id": "16668:11:1",
+          "typeId": 16668,
+          "activity": 11,
+          "blueprintTypeId": 46170,
+          "runs": 50,
+          "me": 0,
+          "te": 0,
+          "inputs": [
+            {
+              "typeId": 4247,
+              "quantity": 250
+            },
+            {
+              "typeId": 16646,
+              "quantity": 5000
+            },
+            {
+              "typeId": 16650,
+              "quantity": 5000
+            }
+          ],
+          "outputs": [
+            {
+              "typeId": 16668,
+              "quantity": 10000
+            }
+          ],
+          "material": {
+            "me": 0,
+            "structureE4": 10000,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "time": {
+            "te": 0,
+            "skillsE4": [
+              8000
+            ],
+            "structureE4": 7500,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "seconds": 324000,
+          "facility": "reactions",
+          "needs": [
+            {
+              "node": "4247:1",
+              "through": 0
+            }
+          ],
+          "start": 9884,
+          "end": 333884
+        },
+        {
+          "id": "4247:1:1",
+          "typeId": 4247,
+          "activity": 1,
+          "blueprintTypeId": 4315,
+          "runs": 19,
+          "me": 0,
+          "te": 0,
+          "inputs": [
+            {
+              "typeId": 44,
+              "quantity": 76
+            },
+            {
+              "typeId": 3683,
+              "quantity": 414
+            },
+            {
+              "typeId": 3689,
+              "quantity": 76
+            },
+            {
+              "typeId": 9832,
+              "quantity": 170
+            },
+            {
+              "typeId": 9848,
+              "quantity": 19
+            },
+            {
+              "typeId": 16272,
+              "quantity": 3198
+            },
+            {
+              "typeId": 16273,
+              "quantity": 6584
+            },
+            {
+              "typeId": 16274,
+              "quantity": 8465
+            },
+            {
+              "typeId": 16275,
+              "quantity": 377
+            }
+          ],
+          "outputs": [
+            {
+              "typeId": 4247,
+              "quantity": 760
+            }
+          ],
+          "material": {
+            "me": 0,
+            "structureE4": 9900,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "time": {
+            "te": 0,
+            "skillsE4": [
+              8000,
+              8500
+            ],
+            "structureE4": 8500,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "seconds": 9884,
+          "facility": "manufacturing",
+          "needs": [],
+          "start": 0,
+          "end": 9884
+        },
+        {
+          "id": "17769:11:1",
+          "typeId": 17769,
+          "activity": 11,
+          "blueprintTypeId": 46173,
+          "runs": 50,
+          "me": 0,
+          "te": 0,
+          "inputs": [
+            {
+              "typeId": 4312,
+              "quantity": 250
+            },
+            {
+              "typeId": 16651,
+              "quantity": 5000
+            },
+            {
+              "typeId": 16653,
+              "quantity": 5000
+            }
+          ],
+          "outputs": [
+            {
+              "typeId": 17769,
+              "quantity": 10000
+            }
+          ],
+          "material": {
+            "me": 0,
+            "structureE4": 10000,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "time": {
+            "te": 0,
+            "skillsE4": [
+              8000
+            ],
+            "structureE4": 7500,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "seconds": 324000,
+          "facility": "reactions",
+          "needs": [
+            {
+              "node": "4312:1",
+              "through": 0
+            }
+          ],
+          "start": 9884,
+          "end": 333884
+        },
+        {
+          "id": "17960:11:1",
+          "typeId": 17960,
+          "activity": 11,
+          "blueprintTypeId": 46184,
+          "runs": 50,
+          "me": 0,
+          "te": 0,
+          "inputs": [
+            {
+              "typeId": 4312,
+              "quantity": 250
+            },
+            {
+              "typeId": 16643,
+              "quantity": 5000
+            },
+            {
+              "typeId": 16652,
+              "quantity": 5000
+            }
+          ],
+          "outputs": [
+            {
+              "typeId": 17960,
+              "quantity": 10000
+            }
+          ],
+          "material": {
+            "me": 0,
+            "structureE4": 10000,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "time": {
+            "te": 0,
+            "skillsE4": [
+              8000
+            ],
+            "structureE4": 7500,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "seconds": 324000,
+          "facility": "reactions",
+          "needs": [
+            {
+              "node": "4312:1",
+              "through": 0
+            }
+          ],
+          "start": 9884,
+          "end": 333884
+        },
+        {
+          "id": "4312:1:1",
+          "typeId": 4312,
+          "activity": 1,
+          "blueprintTypeId": 4313,
+          "runs": 19,
+          "me": 0,
+          "te": 0,
+          "inputs": [
+            {
+              "typeId": 44,
+              "quantity": 76
+            },
+            {
+              "typeId": 3683,
+              "quantity": 414
+            },
+            {
+              "typeId": 3689,
+              "quantity": 76
+            },
+            {
+              "typeId": 9832,
+              "quantity": 170
+            },
+            {
+              "typeId": 9848,
+              "quantity": 19
+            },
+            {
+              "typeId": 16272,
+              "quantity": 3198
+            },
+            {
+              "typeId": 16273,
+              "quantity": 6584
+            },
+            {
+              "typeId": 16275,
+              "quantity": 377
+            },
+            {
+              "typeId": 17887,
+              "quantity": 8465
+            }
+          ],
+          "outputs": [
+            {
+              "typeId": 4312,
+              "quantity": 760
+            }
+          ],
+          "material": {
+            "me": 0,
+            "structureE4": 9900,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "time": {
+            "te": 0,
+            "skillsE4": [
+              8000,
+              8500
+            ],
+            "structureE4": 8500,
+            "securityE4": 10000,
+            "rigs": [],
+            "rigOverlap": "multiply",
+            "rigFactorsE10": []
+          },
+          "seconds": 9884,
+          "facility": "manufacturing",
+          "needs": [],
+          "start": 0,
+          "end": 9884
+        }
+      ],
+      "buyList": [
+        {
+          "typeId": 44,
+          "quantity": 76
+        },
+        {
+          "typeId": 3683,
+          "quantity": 414
+        },
+        {
+          "typeId": 3689,
+          "quantity": 76
+        },
+        {
+          "typeId": 9832,
+          "quantity": 170
+        },
+        {
+          "typeId": 9848,
+          "quantity": 19
+        },
+        {
+          "typeId": 16272,
+          "quantity": 3198
+        },
+        {
+          "typeId": 16273,
+          "quantity": 6584
+        },
+        {
+          "typeId": 16274,
+          "quantity": 8465
+        },
+        {
+          "typeId": 16275,
+          "quantity": 377
+        },
+        {
+          "typeId": 16643,
+          "quantity": 10000
+        },
+        {
+          "typeId": 16647,
+          "quantity": 5000
+        },
+        {
+          "typeId": 16652,
+          "quantity": 5000
+        }
+      ],
+      "surplus": [
+        {
+          "typeId": 4247,
+          "quantity": 10
+        },
+        {
+          "typeId": 4312,
+          "quantity": 10
+        }
+      ],
+      "haulList": [
+        {
+          "typeId": 4247,
+          "from": 1040000000001,
+          "to": 1040000000002,
+          "quantity": 750,
+          "volumeE4": 37500000
+        },
+        {
+          "typeId": 4312,
+          "from": 1040000000001,
+          "to": 1040000000002,
+          "quantity": 750,
+          "volumeE4": 37500000
+        }
+      ],
+      "totals": {
+        "jobs": 7,
+        "manufacturingRuns": 38,
+        "reactionRuns": 300,
+        "schematicCycles": 0,
+        "inventionAttempts": 0,
+        "incomplete": false
+      },
+      "warnings": [
+        {
+          "code": "rule_unverified",
+          "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+          "severity": "warn"
+        },
+        {
+          "code": "rule_unverified",
+          "detail": "research_table: research time is base time x (table[to] - table[from]) / table[1], table [105 250 595 1414 3360 8000 19000 45255 107700 256000]; source: UNVERIFIED: EVE University wiki / EVE Ref published table, not in the SDE",
+          "severity": "warn"
+        },
+        {
+          "code": "rule_unverified",
+          "detail": "time_rounding: job seconds round ceil",
+          "severity": "warn"
+        }
+      ],
+      "suggestions": [
+        {
+          "kind": "me_research",
+          "blueprintTypeId": 4313,
+          "activity": 4,
+          "source": "assumed",
+          "fromLevel": 0,
+          "toLevel": 10,
+          "seconds": 416160,
+          "materialSaved": [
+            {
+              "typeId": 44,
+              "quantity": 8
+            },
+            {
+              "typeId": 3683,
+              "quantity": 41
+            },
+            {
+              "typeId": 3689,
+              "quantity": 8
+            },
+            {
+              "typeId": 9832,
+              "quantity": 17
+            },
+            {
+              "typeId": 16272,
+              "quantity": 320
+            },
+            {
+              "typeId": 16273,
+              "quantity": 658
+            },
+            {
+              "typeId": 16275,
+              "quantity": 38
+            },
+            {
+              "typeId": 17887,
+              "quantity": 846
+            }
+          ]
+        },
+        {
+          "kind": "me_research",
+          "blueprintTypeId": 4315,
+          "activity": 4,
+          "source": "assumed",
+          "fromLevel": 0,
+          "toLevel": 10,
+          "seconds": 416160,
+          "materialSaved": [
+            {
+              "typeId": 44,
+              "quantity": 8
+            },
+            {
+              "typeId": 3683,
+              "quantity": 41
+            },
+            {
+              "typeId": 3689,
+              "quantity": 8
+            },
+            {
+              "typeId": 9832,
+              "quantity": 17
+            },
+            {
+              "typeId": 16272,
+              "quantity": 320
+            },
+            {
+              "typeId": 16273,
+              "quantity": 658
+            },
+            {
+              "typeId": 16274,
+              "quantity": 846
+            },
+            {
+              "typeId": 16275,
+              "quantity": 38
+            }
+          ]
+        }
+      ],
+      "makespan": 981884,
+      "criticalPath": [
+        "4312:1:1",
+        "16663:11:1",
+        "17317:11:1"
+      ],
+      "slotLoad": {
+        "manufacturing": [
+          {
+            "time": 0,
+            "running": 2
+          },
+          {
+            "time": 9884,
+            "running": 0
+          }
+        ],
+        "reactions": [
+          {
+            "time": 9884,
+            "running": 4
+          },
+          {
+            "time": 333884,
+            "running": 1
+          },
+          {
+            "time": 981884,
+            "running": 0
+          }
+        ]
+      },
+      "slotPeak": {
+        "manufacturing": 2,
+        "reactions": 4
+      },
+      "stockTaken": [
+        {
+          "typeId": 44,
+          "place": 1040000000001,
+          "quantity": 76
+        },
+        {
+          "typeId": 3683,
+          "place": 1040000000001,
+          "quantity": 414
+        },
+        {
+          "typeId": 3689,
+          "place": 1040000000001,
+          "quantity": 76
+        },
+        {
+          "typeId": 9832,
+          "place": 1040000000001,
+          "quantity": 170
+        },
+        {
+          "typeId": 9848,
+          "place": 1040000000001,
+          "quantity": 19
+        },
+        {
+          "typeId": 16272,
+          "place": 1040000000001,
+          "quantity": 3198
+        },
+        {
+          "typeId": 16273,
+          "place": 1040000000001,
+          "quantity": 6584
+        },
+        {
+          "typeId": 16275,
+          "place": 1040000000001,
+          "quantity": 377
+        },
+        {
+          "typeId": 17887,
+          "place": 1040000000001,
+          "quantity": 8465
+        },
+        {
+          "typeId": 16646,
+          "place": 1040000000002,
+          "quantity": 5000
+        },
+        {
+          "typeId": 16650,
+          "place": 1040000000002,
+          "quantity": 5000
+        },
+        {
+          "typeId": 16651,
+          "place": 1040000000002,
+          "quantity": 5000
+        },
+        {
+          "typeId": 16653,
+          "place": 1040000000002,
+          "quantity": 5000
+        }
+      ],
+      "frozen": {
+        "attempts": {},
+        "runCaps": {
+          "16663:11": [
+            50
+          ],
+          "16668:11": [
+            50
+          ],
+          "17317:11": [
+            100
+          ],
+          "17769:11": [
+            50
+          ],
+          "17960:11": [
+            50
+          ],
+          "4247:1": [
+            19
+          ],
+          "4312:1": [
+            19
+          ]
+        },
+        "blueprints": {}
+      }
+    },
+    "jobs": [
+      {
+        "id": "17317:11:1",
+        "state": "planned",
+        "slack": 0,
+        "critical": true,
+        "short": [
+          {
+            "typeId": 4247,
+            "quantity": 500
+          },
+          {
+            "typeId": 16663,
+            "quantity": 10000
+          },
+          {
+            "typeId": 16668,
+            "quantity": 10000
+          },
+          {
+            "typeId": 17769,
+            "quantity": 10000
+          },
+          {
+            "typeId": 17960,
+            "quantity": 10000
+          }
+        ]
+      },
+      {
+        "id": "16663:11:1",
+        "state": "planned",
+        "slack": 0,
+        "critical": true,
+        "short": [
+          {
+            "typeId": 4312,
+            "quantity": 250
+          },
+          {
+            "typeId": 16643,
+            "quantity": 5000
+          },
+          {
+            "typeId": 16647,
+            "quantity": 5000
+          }
+        ]
+      },
+      {
+        "id": "16668:11:1",
+        "state": "planned",
+        "slack": 0,
+        "short": [
+          {
+            "typeId": 4247,
+            "quantity": 250
+          }
+        ]
+      },
+      {
+        "id": "4247:1:1",
+        "state": "planned",
+        "slack": 0,
+        "short": [
+          {
+            "typeId": 16274,
+            "quantity": 8465
+          }
+        ]
+      },
+      {
+        "id": "17769:11:1",
+        "state": "planned",
+        "slack": 0,
+        "short": [
+          {
+            "typeId": 4312,
+            "quantity": 250
+          }
+        ]
+      },
+      {
+        "id": "17960:11:1",
+        "state": "planned",
+        "slack": 0,
+        "short": [
+          {
+            "typeId": 4312,
+            "quantity": 250
+          },
+          {
+            "typeId": 16643,
+            "quantity": 5000
+          },
+          {
+            "typeId": 16652,
+            "quantity": 5000
+          }
+        ]
+      },
+      {
+        "id": "4312:1:1",
+        "state": "planned",
+        "slack": 0,
+        "critical": true,
+        "short": [
+          {
+            "typeId": 44,
+            "quantity": 76
+          },
+          {
+            "typeId": 3683,
+            "quantity": 414
+          },
+          {
+            "typeId": 3689,
+            "quantity": 76
+          },
+          {
+            "typeId": 9832,
+            "quantity": 170
+          },
+          {
+            "typeId": 9848,
+            "quantity": 19
+          },
+          {
+            "typeId": 16272,
+            "quantity": 3198
+          },
+          {
+            "typeId": 16273,
+            "quantity": 6584
+          },
+          {
+            "typeId": 16275,
+            "quantity": 377
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "kind": "buy",
+        "step": "buy:44",
+        "typeId": 44,
+        "quantity": 76,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:3683",
+        "typeId": 3683,
+        "quantity": 414,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:3689",
+        "typeId": 3689,
+        "quantity": 76,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:9832",
+        "typeId": 9832,
+        "quantity": 170,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:9848",
+        "typeId": 9848,
+        "quantity": 19,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16272",
+        "typeId": 16272,
+        "quantity": 3198,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16273",
+        "typeId": 16273,
+        "quantity": 6584,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16274",
+        "typeId": 16274,
+        "quantity": 8465,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16275",
+        "typeId": 16275,
+        "quantity": 377,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16643",
+        "typeId": 16643,
+        "quantity": 10000,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16647",
+        "typeId": 16647,
+        "quantity": 5000,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16652",
+        "typeId": 16652,
+        "quantity": 5000,
+        "state": "planned"
+      },
+      {
+        "kind": "haul",
+        "step": "haul:4247:1040000000001:1040000000002",
+        "typeId": 4247,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "state": "planned"
+      },
+      {
+        "kind": "haul",
+        "step": "haul:4312:1040000000001:1040000000002",
+        "typeId": 4312,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "state": "planned"
+      }
+    ],
+    "next": [
+      {
+        "kind": "haul",
+        "typeId": 4247,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "action": "haul",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "haul",
+        "typeId": 4312,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "action": "haul",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 44,
+        "quantity": 76,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 3683,
+        "quantity": 414,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 3689,
+        "quantity": 76,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 9832,
+        "quantity": 170,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 9848,
+        "quantity": 19,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16272,
+        "quantity": 3198,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16273,
+        "quantity": 6584,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16274,
+        "quantity": 8465,
+        "action": "buy",
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16275,
+        "quantity": 377,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16643,
+        "quantity": 10000,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16647,
+        "quantity": 5000,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16652,
+        "quantity": 5000,
+        "action": "buy",
+        "slack": 0
+      }
+    ],
+    "record": [],
+    "ask": [],
+    "insideJobs": [],
+    "drift": [],
+    "claimsOpen": [
+      {
+        "typeId": 44,
+        "place": 1040000000001,
+        "quantity": 76
+      },
+      {
+        "typeId": 3683,
+        "place": 1040000000001,
+        "quantity": 414
+      },
+      {
+        "typeId": 3689,
+        "place": 1040000000001,
+        "quantity": 76
+      },
+      {
+        "typeId": 9832,
+        "place": 1040000000001,
+        "quantity": 170
+      },
+      {
+        "typeId": 9848,
+        "place": 1040000000001,
+        "quantity": 19
+      },
+      {
+        "typeId": 16272,
+        "place": 1040000000001,
+        "quantity": 3198
+      },
+      {
+        "typeId": 16273,
+        "place": 1040000000001,
+        "quantity": 6584
+      },
+      {
+        "typeId": 16275,
+        "place": 1040000000001,
+        "quantity": 377
+      },
+      {
+        "typeId": 17887,
+        "place": 1040000000001,
+        "quantity": 8465
+      },
+      {
+        "typeId": 16646,
+        "place": 1040000000002,
+        "quantity": 5000
+      },
+      {
+        "typeId": 16650,
+        "place": 1040000000002,
+        "quantity": 5000
+      },
+      {
+        "typeId": 16651,
+        "place": 1040000000002,
+        "quantity": 5000
+      },
+      {
+        "typeId": 16653,
+        "place": 1040000000002,
+        "quantity": 5000
+      }
+    ],
+    "schedule": {
+      "makespan": 981884,
+      "criticalPath": [
+        "4312:1:1",
+        "16663:11:1",
+        "17317:11:1"
+      ]
+    },
+    "warnings": [
+      {
+        "code": "rule_unverified",
+        "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+        "severity": "warn"
+      },
+      {
+        "code": "rule_unverified",
+        "detail": "research_table: research time is base time x (table[to] - table[from]) / table[1], table [105 250 595 1414 3360 8000 19000 45255 107700 256000]; source: UNVERIFIED: EVE University wiki / EVE Ref published table, not in the SDE",
+        "severity": "warn"
+      },
+      {
+        "code": "rule_unverified",
+        "detail": "time_rounding: job seconds round ceil",
+        "severity": "warn"
+      }
+    ],
+    "stockAsOf": 1800000000000,
+    "jobsAsOf": 1800000600000
+  },
+  "midProgress": {
+    "ask": [],
+    "claimsOpen": [
+      {
+        "typeId": 16646,
+        "place": 1040000000002,
+        "quantity": 5000
+      },
+      {
+        "typeId": 16650,
+        "place": 1040000000002,
+        "quantity": 5000
+      },
+      {
+        "typeId": 16651,
+        "place": 1040000000002,
+        "quantity": 5000
+      },
+      {
+        "typeId": 16653,
+        "place": 1040000000002,
+        "quantity": 5000
+      }
+    ],
+    "drift": [],
+    "engineVersion": "2.0.0",
+    "insideJobs": [],
+    "jobs": [
+      {
+        "id": "17317:11:1",
+        "state": "planned",
+        "slack": 0,
+        "critical": true,
+        "short": [
+          {
+            "typeId": 4247,
+            "quantity": 500
+          },
+          {
+            "typeId": 16663,
+            "quantity": 10000
+          },
+          {
+            "typeId": 16668,
+            "quantity": 10000
+          },
+          {
+            "typeId": 17769,
+            "quantity": 10000
+          },
+          {
+            "typeId": 17960,
+            "quantity": 10000
+          }
+        ]
+      },
+      {
+        "id": "16663:11:1",
+        "state": "planned",
+        "slack": 0,
+        "critical": true,
+        "short": [
+          {
+            "typeId": 4312,
+            "quantity": 250
+          },
+          {
+            "typeId": 16643,
+            "quantity": 5000
+          },
+          {
+            "typeId": 16647,
+            "quantity": 5000
+          }
+        ]
+      },
+      {
+        "id": "16668:11:1",
+        "state": "planned",
+        "slack": 0,
+        "short": [
+          {
+            "typeId": 4247,
+            "quantity": 250
+          }
+        ]
+      },
+      {
+        "id": "4247:1:1",
+        "state": "delivered",
+        "esiJobId": 7000000001,
+        "linkedBy": "match",
+        "slack": 0,
+        "endAt": 1800000120000
+      },
+      {
+        "id": "17769:11:1",
+        "state": "planned",
+        "slack": 0,
+        "short": [
+          {
+            "typeId": 4312,
+            "quantity": 250
+          }
+        ]
+      },
+      {
+        "id": "17960:11:1",
+        "state": "planned",
+        "slack": 0,
+        "short": [
+          {
+            "typeId": 4312,
+            "quantity": 250
+          },
+          {
+            "typeId": 16643,
+            "quantity": 5000
+          },
+          {
+            "typeId": 16652,
+            "quantity": 5000
+          }
+        ]
+      },
+      {
+        "id": "4312:1:1",
+        "state": "ready",
+        "esiJobId": 7000000002,
+        "linkedBy": "match",
+        "slack": 0,
+        "critical": true,
+        "endAt": 1800000240000
+      }
+    ],
+    "jobsAsOf": 1800000600000,
+    "next": [
+      {
+        "kind": "deliver",
+        "jobIds": [
+          "4312:1:1"
+        ],
+        "node": "4312:1",
+        "typeId": 4312,
+        "esiJobIds": [
+          7000000002
+        ],
+        "action": "deliver",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "haul",
+        "typeId": 4247,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "action": "haul",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "haul",
+        "typeId": 4312,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "action": "haul",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16643,
+        "quantity": 10000,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16647,
+        "quantity": 5000,
+        "action": "buy",
+        "critical": true,
+        "slack": 0
+      },
+      {
+        "kind": "buy",
+        "typeId": 16652,
+        "quantity": 5000,
+        "action": "buy",
+        "slack": 0
+      }
+    ],
+    "record": [
+      {
+        "kind": "job_linked",
+        "jobKey": "4247:1:1",
+        "esiJobId": 7000000001,
+        "at": 1800000600000
+      },
+      {
+        "kind": "delivered_seen",
+        "jobKey": "4247:1:1",
+        "esiJobId": 7000000001,
+        "at": 1800000600000
+      },
+      {
+        "kind": "job_linked",
+        "jobKey": "4312:1:1",
+        "esiJobId": 7000000002,
+        "at": 1800000600000
+      }
+    ],
+    "rev": 1,
+    "schedule": {
+      "makespan": 972000,
+      "criticalPath": [
+        "4312:1:1",
+        "16663:11:1",
+        "17317:11:1"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "buy",
+        "step": "buy:44",
+        "typeId": 44,
+        "quantity": 76,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:3683",
+        "typeId": 3683,
+        "quantity": 414,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:3689",
+        "typeId": 3689,
+        "quantity": 76,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:9832",
+        "typeId": 9832,
+        "quantity": 170,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:9848",
+        "typeId": 9848,
+        "quantity": 19,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16272",
+        "typeId": 16272,
+        "quantity": 3198,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16273",
+        "typeId": 16273,
+        "quantity": 6584,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16274",
+        "typeId": 16274,
+        "quantity": 8465,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16275",
+        "typeId": 16275,
+        "quantity": 377,
+        "state": "planned",
+        "hint": "looks_done"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16643",
+        "typeId": 16643,
+        "quantity": 10000,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16647",
+        "typeId": 16647,
+        "quantity": 5000,
+        "state": "planned"
+      },
+      {
+        "kind": "buy",
+        "step": "buy:16652",
+        "typeId": 16652,
+        "quantity": 5000,
+        "state": "planned"
+      },
+      {
+        "kind": "haul",
+        "step": "haul:4247:1040000000001:1040000000002",
+        "typeId": 4247,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "state": "planned"
+      },
+      {
+        "kind": "haul",
+        "step": "haul:4312:1040000000001:1040000000002",
+        "typeId": 4312,
+        "quantity": 750,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "state": "planned"
+      }
+    ],
+    "stockAsOf": 1800000000000,
+    "warnings": [
+      {
+        "code": "rule_unverified",
+        "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+        "severity": "warn"
+      },
+      {
+        "code": "rule_unverified",
+        "detail": "research_table: research time is base time x (table[to] - table[from]) / table[1], table [105 250 595 1414 3360 8000 19000 45255 107700 256000]; source: UNVERIFIED: EVE University wiki / EVE Ref published table, not in the SDE",
+        "severity": "warn"
+      },
+      {
+        "code": "rule_unverified",
+        "detail": "time_rounding: job seconds round ceil",
+        "severity": "warn"
+      }
+    ]
+  }
+}
