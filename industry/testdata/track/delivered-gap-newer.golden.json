@@ -328,7 +328,13 @@
   ],
   "ask": [],
   "insideJobs": [],
-  "drift": [],
+  "drift": [
+    {
+      "node": "1002:1",
+      "basisRuns": 0,
+      "liveRuns": 10
+    }
+  ],
   "claimsOpen": [
     {
       "typeId": 3001,
@@ -341,6 +347,11 @@
     "criticalPath": []
   },
   "warnings": [
+    {
+      "code": "replan_suggested",
+      "detail": "1 nodes differ from the live plan; action replan",
+      "severity": "warn"
+    },
     {
       "code": "rule_unverified",
       "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",

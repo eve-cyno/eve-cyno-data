@@ -311,7 +311,13 @@
   ],
   "ask": [],
   "insideJobs": [],
-  "drift": [],
+  "drift": [
+    {
+      "node": "1002:1",
+      "basisRuns": 10,
+      "liveRuns": 0
+    }
+  ],
   "claimsOpen": [
     {
       "typeId": 3001,
@@ -330,6 +336,11 @@
       "jobId": "1002:1:1",
       "detail": "row 20 runs, plan 10",
       "severity": "info"
+    },
+    {
+      "code": "replan_suggested",
+      "detail": "1 nodes differ from the live plan; action replan",
+      "severity": "warn"
     },
     {
       "code": "rule_unverified",

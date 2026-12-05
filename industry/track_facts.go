@@ -247,11 +247,14 @@ func linkedWIP(jobs []PlanJob, f foldedFacts) map[string]WIPEntry {
 	return out
 }
 
-// trackPlans is the basis plan and the drift plan of a Track call with the
-// links the facts and the matching made.
+// trackPlans is the basis plan and the drift plan (info.Live) of a Track
+// call with the links the facts and the matching made.
 func trackPlans(d *Data, in TrackInput) (*PlanResult, basisInfo, error) {
-	plan, info, _, _, err := trackFold(d, in)
-	return plan, info, err
+	r, err := trackCore(d, in)
+	if err != nil {
+		return nil, basisInfo{}, err
+	}
+	return r.plan, r.info, nil
 }
 
 // trackFold plans the basis with no link, folds the facts over its list,
@@ -260,8 +263,8 @@ func trackPlans(d *Data, in TrackInput) (*PlanResult, basisInfo, error) {
 // fallback) the basis plan reads it too, so the linked jobs leave its job
 // list and become WIP. info.Jobs is the list the facts and the matching
 // worked on (pass 1) and info.KeyOf maps the re-planned jobs to its keys;
-// the returned plan carries those keys (relabelPlan). info.Live, the drift
-// plan, is planned once here, on the linked WIP.
+// the returned plan carries those keys (relabelPlan). info.Live stays nil:
+// the drift plan needs the netting (trackCore).
 func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, trackMatch, error) {
 	plan, info, err := trackBasis(d, in, nil)
 	if err != nil {
@@ -284,10 +287,6 @@ func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, tra
 		}
 		info.Jobs, info.KeyOf = pass1, passKeys(pass1, plan.Jobs, linked)
 		relabelPlan(plan, pass1, info.KeyOf)
-	}
-	info.Live, err = livePlan(d, in, linked)
-	if err != nil {
-		return nil, info, f, m, err
 	}
 	return plan, info, f, m, nil
 }

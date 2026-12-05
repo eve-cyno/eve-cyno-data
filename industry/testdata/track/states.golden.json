@@ -737,6 +737,13 @@
   },
   "warnings": [
     {
+      "code": "drift_deferred",
+      "typeId": 1001,
+      "node": "1001:1",
+      "detail": "an open ask on the node",
+      "severity": "info"
+    },
+    {
       "code": "linked_job_missing",
       "typeId": 1001,
       "jobId": "1001:1:8",

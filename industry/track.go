@@ -24,26 +24,18 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	if len(in.Snapshots.WIP) > 0 {
 		warns.add("track_wip_ignored", 0, "", "snapshots.wip is not read by Track: the basis carries the revision's units and the live job rows give the rest")
 	}
-	// The links come from the facts and the job matching (T5).
-	plan, info, folded, match, err := trackFold(d, in)
+	// The links come from the facts and the job matching (T5); the netting
+	// fills the open states (rows 5-7) and the drift plan follows (T8).
+	r, err := trackCore(d, in)
 	if err != nil {
 		return nil, err
 	}
-	for _, i := range folded.Ignored {
+	plan, info, match, states, net := r.plan, r.info, r.match, r.states, r.net
+	for _, i := range r.folded.Ignored {
 		warns.add("fact_ignored", 0, "", "fact "+strconv.Itoa(i))
 	}
-	states := jobStates(info.Jobs, match.Links, folded, in.Jobs, in.Now)
-	rows := make(map[int64]*TrackJob, len(in.Jobs))
-	for i := range in.Jobs {
-		rows[in.Jobs[i].JobID] = &in.Jobs[i]
-	}
-	// The netting fills the open states (rows 5-7). In the fallback the buy
-	// and haul lists are the re-planned ones, as the fold read them.
-	net := netJobs(netCtx{
-		in: &in, jobs: info.Jobs, states: states.States, buy: plan.BuyList, haul: plan.HaulList,
-		warns: plan.Warnings, links: match.Links, facts: folded, rows: rows,
-	})
-	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings, states.Warnings, net.Warnings} {
+	drifts, dws := drift(info.Jobs, states.States, match.Links, plan, r.live, match.Asks, match.UnmatchedNodes)
+	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings, states.Warnings, net.Warnings, dws} {
 		for _, w := range ws {
 			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
 		}
@@ -58,7 +50,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		Record:        trackRecords(info.Jobs, match.Records, states.Records),
 		Ask:           nonNil(match.Asks),
 		InsideJobs:    []TrackInside{},
-		Drift:         []TrackDrift{},
+		Drift:         drifts,
 		ClaimsOpen:    net.ClaimsOpen,
 		Schedule:      TrackSchedule{CriticalPath: []string{}},
 		Warnings:      warns.sorted(),

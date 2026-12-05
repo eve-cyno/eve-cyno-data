@@ -14,10 +14,11 @@ type basisInfo struct {
 	// Missing is a revision with no basis (written before 2.1.0): the basis
 	// plan is the fallback on the live stock and the linked WIP.
 	Missing bool
-	// Live is the drift plan (10.3): the revision's input on the live stock
-	// and the linked WIP, with no frozen decisions and without the decisions
-	// the defaults took, so a node the user never chose follows the live data.
-	// trackFold sets it once the links are known; trackBasis leaves it nil.
+	// Live is the drift plan (10.3, ruling C1): the revision's input on the
+	// netted live stock and the project's own WIP, with no frozen decisions and
+	// without the decisions the defaults took, so a node the user never chose
+	// follows the live data. trackCore sets it (livePlanOn); trackBasis and
+	// trackFold leave it nil.
 	Live *PlanResult
 	// Warnings are the basis warnings: basis_missing, claims_not_ticked and
 	// claim_beyond_demand.
@@ -144,7 +145,7 @@ func nodeOfJob(id string) string {
 // input with the revision's frozen decisions, the claims as the only stock
 // and the carried units as done WIP, on the live blueprints, prices, indices,
 // skills and slots. linked is the WIP of the jobs the project linked; only
-// the fallback and the drift plan read it.
+// the fallback reads it.
 func trackBasis(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult, basisInfo, error) {
 	var info basisInfo
 	warns := warnSet{}
@@ -170,20 +171,6 @@ func trackBasis(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult
 
 	info.Warnings = warns.sorted()
 	return plan, info, nil
-}
-
-// livePlan is the drift plan (basisInfo.Live): the revision's input with no
-// frozen decisions and without the defaults' decisions, on the live snapshot
-// and the linked WIP.
-func livePlan(d *Data, in TrackInput, linked map[string]WIPEntry) (*PlanResult, error) {
-	lin := copyPlanInput(in.Input)
-	lin.Frozen = nil
-	for k, dc := range lin.Decisions {
-		if dc.DecidedBy == "default" {
-			delete(lin.Decisions, k)
-		}
-	}
-	return Plan(d, lin, liveSnapshots(in, linked))
 }
 
 // claimWarnings checks the claims against the basis plan, whose stockTaken

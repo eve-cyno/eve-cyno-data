@@ -572,6 +572,14 @@ var warningSeverity = map[string]string{
 	// run, rounded down) to the row's runs. The detail is
 	// "row <runs> runs, plan <runs>".
 	"job_runs_differ": SeverityInfo,
+	// a Track call whose drift plan (live stock, own WIP, no default
+	// decisions) differs from the basis in the open runs of a node (plan 3.5):
+	// the action is a replan. Track only reports it; one warning per call.
+	"replan_suggested": SeverityWarn,
+	// a node whose drift Track does not report because the drift plan cannot
+	// see all of it: an open ask, an unmatched running row, or a linked
+	// research, copy or invention job. The detail is the reason.
+	"drift_deferred": SeverityInfo,
 }
 
 func (w warnSet) sorted() []PlanWarning {

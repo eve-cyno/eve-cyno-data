@@ -708,7 +708,13 @@
   "record": [],
   "ask": [],
   "insideJobs": [],
-  "drift": [],
+  "drift": [
+    {
+      "node": "1001:1",
+      "basisRuns": 360,
+      "liveRuns": 427
+    }
+  ],
   "claimsOpen": [],
   "schedule": {
     "makespan": 0,
@@ -741,6 +747,11 @@
       "jobId": "1001:1:3",
       "detail": "row 10 runs, plan 40",
       "severity": "info"
+    },
+    {
+      "code": "replan_suggested",
+      "detail": "1 nodes differ from the live plan; action replan",
+      "severity": "warn"
     },
     {
       "code": "rule_unverified",

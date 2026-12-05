@@ -17,12 +17,15 @@ type trackLink struct {
 // links and the automatic ones), the job_linked records the plugin appends
 // for the automatic ones, the questions, the unmatched running rows
 // (ascending) and the job_activity_unknown warnings. Links is never nil.
+// UnmatchedNodes is the node key text of each unmatched row (same order):
+// the node of the first job of the list the row fits.
 type trackMatch struct {
-	Links     map[string]trackLink
-	Records   []TrackRecord
-	Asks      []TrackAsk
-	Unmatched []int64
-	Warnings  []PlanWarning
+	Links          map[string]trackLink
+	Records        []TrackRecord
+	Asks           []TrackAsk
+	Unmatched      []int64
+	UnmatchedNodes []string
+	Warnings       []PlanWarning
 }
 
 // trackProduct is the product an ESI job row of a plan job's activity shows
@@ -283,6 +286,7 @@ func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
 			j := &jobs[k]
 			if _, ok := trackProduct(j.Activity); ok && fits(j, r) {
 				out.Unmatched = append(out.Unmatched, r.JobID)
+				out.UnmatchedNodes = append(out.UnmatchedNodes, nodeOfJob(j.ID))
 				break
 			}
 		}
