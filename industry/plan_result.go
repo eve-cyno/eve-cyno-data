@@ -204,8 +204,8 @@ func (t Terms) TimeBlock() PlanTimeTerms {
 // for the producer, whatever the producer's kind. The earliest start of a job
 // is the latest finish over producer jobs 0..Through of all its Needs (a game
 // job starts only when all its inputs are in the hangar), and no earlier than
-// the ReadyAt of the WIP units it takes (delivered units have none). Entries are ordered numerically by type id, then activity (not by
-// string order).
+// the ReadyAt of the WIP units it takes (delivered units have none). Entries
+// are ordered numerically by type id, then activity (not by string order).
 type Need struct {
 	Node    string `json:"node"`
 	Through int    `json:"through"`

@@ -25,9 +25,10 @@ import (
 //   - the makespan is the largest end, and no earlier than the latest
 //     ReadyAt of the WIP units the plan takes (a target or a job).
 //   - the critical path ends at the job with the largest end and walks back
-//     through a prefix job, of any need, that ends exactly at the job's start. A tie,
-//     at the last job and at each step back, goes to the lowest job key: type
-//     id, then activity, then ordinal, each compared as a number.
+//     through the prefix job (of any of its Needs) that ends exactly at the
+//     job's start. A tie, at the last job and at each step back, goes to the
+//     lowest job key: type id, then activity, then ordinal, each compared as a
+//     number.
 //   - the slot load of a family is a step function: one point (Time, Running)
 //     where the number of running jobs changes. Starts and ends at one instant
 //     are applied together, so a job that ends as another starts leaves no

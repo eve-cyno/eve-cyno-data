@@ -124,16 +124,17 @@ func TestPlanSchedulePrefixRegression(t *testing.T) {
 	}
 }
 
-// A consumer of an invention node waits for its last job (through = the last
-// index), whatever the earlier invention jobs took.
+// A consumer of an invention node needs through = the last index, so it waits
+// for the latest end over every invention job of the node: here an earlier,
+// longer job, not the last one.
 func TestScheduleInventionThroughLastJob(t *testing.T) {
 	jobs := []PlanJob{
-		sj(50, 8, 1, 900), sj(50, 8, 2, 900), sj(50, 8, 3, 1000),
+		sj(50, 8, 1, 1200), sj(50, 8, 2, 900), sj(50, 8, 3, 1000),
 		sj(51, 1, 1, 10, Need{"50:8", 2}),
 	}
 	s := runSchedule(jobs, nil)
-	require.Equal(t, int64(1000), s.start[3])
-	require.Equal(t, []string{"50:8:3", "51:1:1"}, idsOf(jobs, s.critical))
+	require.Equal(t, int64(1200), s.start[3])
+	require.Equal(t, []string{"50:8:1", "51:1:1"}, idsOf(jobs, s.critical))
 }
 
 // A chain of three, listed consumer first: the order of the job list does not
