@@ -487,6 +487,10 @@
 //     nothing; with it the Fermionic Condensates reaction diverges from EVE
 //     Ref (673,920 s there, 505,440 s here), and which side is right is open;
 //   - the tie rule HalfUp, the time rounding ceil and the thirty-day rule;
+//   - time rounding: the engine rounds a job time up (ceil), EVE Ref rounds
+//     half up, so the two can differ by 1 s;
+//   - two rigs on one product: the engine multiplies their bonuses (C9), EVE
+//     Ref adds them;
 //   - the invention attempts rule (invention_attempts);
 //   - the freighter, jump freighter and Orca rule of the manufacturing
 //     filter (groups 513, 902 and 941), which follows the filter and warns
