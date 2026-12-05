@@ -646,6 +646,11 @@ var warningSeverity = map[string]string{
 	// a pinned job starts later than its inputs and its startAfter because
 	// its character's pool of the family was full.
 	"pin_slot_conflict": SeverityWarn,
+	// Assist (assist.go): the per-unit trials ran past assistBudget job
+	// placements; the remaining units went to their lowest-id capable character.
+	"assist_budget_exhausted": SeverityInfo,
+	// Assist: the pack has no ReqSkills, so the skill check is skipped.
+	"assist_req_skills_unavailable": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {
