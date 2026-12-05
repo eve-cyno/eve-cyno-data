@@ -306,7 +306,18 @@
   "next": [],
   "record": [],
   "ask": [],
-  "insideJobs": [],
+  "insideJobs": [
+    {
+      "esiJobId": 401,
+      "inputs": [
+        {
+          "typeId": 3001,
+          "quantity": 50
+        }
+      ],
+      "estimate": true
+    }
+  ],
   "drift": [],
   "claimsOpen": [
     {

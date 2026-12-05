@@ -35,7 +35,8 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		warns.add("fact_ignored", 0, "", "fact "+strconv.Itoa(i))
 	}
 	drifts, dws := drift(info.Jobs, states.States, match.Links, plan, r.live, match.Asks, match.UnmatchedNodes)
-	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings, states.Warnings, net.Warnings, dws} {
+	inside, iws := insideJobs(d, in.Jobs, match.Unmatched)
+	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings, states.Warnings, net.Warnings, dws, iws} {
 		for _, w := range ws {
 			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
 		}
@@ -49,7 +50,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		Next:          []TrackNext{},
 		Record:        trackRecords(info.Jobs, match.Records, states.Records),
 		Ask:           nonNil(match.Asks),
-		InsideJobs:    []TrackInside{},
+		InsideJobs:    inside,
 		Drift:         drifts,
 		ClaimsOpen:    net.ClaimsOpen,
 		Schedule:      TrackSchedule{CriticalPath: []string{}},

@@ -11,6 +11,7 @@
   "copy_recipe_missing": "warn",
   "demand_implausible": "blocking",
   "drift_deferred": "info",
+  "estimate_inputs": "info",
   "facility_activity_unsupported": "blocking",
   "facility_place_unknown": "warn",
   "fact_ignored": "warn",

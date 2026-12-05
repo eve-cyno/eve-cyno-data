@@ -820,7 +820,23 @@
     }
   ],
   "ask": [],
-  "insideJobs": [],
+  "insideJobs": [
+    {
+      "esiJobId": 101,
+      "inputs": [
+        {
+          "typeId": 3001,
+          "quantity": 6920
+        }
+      ],
+      "estimate": true
+    },
+    {
+      "esiJobId": 107,
+      "inputs": [],
+      "estimate": true
+    }
+  ],
   "drift": [],
   "claimsOpen": [],
   "schedule": {
@@ -828,6 +844,11 @@
     "criticalPath": []
   },
   "warnings": [
+    {
+      "code": "estimate_inputs",
+      "detail": "job 107 has no runs",
+      "severity": "info"
+    },
     {
       "code": "job_activity_unknown",
       "detail": "job 108",

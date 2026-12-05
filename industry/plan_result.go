@@ -580,6 +580,11 @@ var warningSeverity = map[string]string{
 	// see all of it: an open ask, an unmatched running row, or a linked
 	// research, copy or invention job. The detail is the reason.
 	"drift_deferred": SeverityInfo,
+	// an unmatched running row (insideJobs, plan 3.4) whose blueprint, or
+	// whose recipe for the row's activity, is not in the pack: it is listed
+	// with empty inputs. The detail is "job <ESI job id>". A row with no runs
+	// is warned too ("job <id> has no runs"): its inputs are those of 0 runs.
+	"estimate_inputs": SeverityInfo,
 }
 
 func (w warnSet) sorted() []PlanWarning {
