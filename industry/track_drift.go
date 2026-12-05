@@ -3,6 +3,7 @@ package industry
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 )
@@ -50,7 +51,7 @@ func trackCore(d *Data, in TrackInput) (*trackRun, error) {
 	net := netJobs(nc)
 	snap := liveSnapshots(in, nc.driftWIP(match))
 	snap.Stock = nc.liveStock()
-	live, err := livePlanOn(d, in, snap)
+	live, err := livePlanOn(d, in, snap, info.Jobs)
 	if err != nil {
 		return nil, err
 	}
@@ -60,8 +61,9 @@ func trackCore(d *Data, in TrackInput) (*trackRun, error) {
 
 // livePlanOn is the drift plan on snap: the revision's input with no frozen
 // decisions and without the decisions the defaults took, so a node the user
-// never chose follows the live data.
-func livePlanOn(d *Data, in TrackInput, snap Snapshots) (*PlanResult, error) {
+// never chose follows the live data. Each manufacturing or reaction node
+// with basis jobs is cut as the basis cut it (driftSplits).
+func livePlanOn(d *Data, in TrackInput, snap Snapshots, basisJobs []PlanJob) (*PlanResult, error) {
 	lin := copyPlanInput(in.Input)
 	lin.Frozen = nil
 	for k, dc := range lin.Decisions {
@@ -69,7 +71,46 @@ func livePlanOn(d *Data, in TrackInput, snap Snapshots) (*PlanResult, error) {
 			delete(lin.Decisions, k)
 		}
 	}
+	lin.Splits = driftSplits(lin, basisJobs)
 	return Plan(d, lin, snap)
+}
+
+// driftSplits keeps the drift plan from re-splitting the open runs (C1). A
+// policy that divides the node's runs (Jobs N) gives other job sizes for the
+// runs still open than it gave for the whole node, and ME rounds per job, so
+// a consumer re-split moves its producers' runs. Each manufacturing or
+// reaction node with basis jobs gets its policy with MaxRuns set to its
+// largest basis job's runs and Jobs dropped: Plan cuts greedily (whole caps,
+// then the rest), so any open subset of the basis jobs is cut back into the
+// same sizes. The other caps (thirty days, maxProductionLimit) only tighten
+// and are kept. Splits is a PlanInput field, so Plan is unchanged; the drift
+// plan's input_not_used for a node it no longer builds is never shown.
+func driftSplits(in PlanInput, jobs []PlanJob) map[NodeKey]SplitPolicy {
+	caps := map[NodeKey]int64{}
+	for i := range jobs {
+		j := &jobs[i]
+		if j.Activity != 1 && j.Activity != 11 {
+			continue
+		}
+		k := NodeKey{Type: j.TypeID, Activity: ActivityID(j.Activity)}
+		caps[k] = max(caps[k], j.Runs)
+	}
+	out := maps.Clone(in.Splits)
+	if out == nil {
+		out = map[NodeKey]SplitPolicy{}
+	}
+	for k, c := range caps {
+		if c <= 0 {
+			continue
+		}
+		pol, ok := out[k]
+		if !ok {
+			pol = in.Split
+		}
+		pol.MaxRuns, pol.Jobs = c, 0
+		out[k] = pol
+	}
+	return out
 }
 
 // liveStock is the drift plan's stock: the netting's pool (the stock read
@@ -126,7 +167,10 @@ func rowPlace(r *TrackJob, def int64) int64 {
 // A delivered job's or key's units are delivered (in stock, so Plan does not
 // count them twice) only as far as the live stock still holds them: at a
 // stock place, or at no place when delivered before the stock read. What a
-// later job of the project took from the stock is gone, so it is no WIP. A
+// later job of the project took from the stock is gone, so it is no WIP; the
+// same cap makes an intermediate used outside the project drift. A build
+// target is the exception: Plan never takes one from the stock, so all its
+// units stay done, and only those the stock still holds are delivered. A
 // delivered unit the stock does not show (a place outside stockPlaces, or
 // no place and delivered after the read) is coming at its place.
 func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
@@ -152,11 +196,27 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 		}
 		return n
 	}
+	target := map[int32]bool{}
+	for _, tg := range c.in.Input.Targets {
+		if tg.Goal == "" || tg.Goal == GoalBuild {
+			target[tg.TypeID] = true
+		}
+	}
 	out := map[string]WIPEntry{}
 	put := func(key string, t int32, units int64, r *TrackJob, place int64, delivered bool, at int64) {
 		e := WIPEntry{Done: min(max(0, units), maxDemand), Place: place}
 		switch {
+		case delivered && inStock(place, at) && target[t]:
+			// A build target: Plan never takes one from the stock, so a
+			// delivered target sold or moved out of the stock places is still
+			// made. All its units are done; delivered is what the stock still
+			// shows, so free stock is not counted twice.
+			e.Delivered = held(place, t, e.Done)
 		case delivered && inStock(place, at):
+			// An intermediate (or a keep target): the units count only as far
+			// as the stock still holds them. What is gone was used by a later
+			// job of the project (its own WIP) or outside the project, which
+			// the drift plan must build again.
 			e.Done = held(place, t, e.Done)
 			e.Delivered = e.Done
 		case !delivered:
@@ -235,7 +295,7 @@ func (c *netCtx) otherWIP(m trackMatch, w map[string]WIPEntry) {
 		}
 	}
 	if b := c.in.Revision.Basis; b != nil {
-		for k := range b.Carried {
+		for _, k := range sortedMapKeys(b.Carried) {
 			n := nodeOfJob(k)
 			next[n] = max(next[n], ordinalOf(k))
 		}

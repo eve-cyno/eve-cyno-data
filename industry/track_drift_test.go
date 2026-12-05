@@ -135,18 +135,42 @@ func requireNoDrift(t *testing.T, r *TrackResult, msg string) {
 // drifts, whatever the order of its stock read and its job rows: the live
 // plan's WIP (the linked jobs) and its stock (the read, corrected by the
 // gaps) give back the runs of the jobs still open. A copy its own linked
-// job used up is no drift either, read before or after the start.
+// job used up is no drift either, read before or after the start. It holds
+// for every split policy and ME: the drift plan cuts each node's open runs
+// as the basis did, so per-job ME rounding cannot move a producer's runs.
 func TestTrackDriftOwnClaimsNoDrift(t *testing.T) {
 	d := loadTestPack(t, "mini-track.json")
-	cases := []struct {
+	type c1Case struct {
 		name  string
 		in    PlanInput
 		stock int64
 		bps   []BlueprintSnap
-	}{
+	}
+	base := []c1Case{
 		{"one job per node", c1Input(10), 200, nil},
 		{"several jobs, stock beyond the claims", c1Input(50), 1200, nil},
 		{"one-run copies", c1Input(10), 200, oneRunCopies(2001, 10)},
+	}
+	splits := []struct {
+		name string
+		s    SplitPolicy
+	}{
+		{"maxProductionLimit", SplitPolicy{MaxProductionLimit: true}},
+		{"jobs2", SplitPolicy{Jobs: 2}},
+		{"jobs3", SplitPolicy{Jobs: 3}},
+		{"maxRuns7", SplitPolicy{MaxRuns: 7}},
+	}
+	var cases []c1Case
+	for _, b := range base {
+		for _, sp := range splits {
+			for _, me := range []int64{0, 10} {
+				c := b
+				c.in = copyPlanInput(b.in)
+				c.in.Split, c.in.ME = sp.s, me
+				c.name = b.name + "/" + sp.name + "/me" + strconv.FormatInt(me, 10)
+				cases = append(cases, c)
+			}
+		}
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -186,6 +210,114 @@ func TestTrackDriftOwnClaimsNoDrift(t *testing.T) {
 			}
 		})
 	}
+}
+
+// c1Cut is the Track call of TestTrackDriftOwnClaimsNoDrift's "several jobs"
+// case right after the first delivery of a job of typ, read just after it.
+func c1Cut(t *testing.T, d *Data, typ int32, last bool, goal TargetGoal) TrackInput {
+	t.Helper()
+	in := c1Input(50)
+	in.Targets[0].Goal = goal
+	r, base := revisionOf(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 1200)})
+	base.Revision.CreatedAt = 1000
+	evs := c1Events(r.Jobs)
+	p := -1
+	for i, e := range evs {
+		if e.deliver && r.Jobs[e.job].TypeID == typ && (p < 0 || last) {
+			p = i + 1
+		}
+	}
+	require.Positive(t, p)
+	return c1Track(base, r.Jobs, evs, p, p, nil)
+}
+
+// A delivered build target the user sold or moved out of the stock places is
+// no drift: Plan never takes a build target from the stock, so the drift plan
+// counts the delivered job's units in full whatever the stock holds. The
+// goal "build" spelled out is the same as the default.
+func TestTrackDriftDeliveredTargetGone(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	for _, goal := range []TargetGoal{"", GoalBuild} {
+		in := c1Cut(t, d, 1001, false, goal)
+		got, err := Track(d, in)
+		require.NoError(t, err)
+		requireNoDrift(t, got, "target in stock, goal "+string(goal))
+
+		require.Positive(t, in.Snapshots.Stock[placeA][1001])
+		delete(in.Snapshots.Stock[placeA], 1001)
+		got, err = Track(d, in)
+		require.NoError(t, err)
+		requireNoDrift(t, got, "target sold, goal "+string(goal))
+	}
+}
+
+// A keep target is met from the stock, so a delivered one that left the
+// stock is drift, as for an intermediate.
+func TestTrackDriftDeliveredKeepTargetGone(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in := c1Cut(t, d, 1001, false, GoalKeep)
+	got, err := Track(d, in)
+	require.NoError(t, err)
+	requireNoDrift(t, got, "keep target in stock")
+
+	delete(in.Snapshots.Stock[placeA], 1001)
+	got, err = Track(d, in)
+	require.NoError(t, err)
+	require.NotEmpty(t, got.Drift)
+	require.Equal(t, "1001:1", got.Drift[0].Node)
+}
+
+// A delivered intermediate that something outside the project took from the
+// stock is drift: its job's units count only as far as the stock still holds
+// them, so the drift plan builds them again.
+func TestTrackDriftDeliveredIntermediateGone(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in := c1Cut(t, d, 1002, true, "")
+	got, err := Track(d, in)
+	require.NoError(t, err)
+	requireNoDrift(t, got, "intermediate in stock")
+
+	held := in.Snapshots.Stock[placeA][1002]
+	require.Positive(t, held)
+	in.Snapshots.Stock[placeA][1002] = held - 10
+	got, err = Track(d, in)
+	require.NoError(t, err)
+	require.Len(t, got.Drift, 1)
+	require.Equal(t, "1002:1", got.Drift[0].Node)
+	require.Zero(t, got.Drift[0].BasisRuns)
+	require.Equal(t, int64(10), got.Drift[0].LiveRuns)
+}
+
+// A claim of 1002 in the stock read plus a linked 1002 job delivered after
+// the read is no drift: the drift plan's stock is the read corrected by the
+// gaps (the delivery adds its units), so the delivered units the WIP entry
+// marks as in stock are there beside the claim.
+func TestTrackDriftClaimAndLateDelivery(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	r, tin := revisionOf(t, d, c1Input(30), Snapshots{Stock: map[int64]map[int32]int64{placeA: {3001: 1000, 1002: 10}}})
+	require.Contains(t, r.StockTaken, StockClaim{TypeID: 1002, Place: placeA, Quantity: 10})
+	var j *PlanJob
+	for i := range r.Jobs {
+		if r.Jobs[i].TypeID == 1002 {
+			j = &r.Jobs[i]
+			break
+		}
+	}
+	require.NotNil(t, j)
+	tin.Revision.CreatedAt, tin.Now, tin.StockAsOf = 1000, 10_000, 3000
+	bp, prod, runs, start, done, fac := j.BlueprintTypeID, j.TypeID, j.Runs, int64(2000), int64(4000), int64(placeA)
+	tin.Jobs = []TrackJob{{JobID: 601, Activity: 1, BlueprintTypeID: &bp, ProductTypeID: &prod, Runs: &runs, Status: "delivered",
+		StartAt: &start, EndAt: &done, CompletedAt: &done, FacilityID: &fac, PlaceID: &fac,
+		Holder: "character", OwnerKey: "c1", InstalledByCountedCharacter: true}}
+	tin.Facts = []TrackFact{{ID: "f1", At: 1500, Kind: "job_linked", JobKey: j.ID, ESIJobID: 601}}
+	stock := copyNested(tin.Snapshots.Stock)
+	for _, q := range inputs(j, nil) {
+		stock[placeA][q.TypeID] -= q.Quantity
+	}
+	tin.Snapshots.Stock = stock
+	got, err := Track(d, tin)
+	require.NoError(t, err)
+	requireNoDrift(t, got, "claim and a delivery after the read")
 }
 
 // Units of a claim that another project, or the market, took give drift:
