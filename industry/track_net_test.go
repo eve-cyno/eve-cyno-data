@@ -207,6 +207,41 @@ func TestTrackNetClaimsInvariant(t *testing.T) {
 	}
 }
 
+// TestTrackNetClaimsInvariantTwoPlaces is the same property with two stock
+// places and claims for part of the stock: the jobs run at A, so at A the
+// live stock minus the open claim stays the free 110 as they start, and B,
+// untouched, keeps its 15.
+func TestTrackNetClaimsInvariantTwoPlaces(t *testing.T) {
+	const a, b = int64(netPlace), int64(60008494)
+	base := readNetInput(t, "reservation-short-none")
+	base.Input.Targets[0].Quantity = 10
+	base.Input.StockPlaces = []int64{a, b}
+	base.Revision.Basis.Claims = []industry.StockClaim{{TypeID: 3001, Place: a, Quantity: 150}, {TypeID: 3001, Place: b, Quantity: 25}}
+	for started := 0; started <= 2; started++ {
+		in := base
+		in.Facts = nil
+		in.Jobs = nil
+		stockA := int64(260 - 50*started)
+		in.Snapshots.Stock = map[int64]map[int32]int64{a: {3001: stockA}, b: {3001: 40}}
+		in.StockAsOf = 9_000
+		for k := 0; k < started; k++ {
+			key := []string{"1002:1:1", "1002:1:2"}[k]
+			id := int64(301 + k)
+			in.Facts = append(in.Facts, industry.TrackFact{ID: key, At: 3000, Kind: "job_linked", JobKey: key, ESIJobID: id})
+			in.Jobs = append(in.Jobs, netRow(id, 5000, "active"))
+		}
+		r := runNet(t, in)
+		open := map[int64]int64{}
+		for _, c := range r.ClaimsOpen {
+			if c.TypeID == 3001 {
+				open[c.Place] += c.Quantity
+			}
+		}
+		require.Equal(t, int64(110), stockA-open[a], "%d started, place A", started)
+		require.Equal(t, int64(15), 40-open[b], "%d started, place B", started)
+	}
+}
+
 // TestTrackNetHaulMovesClaim: the job runs at place B, the stock and the
 // claim are at A, the plan hauls 3001 A->B. A done haul moves the open claim
 // by its done quantity (bounded by what is open at A); a job started at B then

@@ -445,10 +445,11 @@ func (c *netCtx) override(j *PlanJob) string {
 }
 
 // reservedAt is what other projects reserved of t at place (all stock
-// places for place 0).
+// places for place 0), a negative value read as 0 (Track rejects one; the
+// floor keeps the netting sound on its own).
 func (c *netCtx) reservedAt(place int64, t int32) int64 {
 	if place != 0 {
-		return c.in.ReservedElsewhere[place][t]
+		return max(0, c.in.ReservedElsewhere[place][t])
 	}
 	var n int64
 	for _, pl := range stockPlaces(c.in.Input) {
@@ -457,8 +458,47 @@ func (c *netCtx) reservedAt(place int64, t int32) int64 {
 	return n
 }
 
+// netDepth is each job's producer depth: 0 for a job whose Needs name no
+// node, else one more than the deepest node it needs (a node with no job of
+// the list counts 0). A Need with Through 0 counts too: the plan covered it
+// otherwise, but the netting may still feed it from the producer.
+func netDepth(jobs []PlanJob) []int {
+	needs := map[string][]string{}
+	for i := range jobs {
+		n := nodeOfJob(jobs[i].ID)
+		for _, nd := range jobs[i].Needs {
+			needs[n] = append(needs[n], nd.Node)
+		}
+	}
+	memo := map[string]int{}
+	var depth func(n string, seen map[string]bool) int
+	depth = func(n string, seen map[string]bool) int {
+		if d, ok := memo[n]; ok {
+			return d
+		}
+		if seen[n] { // a cycle; plan graphs have none
+			return 0
+		}
+		seen[n] = true
+		d := 0
+		for _, m := range needs[n] {
+			d = max(d, 1+depth(m, seen))
+		}
+		delete(seen, n)
+		memo[n] = d
+		return d
+	}
+	out := make([]int, len(jobs))
+	for i := range jobs {
+		out[i] = depth(nodeOfJob(jobs[i].ID), map[string]bool{})
+	}
+	return out
+}
+
 // netJobs runs the netting: it fills the open states (rows 5-7) in
-// schedule order (Start, then job key), the open claims and the overlay.
+// schedule order (Start, then producer depth so a producer is netted before
+// a consumer that starts with it, then job key), the open claims and the
+// overlay.
 // For each open job, first match wins:
 //
 //   - blocked by an override (row 5: node_blocked, no_blueprint), with no
@@ -481,9 +521,10 @@ func netJobs(c netCtx) netOut {
 			order = append(order, i)
 		}
 	}
+	depth := netDepth(c.jobs)
 	slices.SortStableFunc(order, func(a, b int) int {
 		ja, jb := &c.jobs[a], &c.jobs[b]
-		if r := cmp.Compare(ja.Start, jb.Start); r != 0 {
+		if r := cmp.Or(cmp.Compare(ja.Start, jb.Start), cmp.Compare(depth[a], depth[b])); r != 0 {
 			return r
 		}
 		switch {

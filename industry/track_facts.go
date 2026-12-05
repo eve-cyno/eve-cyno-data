@@ -51,8 +51,12 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy 
 	})
 
 	inList := make(map[string]bool, len(jobs))
+	manual := map[string]bool{}
 	for _, j := range jobs {
 		inList[j.ID] = true
+		if j.Facility == "" {
+			manual[j.ID] = true
+		}
 	}
 	for k := range carried {
 		inList[k] = true
@@ -155,14 +159,18 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy 
 				}
 				out.Steps[f.Step] = factMark{State: "done", Quantity: q, At: f.At}
 			case f.JobKey != "":
-				// Any job of the list, not only a PI or manual one as plan
-				// 3.1 rule 5 and 3.3 row 2 say: a step_done_manual on a job
-				// ESI tracks marks it delivered as well (kept; reported as
-				// an open question).
-				if f.Kind == "step_skipped" {
+				// A step_done_manual delivers only a PI or manual job (no
+				// facility, plan 3.1 rule 5 and 3.3 row 2): a job at a
+				// facility, or a basis WIP key, is ESI's to deliver, and a
+				// row ESI no longer lists is delivered by delivered_seen
+				// (rule 7).
+				switch {
+				case f.Kind == "step_skipped":
 					markJob(f.JobKey, factMark{State: "cancelled", At: f.At})
-				} else {
+				case manual[f.JobKey]:
 					markJob(f.JobKey, factMark{State: "delivered", At: f.At})
+				default:
+					ignored[i] = true
 				}
 			case f.Kind == "step_skipped" && f.NodeKey != "":
 				var nk NodeKey

@@ -316,6 +316,16 @@ func TestFoldCarriedKeys(t *testing.T) {
 	f := foldFacts(fs, nil, map[string]int64{"1003:1:1": 7}, nil, nil)
 	require.Equal(t, map[string]int64{"1003:1:1": 5}, f.Links)
 	require.Equal(t, []int{1}, f.Ignored)
+
+	// A basis WIP key is no PI or manual job of the list: step_done_manual
+	// on it is ignored; delivered_seen still delivers it.
+	fs = []TrackFact{
+		{ID: "a", At: 1, Kind: "step_done_manual", JobKey: "1003:1:1"},
+		{ID: "b", At: 2, Kind: "delivered_seen", JobKey: "1003:1:1"},
+	}
+	f = foldFacts(fs, nil, map[string]int64{"1003:1:1": 7}, nil, nil)
+	require.Equal(t, map[string]factMark{"1003:1:1": {State: "delivered", At: 2}}, f.Jobs)
+	require.Equal(t, []int{0}, f.Ignored)
 }
 
 // netJob is a manufacturing job of 1002 at facility fac needing need of 3001.
@@ -405,6 +415,42 @@ func TestNetRunsDifferSkipsCancelled(t *testing.T) {
 	require.Empty(t, c.runsDiffer())
 	c.states[0].State = "running"
 	require.Len(t, c.runsDiffer(), 1)
+}
+
+// TestNetReservedAtFloor: a negative reservation counts as 0 at a stock
+// place, as it does summed for place 0.
+func TestNetReservedAtFloor(t *testing.T) {
+	c := netBase(nil)
+	c.in.ReservedElsewhere = map[int64]map[int32]int64{100: {3001: -5}, 200: {3001: 4}}
+	require.Zero(t, c.reservedAt(100, 3001))
+	require.Equal(t, int64(4), c.reservedAt(200, 3001))
+	require.Equal(t, int64(4), c.reservedAt(0, 3001))
+}
+
+// TestNetProducerBeforeConsumerOnTie: a producer and its consumer with the
+// same Start (a zero-second producer, or a need the plan covered from stock)
+// are netted producer first, whatever their job keys: the consumer then sees
+// the producer's outputs pending and is planned, not input_short. Here the
+// consumer's key (1002) sorts before the producer's (2001).
+func TestNetProducerBeforeConsumerOnTie(t *testing.T) {
+	prod := PlanJob{
+		ID: "2001:1:1", TypeID: 2001, Activity: 1, BlueprintTypeID: 2201, Runs: 1, Facility: "manufacturing",
+		Inputs: []PlanQty{{TypeID: 3001, Quantity: 10}}, Outputs: []PlanQty{{TypeID: 2001, Quantity: 5}},
+	}
+	cons := PlanJob{
+		ID: "1002:1:1", TypeID: 1002, Activity: 1, BlueprintTypeID: 2002, Runs: 1, Facility: "manufacturing",
+		Inputs: []PlanQty{{TypeID: 2001, Quantity: 5}}, Outputs: []PlanQty{{TypeID: 1002, Quantity: 1}},
+		Needs: []Need{{Node: "2001:1", Through: 1}},
+	}
+	for _, jobs := range [][]PlanJob{{cons, prod}, {prod, cons}} {
+		c := netBase(map[int64]map[int32]int64{100: {3001: 10}}, jobs...)
+		netJobs(c)
+		got := map[string]string{}
+		for _, s := range c.states {
+			got[s.ID] = s.State
+		}
+		require.Equal(t, map[string]string{"2001:1:1": "materials_ready", "1002:1:1": "planned"}, got)
+	}
 }
 
 // TestNetPoolTake: a job with no place draws from place 0 first, then the

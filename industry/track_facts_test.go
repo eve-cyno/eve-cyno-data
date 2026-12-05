@@ -10,12 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The basis list of the fold tests: two jobs of node 1001:1, one of 2001:1,
-// one buy step and one haul step.
+// The basis list of the fold tests: two jobs of node 1001:1 at a facility
+// (jobs ESI tracks), one manual job of 2001:1 (no facility), one buy step and
+// one haul step.
 var (
 	foldJobs = []PlanJob{
-		{ID: "1001:1:1", TypeID: 1001, Activity: 1, Outputs: []PlanQty{{TypeID: 1001, Quantity: 40}}},
-		{ID: "1001:1:2", TypeID: 1001, Activity: 1, Outputs: []PlanQty{{TypeID: 1001, Quantity: 7}}},
+		{ID: "1001:1:1", TypeID: 1001, Activity: 1, Facility: "manufacturing", Outputs: []PlanQty{{TypeID: 1001, Quantity: 40}}},
+		{ID: "1001:1:2", TypeID: 1001, Activity: 1, Facility: "manufacturing", Outputs: []PlanQty{{TypeID: 1001, Quantity: 7}}},
 		{ID: "2001:1:1", TypeID: 2001, Activity: 1, Outputs: []PlanQty{{TypeID: 2001, Quantity: 3}}},
 	}
 	foldBuy      = []BuyItem{{TypeID: 3001, Quantity: 100}}
@@ -151,7 +152,9 @@ func TestTrackFactsRule4Unlinked(t *testing.T) {
 }
 
 // Rule 5: step_done_manual with step marks the step done (the quantity
-// given, else the step's), with jobKey the job delivered.
+// given, else the step's), with jobKey a PI or manual job (no facility)
+// delivered; on a job ESI tracks it is fact_ignored (delivered_seen, rule 7,
+// covers a row ESI no longer lists).
 func TestTrackFactsRule5DoneManual(t *testing.T) {
 	done := func(id string, at int64, step, key string, q *int64) TrackFact {
 		return TrackFact{ID: id, At: at, Kind: "step_done_manual", Step: step, JobKey: key, Quantity: q}
@@ -165,8 +168,11 @@ func TestTrackFactsRule5DoneManual(t *testing.T) {
 			folded(nil, map[string]factMark{foldHaulStep: {State: "done", Quantity: 50, At: 4}}, nil)},
 		{"later fact wins", []TrackFact{done("d1", 4, "buy:3001", "", ptr(int64(30))), done("d2", 5, "buy:3001", "", ptr(int64(60)))},
 			folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 60, At: 5}}, nil)},
-		{"job delivered", []TrackFact{done("d", 4, "", j3, nil)},
+		{"manual job delivered", []TrackFact{done("d", 4, "", j3, nil)},
 			folded(nil, nil, map[string]factMark{j3: {State: "delivered", At: 4}})},
+		{"job at a facility", []TrackFact{done("d", 4, "", j1, nil)}, folded(nil, nil, nil, 0)},
+		{"job at a facility, linked", []TrackFact{linked("f1", 1, j1, 7), done("d", 4, "", j1, nil)},
+			folded(map[string]int64{j1: 7}, nil, nil, 1)},
 		{"step and job key", []TrackFact{done("d", 4, "buy:3001", j3, nil)}, folded(nil, nil, nil, 0)},
 		{"neither", []TrackFact{done("d", 4, "", "", nil)}, folded(nil, nil, nil, 0)},
 	})
@@ -264,6 +270,22 @@ func TestTrackFactsWarnings(t *testing.T) {
 		{Code: "fact_ignored", Severity: SeverityWarn, Detail: "fact 0"},
 		{Code: "fact_ignored", Severity: SeverityWarn, Detail: "fact 3"},
 	}, got)
+}
+
+// A step_done_manual on a job at a facility (one ESI tracks, so the match
+// decides it) is ignored and warned: the job is not delivered by it.
+func TestTrackFactsDoneManualFacilityJob(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	in.Facts = []TrackFact{{ID: "d", At: 2_000, Kind: "step_done_manual", JobKey: "1001:1:1"}}
+	r, err := Track(d, in)
+	require.NoError(t, err)
+	require.Contains(t, r.Warnings, PlanWarning{Code: "fact_ignored", Severity: SeverityWarn, Detail: "fact 0"})
+	for _, s := range r.Jobs {
+		if s.ID == "1001:1:1" {
+			require.NotEqual(t, "delivered", s.State)
+		}
+	}
 }
 
 // The linked WIP: a fact link feeds the drift plan (and, with no basis, the
