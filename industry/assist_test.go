@@ -450,6 +450,7 @@ func TestAssistBudget(t *testing.T) {
 	require.NotContains(t, reasonCodes(first.Reasons), "budget_exhausted")
 	require.Contains(t, reasonCodes(second.Reasons), "budget_exhausted")
 	require.Equal(t, int64(90), second.Pin.CharacterID)
+	require.Zero(t, second.FinishChange, "nothing compared past the budget")
 	var w []PlanWarning
 	for _, x := range r.Warnings {
 		if x.Code == "assist_budget_exhausted" {

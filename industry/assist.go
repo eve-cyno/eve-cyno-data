@@ -112,10 +112,11 @@ type AssistProposal struct {
 	Pin    AssistPin `json:"pin"`    // accepting = appending Pin to input.assistPins
 	Member string    `json:"member"` // the character's member, from Characters
 	// FinishChange is the unit's end with this character minus its end with
-	// the next-best capable character (3.5 step 4); 0 when no other character
-	// can do the unit, and 0 on pin proposals. It is <= 0 when the per-unit
-	// schedule won, and may be > 0 when the single-character schedule won
-	// (reason single_character).
+	// the next-best capable character (3.5 step 4). It is 0 when nothing was
+	// compared: a unit only one character can do (only_candidate), a unit
+	// decided past the trial budget (budget_exhausted), and every pin
+	// proposal. It is <= 0 when the per-unit schedule won, and may be > 0
+	// when the single-character schedule won (reason single_character).
 	FinishChange int64          `json:"finishChange"`
 	Reasons      []AssistReason `json:"reasons"`
 }
