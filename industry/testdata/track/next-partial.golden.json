@@ -131,8 +131,8 @@
             "through": 1
           }
         ],
-        "start": 6000,
-        "end": 12000
+        "start": 12000,
+        "end": 18000
       },
       {
         "id": "1002:1:1",
@@ -175,6 +175,8 @@
         },
         "seconds": 6000,
         "facility": "manufacturing",
+        "characterId": 90,
+        "member": "m1",
         "needs": [],
         "start": 0,
         "end": 6000
@@ -220,9 +222,11 @@
         },
         "seconds": 6000,
         "facility": "manufacturing",
+        "characterId": 90,
+        "member": "m1",
         "needs": [],
-        "start": 0,
-        "end": 6000
+        "start": 6000,
+        "end": 12000
       }
     ],
     "buyList": [
@@ -266,31 +270,36 @@
         "node": "1002:1",
         "detail": "the node's character has no snapshots.skills entry; its jobs are timed with input.skills",
         "severity": "info"
+      },
+      {
+        "code": "slots_unknown",
+        "typeId": 1002,
+        "jobId": "1002:1:1",
+        "node": "1002:1",
+        "detail": "manufacturing: the character has no snapshots.slots entry; its jobs share 1 slot",
+        "severity": "info"
       }
     ],
-    "makespan": 12000,
+    "makespan": 18000,
     "criticalPath": [
       "1002:1:1",
+      "1002:1:2",
       "1001:1:1"
     ],
     "slotLoad": {
       "manufacturing": [
         {
           "time": 0,
-          "running": 2
-        },
-        {
-          "time": 6000,
           "running": 1
         },
         {
-          "time": 12000,
+          "time": 18000,
           "running": 0
         }
       ]
     },
     "slotPeak": {
-      "manufacturing": 2
+      "manufacturing": 1
     },
     "stockTaken": [
       {
@@ -449,6 +458,14 @@
       "typeId": 1002,
       "node": "1002:1",
       "detail": "the node's character has no snapshots.skills entry; its jobs are timed with input.skills",
+      "severity": "info"
+    },
+    {
+      "code": "slots_unknown",
+      "typeId": 1002,
+      "jobId": "1002:1:1",
+      "node": "1002:1",
+      "detail": "manufacturing: the character has no snapshots.slots entry; its jobs share 1 slot",
       "severity": "info"
     }
   ],

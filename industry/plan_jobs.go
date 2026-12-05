@@ -16,12 +16,17 @@ const (
 )
 
 // facilityTerms is the one place the planner asks for the terms of a job: with
-// the skills of the node's character (skillsFor, D4) and the plan's rig
+// the skills of the node's character (skillsFor, D4; input.skills under
+// inputSkills) and the plan's rig
 // overlap setting. It records the rig rules the
 // call relied on (rig_applicability when the facility holds a rig, rig_overlap
 // when several rigs of one kind applied), which finish() reports once.
 func (p *planner) facilityTerms(node NodeKey, typeID int32, act int8, fac Facility, me, te int64) Terms {
-	terms := p.d.FacilityTermsOpt(typeID, act, fac, me, te, p.skillsFor(node), TermOptions{Overlap: p.in.RigOverlap})
+	sk := p.in.Skills
+	if !p.inputSkills {
+		sk = p.skillsFor(node)
+	}
+	terms := p.d.FacilityTermsOpt(typeID, act, fac, me, te, sk, TermOptions{Overlap: p.in.RigOverlap})
 	if len(fac.RigTypeIDs) > 0 {
 		p.rules["rig_applicability"] = ruleRigApplicability
 	}
@@ -321,6 +326,10 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			if be := p.addInputs(&job, ins, inv); be != nil {
 				return be
 			}
+			if rt, ok := p.refTime(gn.Key(), gn.TypeID, act, fac, sg.me, sg.te); ok {
+				r, rok := JobSecondsChecked(jr, pr.Time, rt)
+				p.setRef(job.ID, r, rok)
+			}
 			p.res.Jobs = append(p.res.Jobs, job)
 			pn.JobIDs = append(pn.JobIDs, job.ID)
 			// The runs of all jobs sum to runsTotal, so only the plan-wide total
@@ -564,6 +573,10 @@ func (p *planner) invent(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 		if copyNode && hasCopy && runs > 0 {
 			p.deps[len(p.deps)-1].after = &afterRef{bp: pr.BlueprintID, idx: offset + i}
 		}
+		if rt, ok := p.refTime(gn.Key(), gn.TypeID, 8, fac, 0, 0); ok {
+			r, rok := JobSecondsChecked(runs, pr.Time, rt)
+			p.setRef(job.ID, r, rok)
+		}
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)
 	}
@@ -670,6 +683,10 @@ func (p *planner) copyRuns(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			return be
 		}
 		p.materialsRule()
+		if rt, ok := p.refTime(gn.Key(), key, 5, fac, 0, 0); ok {
+			r, rok := JobSecondsChecked(runs, cr.Time, rt)
+			p.setRef(job.ID, r, rok)
+		}
 		p.res.Jobs = append(p.res.Jobs, job)
 		pn.JobIDs = append(pn.JobIDs, job.ID)
 	}

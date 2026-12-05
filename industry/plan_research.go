@@ -44,6 +44,24 @@ func (p *planner) researchTime(rr ResearchRecipe, from, to int64) (int64, Terms,
 	return secs, terms, ok
 }
 
+// researchRef records the reference seconds of a research job (refTime):
+// nothing when its node's character does not time it.
+func (p *planner) researchRef(id string, rr ResearchRecipe, from, to int64) {
+	key := rr.Product
+	if key == 0 {
+		key = rr.BlueprintID
+	}
+	_, fac := p.facilityFor(GraphNode{TypeID: rr.BlueprintID, Activity: ActivityID(rr.Activity), Kind: KindResearch})
+	rt, ok := p.refTime(NodeKey{rr.BlueprintID, ActivityID(rr.Activity)}, key, rr.Activity, fac, 0, 0)
+	levels := p.d.ResearchTable().Levels
+	if !ok || len(levels) == 0 {
+		return
+	}
+	delta := researchMult(levels, to) - researchMult(levels, from)
+	r, rok := ResearchSeconds(delta, levels[0], rr.Time, rt)
+	p.setRef(id, r, rok)
+}
+
 // researchProblem checks a request without the pack's recipe and returns the
 // reason it is blocked, or "" when it is sound.
 func (p *planner) researchProblem(rq ResearchRequest) string {
@@ -150,6 +168,7 @@ func (p *planner) planResearch() {
 		for _, q := range job.Inputs {
 			p.buyAdd(q)
 		}
+		p.researchRef(id, rr, rq.FromLevel, rq.ToLevel)
 		p.res.Jobs = append(p.res.Jobs, job)
 		rn := PlanNode{
 			Key: NodeKey{rq.Blueprint, ActivityID(rq.Activity)}, Activity: rq.Activity, TypeID: rq.Blueprint, Kind: KindResearch, Runs: 1, UnitsPerRun: 1, JobIDs: []string{id},

@@ -332,6 +332,8 @@
           },
           "seconds": -1099511627776,
           "facility": "s",
+          "characterId": -1099511627776,
+          "member": "s",
           "needs": [
             {
               "node": "s",
@@ -586,6 +588,19 @@
           "manufacturing": -1099511627776,
           "science": -1099511627776,
           "reactions": -1099511627776
+        }
+      },
+      "busyUntil": {
+        "-1099511627776": {
+          "manufacturing": [
+            -1099511627776
+          ],
+          "science": [
+            -1099511627776
+          ],
+          "reactions": [
+            -1099511627776
+          ]
         }
       }
     },

@@ -215,6 +215,9 @@ type planner struct {
 	fz *PlanFrozen
 	// as is assignmentUnit and assistPins as read (initAssign).
 	as assignState
+	// inputSkills makes facilityTerms time with input.skills whatever the
+	// node's character (refTime, the reference seconds of D6).
+	inputSkills bool
 }
 
 func newPlanner(d *Data, in PlanInput, g *Graph, targets []Target) *planner {

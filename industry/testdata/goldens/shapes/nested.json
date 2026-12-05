@@ -459,6 +459,7 @@
     "advancedIndustry": 0,
     "reactions": 0
   },
+  "industry.SlotBusy": {},
   "industry.SlotCount": {
     "manufacturing": 0,
     "science": 0,

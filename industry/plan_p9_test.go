@@ -22,30 +22,38 @@ func p9Input(ts ...industry.Target) industry.PlanInput {
 		Manufacturing: industry.Facility{Security: "high"}, Reactions: industry.Facility{Security: "null"}}
 }
 
-// p9Cases are 2.1.0 inputs with no assignment and no pins, on the mini pack.
-func p9Cases() map[string]struct {
+// p9Case is one P9 input. file names its 2.1.0 golden when another case's
+// golden is the expected result ("" is the case's own name).
+type p9Case struct {
 	in   industry.PlanInput
 	snap industry.Snapshots
-} {
+	file string
+}
+
+// p9Cases are 2.1.0 inputs with no assignment and no pins, on the mini pack.
+func p9Cases() map[string]p9Case {
 	inv := p9Input(industry.Target{1003, 3})
 	inv.Invention = industry.InventionInput{Enabled: true, Science1: 5, Science2: 5, Encryption: 5}
 	slots := p9Input(industry.Target{1001, 10}, industry.Target{1101, 20})
 	empty := p9Input(industry.Target{1001, 4})
 	empty.AssignmentUnit = map[string]industry.AssignmentUnit{}
-	return map[string]struct {
-		in   industry.PlanInput
-		snap industry.Snapshots
-	}{
-		"t1":           {p9Input(industry.Target{1001, 10}), industry.Snapshots{}},
-		"t2-invention": {inv, industry.Snapshots{}},
-		"reaction-pi":  {p9Input(industry.Target{1101, 20}, industry.Target{1201, 50}), industry.Snapshots{}},
+	slotsSnap := industry.Snapshots{
+		Slots:  map[int64]industry.SlotCount{90: {Manufacturing: 1, Science: 1, Reactions: 1}},
+		Skills: map[int64]industry.Skills{90: {Industry: 5, AdvancedIndustry: 5, Reactions: 5}},
+	}
+	busy := slotsSnap
+	busy.BusyUntil = map[int64]industry.SlotBusy{90: {Manufacturing: []int64{500}, Reactions: []int64{900}}}
+	return map[string]p9Case{
+		"t1":           {p9Input(industry.Target{1001, 10}), industry.Snapshots{}, ""},
+		"t2-invention": {inv, industry.Snapshots{}, ""},
+		"reaction-pi":  {p9Input(industry.Target{1101, 20}, industry.Target{1201, 50}), industry.Snapshots{}, ""},
 		// slots and skills of a character no job is assigned to are read
 		// only for slots_short (D2).
-		"slots": {slots, industry.Snapshots{
-			Slots:  map[int64]industry.SlotCount{90: {Manufacturing: 1, Science: 1, Reactions: 1}},
-			Skills: map[int64]industry.Skills{90: {Industry: 5, AdvancedIndustry: 5, Reactions: 5}},
-		}},
-		"empty-assignment": {empty, industry.Snapshots{}},
+		"slots": {slots, slotsSnap, ""},
+		// busyUntil constrains only the pools of assigned jobs (ruling B of
+		// C17): with no assignment the plan is the slots case's.
+		"slots-busy":       {slots, busy, "slots"},
+		"empty-assignment": {empty, industry.Snapshots{}, ""},
 	}
 }
 
@@ -75,8 +83,15 @@ func TestPlanBytesUnassigned(t *testing.T) {
 		require.NoError(t, err, name)
 		got, err := json.MarshalIndent(r, "", "  ")
 		require.NoError(t, err, name)
-		path := filepath.Join(p9Dir, name+".plan.json")
+		file := name
+		if c.file != "" {
+			file = c.file
+		}
+		path := filepath.Join(p9Dir, file+".plan.json")
 		if *update {
+			if file != name {
+				continue
+			}
 			require.NoError(t, os.MkdirAll(p9Dir, 0o755))
 			require.NoError(t, os.WriteFile(path, append(got, '\n'), 0o644))
 			continue

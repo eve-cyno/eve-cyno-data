@@ -153,6 +153,10 @@ type assignState struct {
 	// skillsRead is set once skillsFor finds a snapshots.skills entry for a
 	// node's character; snapshots.skills is then not input_not_used.
 	skillsRead bool
+	// refSecs is the reference seconds of each job whose node's character
+	// times it with snapshot skills: its seconds under input.skills (D6). The
+	// slot schedule orders jobs by them; a job not here is its own reference.
+	refSecs map[string]int64
 }
 
 // initAssign reads assignmentUnit and assistPins and the stage of every graph

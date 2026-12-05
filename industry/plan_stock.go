@@ -35,8 +35,21 @@ type Snapshots struct {
 	Skills         map[int64]Skills         `json:"skills,omitempty"`
 	// Slots maps a character id to its job slots. The schedule pass sums
 	// them per family and compares the sum with the plan's peak load
-	// (slots_short); it assigns nothing.
+	// (slots_short); a job with a character runs in that character's pool
+	// of its family (plan_slots.go).
 	Slots map[int64]SlotCount `json:"slots,omitempty"`
+	// BusyUntil maps a character id to the times (seconds from the plan's
+	// start) its busy slots of each family free; only the pools of jobs with
+	// a character read it.
+	BusyUntil map[int64]SlotBusy `json:"busyUntil,omitempty"`
+}
+
+// SlotBusy is one character's busy slots per family: each entry the time one
+// slot frees.
+type SlotBusy struct {
+	Manufacturing []int64 `json:"manufacturing,omitempty"`
+	Science       []int64 `json:"science,omitempty"`
+	Reactions     []int64 `json:"reactions,omitempty"`
 }
 
 // PriceEntry is the market price of one type: Unit is the best sell price
@@ -174,6 +187,23 @@ func validateSnap(snap Snapshots) error {
 		for _, v := range []int64{sc.Manufacturing, sc.Science, sc.Reactions} {
 			if v < 0 || v > maxSlotCount {
 				return badf("snapshots.slots[%d] out of range 0..%d", id, int64(maxSlotCount))
+			}
+		}
+	}
+	for _, id := range sortedMapKeys(snap.BusyUntil) {
+		if id <= 0 {
+			return badf("snapshots.busyUntil: a character id <= 0")
+		}
+		b := snap.BusyUntil[id]
+		for _, fam := range []string{SlotManufacturing, SlotScience, SlotReactions} {
+			l := b.of(fam)
+			if len(l) > maxSlotCount {
+				return badf("snapshots.busyUntil[%d].%s: %d entries, at most %d", id, fam, len(l), int64(maxSlotCount))
+			}
+			for i, v := range l {
+				if v < 0 || v > maxReadyAt {
+					return badf("snapshots.busyUntil[%d].%s[%d] out of range 0..%d", id, fam, i, int64(maxReadyAt))
+				}
 			}
 		}
 	}

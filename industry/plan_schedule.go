@@ -283,7 +283,23 @@ func slotCapacity(slots map[int64]SlotCount) (map[string]int64, bool) {
 // snapshot holds fewer slots than the peak load of a family.
 func (p *planner) schedule() {
 	res := p.res
-	s := runSchedule(res.Jobs, p.ready)
+	char := make([]int64, len(res.Jobs))
+	startAfter := make([]int64, len(res.Jobs))
+	slotted := false
+	for i := range res.Jobs {
+		cid, member, after := p.resolveChar(&res.Jobs[i])
+		res.Jobs[i].CharacterID, res.Jobs[i].Member = cid, member
+		char[i], startAfter[i] = cid, after
+		if cid > 0 || after > 0 {
+			slotted = true
+		}
+	}
+	var s schedule
+	if slotted {
+		s = p.scheduleSlots(char, startAfter)
+	} else {
+		s = runSchedule(res.Jobs, p.ready)
+	}
 	for i := range res.Jobs {
 		res.Jobs[i].Start, res.Jobs[i].End = s.start[i], s.end[i]
 	}

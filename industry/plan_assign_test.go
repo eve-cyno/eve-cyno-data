@@ -232,8 +232,9 @@ func TestAssignWarnings(t *testing.T) {
 	codes := func(r *PlanResult) []string {
 		var out []string
 		for _, w := range r.Warnings {
-			// skills_unknown (no snapshots here) is TestSkillsFallback's.
-			if w.Code != "rule_unverified" && w.Code != "blueprint_assumed" && w.Code != "product_pick_default" && w.Code != "skills_unknown" {
+			// skills_unknown and slots_unknown (no snapshots here) are
+			// TestSkillsFallback's and TestPoolInit's.
+			if w.Code != "rule_unverified" && w.Code != "blueprint_assumed" && w.Code != "product_pick_default" && w.Code != "skills_unknown" && w.Code != "slots_unknown" {
 				out = append(out, w.Code+"|"+w.Node+"|"+w.JobID+"|"+w.Severity)
 			}
 			require.NotContains(t, w.Detail, "SENTINEL")

@@ -235,14 +235,21 @@ type PlanJob struct {
 	// PlanInput.Facilities. It is set on every job but the planetary (PI,
 	// activity 0) ones, which run at no facility and carry "".
 	Facility string `json:"facility"`
+	// CharacterID and Member are the job's character and member (D1): a pin
+	// on its id, node or stage, else its assignment unit; both are left out
+	// with neither.
+	CharacterID int64  `json:"characterId,omitempty"`
+	Member      string `json:"member,omitempty"`
 	// Needs are the prefix dependencies of the job: one entry per producer
 	// node it takes input from (and one for its own copy, for an invention
 	// job). Always present, empty when the job waits for nothing.
 	Needs []Need `json:"needs"`
-	// Start and End are the schedule on unlimited slots (plan_schedule.go),
-	// in seconds from the plan's start: Start is the latest end of the
-	// producer jobs in Needs and of the ReadyAt of the WIP units the job
-	// takes (0 with neither), End is Start plus Seconds.
+	// Start and End are the schedule (plan_schedule.go, plan_slots.go), in
+	// seconds from the plan's start: Start is the latest end of the producer
+	// jobs in Needs, of the ReadyAt of the WIP units the job takes, of its
+	// pin's startAfter and, for a job with a character, of the earliest free
+	// slot of its pool (0 with none); End is Start plus Seconds. With no
+	// character and no pin the slots are unlimited.
 	Start int64 `json:"start"`
 	End   int64 `json:"end"`
 	// AttemptsRule and ConfidenceE4 are set on invention jobs: "expected" or
@@ -624,6 +631,15 @@ var warningSeverity = map[string]string{
 	// (ReqSkills, option A). The detail lists the skill ids. Not raised when
 	// the pack has no ReqSkills (D13).
 	"assignment_skills_missing": SeverityInfo,
+	// a character with jobs has no snapshots.slots entry: its jobs of the
+	// family share 1 slot (D5). Raised once per pool, on its first job.
+	"slots_unknown": SeverityInfo,
+	// snapshots.busyUntil lists more busy slots of a family than the
+	// character has; the latest ones are used.
+	"slots_busy_invalid": SeverityWarn,
+	// a character with jobs has 0 slots of their family: its jobs run outside
+	// any slot pool.
+	"assignment_no_slots": SeverityWarn,
 }
 
 func (w warnSet) sorted() []PlanWarning {
