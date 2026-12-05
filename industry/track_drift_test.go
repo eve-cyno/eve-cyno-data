@@ -218,6 +218,12 @@ func c1Cut(t *testing.T, d *Data, typ int32, last bool, goal TargetGoal) TrackIn
 	t.Helper()
 	in := c1Input(50)
 	in.Targets[0].Goal = goal
+	return c1CutIn(t, d, in, typ, last)
+}
+
+// c1CutIn is c1Cut on any plan input.
+func c1CutIn(t *testing.T, d *Data, in PlanInput, typ int32, last bool) TrackInput {
+	t.Helper()
 	r, base := revisionOf(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 1200)})
 	base.Revision.CreatedAt = 1000
 	evs := c1Events(r.Jobs)
@@ -265,6 +271,72 @@ func TestTrackDriftDeliveredKeepTargetGone(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, got.Drift)
 	require.Equal(t, "1001:1", got.Drift[0].Node)
+}
+
+// A type that is a build target and also an input of other jobs is one node
+// for both uses: its delivered units count in full only up to the build
+// target's quantity, the rest only as far as the stock holds them. Removing
+// the target quantity from the stock is no drift; removing more leaves the
+// consumers short, which is drift (C1: never silently applied).
+func TestTrackDriftDeliveredTargetAlsoInput(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in := c1Input(37)
+	in.Targets = append(in.Targets, TargetInput{TypeID: 1002, Quantity: 15})
+	cut := c1CutIn(t, d, in, 1002, true)
+	held := cut.Snapshots.Stock[placeA][1002]
+	require.Equal(t, int64(89), held)
+	for _, gone := range []int64{0, 15} {
+		in := cut
+		in.Snapshots.Stock = copyNested(cut.Snapshots.Stock)
+		in.Snapshots.Stock[placeA][1002] = held - gone
+		got, err := Track(d, in)
+		require.NoError(t, err)
+		requireNoDrift(t, got, "removed "+strconv.FormatInt(gone, 10))
+	}
+	for _, gone := range []int64{16, 30, 89} {
+		in := cut
+		in.Snapshots.Stock = copyNested(cut.Snapshots.Stock)
+		in.Snapshots.Stock[placeA][1002] = held - gone
+		got, err := Track(d, in)
+		require.NoError(t, err)
+		msg := "removed " + strconv.FormatInt(gone, 10)
+		require.Len(t, got.Drift, 1, msg)
+		require.Equal(t, "1002:1", got.Drift[0].Node, msg)
+		require.Zero(t, got.Drift[0].BasisRuns, msg)
+		require.Equal(t, gone-15, got.Drift[0].LiveRuns, msg)
+		require.Equal(t, 1, codeCount(got.Warnings)["replan_suggested"], msg)
+	}
+}
+
+// A type with a keep target beside its build target: only the build
+// quantity counts in full; the keep quantity is met from the stock, so a
+// missing keep unit drifts as an intermediate's does.
+func TestTrackDriftDeliveredKeepAndBuildTarget(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in := c1Input(37)
+	in.Targets = append(in.Targets,
+		TargetInput{TypeID: 1002, Quantity: 15},
+		TargetInput{TypeID: 1002, Quantity: 10, Goal: GoalKeep})
+	cut := c1CutIn(t, d, in, 1002, true)
+	held := cut.Snapshots.Stock[placeA][1002]
+	require.Equal(t, int64(99), held)
+	for _, gone := range []int64{0, 15} {
+		in := cut
+		in.Snapshots.Stock = copyNested(cut.Snapshots.Stock)
+		in.Snapshots.Stock[placeA][1002] = held - gone
+		got, err := Track(d, in)
+		require.NoError(t, err)
+		requireNoDrift(t, got, "removed "+strconv.FormatInt(gone, 10))
+	}
+	in2 := cut
+	in2.Snapshots.Stock = copyNested(cut.Snapshots.Stock)
+	in2.Snapshots.Stock[placeA][1002] = held - 25
+	got, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Len(t, got.Drift, 1)
+	require.Equal(t, "1002:1", got.Drift[0].Node)
+	require.Equal(t, int64(10), got.Drift[0].LiveRuns)
+	require.Equal(t, 1, codeCount(got.Warnings)["replan_suggested"])
 }
 
 // A delivered intermediate that something outside the project took from the

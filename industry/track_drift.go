@@ -169,8 +169,9 @@ func rowPlace(r *TrackJob, def int64) int64 {
 // stock place, or at no place when delivered before the stock read. What a
 // later job of the project took from the stock is gone, so it is no WIP; the
 // same cap makes an intermediate used outside the project drift. A build
-// target is the exception: Plan never takes one from the stock, so all its
-// units stay done, and only those the stock still holds are delivered. A
+// target is the exception up to its quantity: Plan never takes one from the
+// stock, so that many of its missing units stay done, and only those the
+// stock still holds are delivered. A
 // delivered unit the stock does not show (a place outside stockPlaces, or
 // no place and delivered after the read) is coming at its place.
 func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
@@ -196,29 +197,34 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 		}
 		return n
 	}
-	target := map[int32]bool{}
+	// allow is each type's build-target quantity not yet counted done beyond
+	// the stock (keep targets give none: they are met from the stock).
+	allow := map[int32]int64{}
 	for _, tg := range c.in.Input.Targets {
 		if tg.Goal == "" || tg.Goal == GoalBuild {
-			target[tg.TypeID] = true
+			allow[tg.TypeID] = satAdd(allow[tg.TypeID], tg.Quantity)
 		}
 	}
 	out := map[string]WIPEntry{}
 	put := func(key string, t int32, units int64, r *TrackJob, place int64, delivered bool, at int64) {
 		e := WIPEntry{Done: min(max(0, units), maxDemand), Place: place}
 		switch {
-		case delivered && inStock(place, at) && target[t]:
-			// A build target: Plan never takes one from the stock, so a
-			// delivered target sold or moved out of the stock places is still
-			// made. All its units are done; delivered is what the stock still
-			// shows, so free stock is not counted twice.
-			e.Delivered = held(place, t, e.Done)
 		case delivered && inStock(place, at):
-			// An intermediate (or a keep target): the units count only as far
-			// as the stock still holds them. What is gone was used by a later
-			// job of the project (its own WIP) or outside the project, which
-			// the drift plan must build again.
-			e.Done = held(place, t, e.Done)
-			e.Delivered = e.Done
+			// The units count as far as the stock still holds them: what is
+			// gone was used by a later job of the project (its own WIP) or
+			// outside the project, which the drift plan must build again.
+			// A build target is the exception up to its quantity: Plan never
+			// takes one from the stock, so a delivered target sold or moved
+			// out of the stock places is still made. The type's allowance
+			// (its build-target quantity, shared by its delivered entries)
+			// counts the missing units done; beyond it they drift, as when
+			// the same type is also an input of other jobs (one node for both
+			// uses). Delivered is what the stock still shows, so free stock
+			// is not counted twice.
+			e.Delivered = held(place, t, e.Done)
+			extra := min(e.Done-e.Delivered, allow[t])
+			allow[t] -= extra
+			e.Done = e.Delivered + extra
 		case !delivered:
 			e.ReadyAt = c.readyIn(r)
 		}
