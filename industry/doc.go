@@ -485,10 +485,13 @@
 //     skill activities decide, and the plan warns nothing;
 //   - the Tatara reaction time bonus 0.75 (SDE attribute 2721), which warns
 //     nothing; with it the Fermionic Condensates reaction diverges from EVE
-//     Ref (673,920 s there, 505,440 s here), and which side is right is open;
-//   - the tie rule HalfUp, the time rounding ceil and the thirty-day rule;
-//   - time rounding: the engine rounds a job time up (ceil), EVE Ref rounds
-//     half up, so the two can differ by 1 s;
+//     Ref (673,920 s there, 505,440 s here). EVE Ref structures.csv lists
+//     `35836,Tatara,1.0,1.0,1.0` and no source reads attribute 2721 (eve-ref
+//     commit 5072ec7), so 673,920 = 505,440/0.75 looks like an EVE Ref
+//     omission; still UNVERIFIED in game;
+//   - the tie rule HalfUp, the thirty-day rule and the time rounding: the
+//     engine rounds a job time up (ceil), EVE Ref rounds half up, so the two
+//     can differ by 1 s;
 //   - two rigs on one product: the engine multiplies their bonuses (C9), EVE
 //     Ref adds them;
 //   - the invention attempts rule (invention_attempts);
