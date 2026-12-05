@@ -182,8 +182,16 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 		}
 		return slices.Contains(p.places, place)
 	}
-	// held takes up to q of t at place from the live stock (place 0: from
-	// the stock places in order) and returns what it took.
+	// The stock the basis still claims (claimsOpen) is not a delivered
+	// unit: it meets the inner demand as free stock. Counted as delivered
+	// beside a build target's allowance, it would be taken twice.
+	claimed := map[netPT]int64{}
+	for _, cl := range c.claimsOpen() {
+		claimed[netPT{cl.Place, cl.TypeID}] = cl.Quantity
+	}
+	// held takes up to q of t at place from the live stock above the open
+	// claims (place 0: from the stock places in order) and returns what it
+	// took.
 	held := func(place int64, t int32, q int64) int64 {
 		var n int64
 		for _, pl := range p.places {
@@ -191,7 +199,7 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 				continue
 			}
 			k := netPT{pl, t}
-			got := min(q-n, max(0, p.stock[k]))
+			got := min(q-n, max(0, sadd(p.stock[k], -claimed[k])))
 			p.stock[k] -= got
 			n += got
 		}
@@ -219,8 +227,8 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 			// (its build-target quantity, shared by its delivered entries)
 			// counts the missing units done; beyond it they drift, as when
 			// the same type is also an input of other jobs (one node for both
-			// uses). Delivered is what the stock still shows, so free stock
-			// is not counted twice.
+			// uses). Delivered is what the stock still shows above the open
+			// claims, so free stock is not counted twice.
 			e.Delivered = held(place, t, e.Done)
 			extra := min(e.Done-e.Delivered, allow[t])
 			allow[t] -= extra

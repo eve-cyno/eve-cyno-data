@@ -224,7 +224,13 @@ func c1Cut(t *testing.T, d *Data, typ int32, last bool, goal TargetGoal) TrackIn
 // c1CutIn is c1Cut on any plan input.
 func c1CutIn(t *testing.T, d *Data, in PlanInput, typ int32, last bool) TrackInput {
 	t.Helper()
-	r, base := revisionOf(t, d, in, Snapshots{Stock: stockAt(placeA, 3001, 1200)})
+	return c1CutOn(t, d, in, stockAt(placeA, 3001, 1200), typ, last)
+}
+
+// c1CutOn is c1CutIn on any stock read at revision time.
+func c1CutOn(t *testing.T, d *Data, in PlanInput, stock map[int64]map[int32]int64, typ int32, last bool) TrackInput {
+	t.Helper()
+	r, base := revisionOf(t, d, in, Snapshots{Stock: stock})
 	base.Revision.CreatedAt = 1000
 	evs := c1Events(r.Jobs)
 	p := -1
@@ -303,6 +309,43 @@ func TestTrackDriftDeliveredTargetAlsoInput(t *testing.T) {
 		require.Len(t, got.Drift, 1, msg)
 		require.Equal(t, "1002:1", got.Drift[0].Node, msg)
 		require.Zero(t, got.Drift[0].BasisRuns, msg)
+		require.Equal(t, gone-15, got.Drift[0].LiveRuns, msg)
+		require.Equal(t, 1, codeCount(got.Warnings)["replan_suggested"], msg)
+	}
+}
+
+// A build target whose type the revision also claims from the stock for its
+// consumers: 1002 x15 is a build target and 1001 x37 needs 74 of 1002, of
+// which the stock read at revision time held 10 (claimed; Plan never takes a
+// build target from the stock). After the last 1002 delivery the stock holds
+// the 10 claimed and the 79 made. Selling the 15 target units is no drift:
+// the delivered entries must not count the claimed 10 as their own units.
+// Selling more is drift for exactly the units beyond the target.
+func TestTrackDriftTargetWithClaimedStock(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in := c1Input(37)
+	in.Targets = append(in.Targets, TargetInput{TypeID: 1002, Quantity: 15})
+	cut := c1CutOn(t, d, in, map[int64]map[int32]int64{placeA: {3001: 1200, 1002: 10}}, 1002, true)
+	require.Contains(t, cut.Revision.Basis.Claims, StockClaim{TypeID: 1002, Place: placeA, Quantity: 10})
+	held := cut.Snapshots.Stock[placeA][1002]
+	require.Equal(t, int64(89), held)
+	for _, gone := range []int64{0, 5, 15} {
+		in := cut
+		in.Snapshots.Stock = copyNested(cut.Snapshots.Stock)
+		in.Snapshots.Stock[placeA][1002] = held - gone
+		got, err := Track(d, in)
+		require.NoError(t, err)
+		requireNoDrift(t, got, "removed "+strconv.FormatInt(gone, 10))
+	}
+	for _, gone := range []int64{16, 25} {
+		in := cut
+		in.Snapshots.Stock = copyNested(cut.Snapshots.Stock)
+		in.Snapshots.Stock[placeA][1002] = held - gone
+		got, err := Track(d, in)
+		require.NoError(t, err)
+		msg := "removed " + strconv.FormatInt(gone, 10)
+		require.Len(t, got.Drift, 1, msg)
+		require.Equal(t, "1002:1", got.Drift[0].Node, msg)
 		require.Equal(t, gone-15, got.Drift[0].LiveRuns, msg)
 		require.Equal(t, 1, codeCount(got.Warnings)["replan_suggested"], msg)
 	}
