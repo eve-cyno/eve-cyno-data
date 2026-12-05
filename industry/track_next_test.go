@@ -136,3 +136,25 @@ func TestTrackNextPartialStep(t *testing.T) {
 	require.Equal(t, parent.Critical, buys[0].Critical)
 	require.Equal(t, parent.Slack, buys[0].Slack)
 }
+
+// TestTrackNextBuyNoConsumer is a plan with targets 1001 x10, bought by the
+// user's decision, and 1002 x10, built from bought 3001, on an empty stock.
+// The buy of 1001 feeds no job still to start, so it comes last with the
+// live makespan as its slack and not critical; the buy of 3001 feeds the
+// planned 1002 job and comes first.
+func TestTrackNextBuyNoConsumer(t *testing.T) {
+	r := runNet(t, readNetInput(t, "next-buy-unused"))
+	require.Positive(t, r.Schedule.Makespan)
+	var buys []industry.TrackNext
+	for _, n := range r.Next {
+		if n.Kind == "buy" {
+			buys = append(buys, n)
+		}
+	}
+	require.Len(t, buys, 2)
+	require.Equal(t, int32(3001), buys[0].TypeID)
+	require.Equal(t, int32(1001), buys[1].TypeID)
+	require.Equal(t, int64(10), buys[1].Quantity)
+	require.Equal(t, r.Schedule.Makespan, buys[1].Slack)
+	require.False(t, buys[1].Critical)
+}

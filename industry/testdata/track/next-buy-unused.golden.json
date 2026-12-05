@@ -1,0 +1,251 @@
+{
+  "engineVersion": "2.0.0",
+  "rev": 1,
+  "plan": {
+    "engineVersion": "2.0.0",
+    "sdeBuild": "mini-track",
+    "packSha256": "d0dbf2178e567f00573a689bf67de74959aa72ecb5b05a0e48f154cca2964367",
+    "rules": {
+      "tie": "HalfUp",
+      "timeRounding": "ceil",
+      "thirtyDay": "oneRunMoreThanFits",
+      "maxJobsPerNode": 100000,
+      "maxDemand": 1000000000000000
+    },
+    "targets": [
+      {
+        "typeId": 1001,
+        "quantity": 10
+      },
+      {
+        "typeId": 1002,
+        "quantity": 10
+      }
+    ],
+    "nodes": [
+      {
+        "key": "1001:0",
+        "activity": 0,
+        "typeId": 1001,
+        "name": "Mini Product",
+        "groupId": 100,
+        "categoryId": 10,
+        "kind": "leaf",
+        "depth": 0,
+        "demand": 10,
+        "runs": 0,
+        "unitsPerRun": 0,
+        "produced": 0,
+        "surplus": 0,
+        "jobIds": [],
+        "rebuildKey": "1001:1"
+      },
+      {
+        "key": "1002:1",
+        "activity": 1,
+        "typeId": 1002,
+        "name": "Mini Product B",
+        "groupId": 101,
+        "categoryId": 10,
+        "kind": "manufacturing",
+        "depth": 0,
+        "demand": 10,
+        "runs": 10,
+        "unitsPerRun": 1,
+        "produced": 10,
+        "surplus": 0,
+        "jobIds": [
+          "1002:1:1"
+        ],
+        "me": 0,
+        "te": 0
+      },
+      {
+        "key": "3001:0",
+        "activity": 0,
+        "typeId": 3001,
+        "name": "Material A",
+        "groupId": 200,
+        "categoryId": 4,
+        "kind": "leaf",
+        "depth": 1,
+        "demand": 50,
+        "runs": 0,
+        "unitsPerRun": 0,
+        "produced": 0,
+        "surplus": 0,
+        "jobIds": []
+      }
+    ],
+    "jobs": [
+      {
+        "id": "1002:1:1",
+        "typeId": 1002,
+        "activity": 1,
+        "blueprintTypeId": 2002,
+        "runs": 10,
+        "me": 0,
+        "te": 0,
+        "inputs": [
+          {
+            "typeId": 3001,
+            "quantity": 50
+          }
+        ],
+        "outputs": [
+          {
+            "typeId": 1002,
+            "quantity": 10
+          }
+        ],
+        "material": {
+          "me": 0,
+          "structureE4": 10000,
+          "securityE4": 10000,
+          "rigs": [],
+          "rigOverlap": "multiply",
+          "rigFactorsE10": []
+        },
+        "time": {
+          "te": 0,
+          "skillsE4": [
+            10000
+          ],
+          "structureE4": 10000,
+          "securityE4": 10000,
+          "rigs": [],
+          "rigOverlap": "multiply",
+          "rigFactorsE10": []
+        },
+        "seconds": 6000,
+        "facility": "manufacturing",
+        "needs": [],
+        "start": 0,
+        "end": 6000
+      }
+    ],
+    "buyList": [
+      {
+        "typeId": 1001,
+        "quantity": 10
+      },
+      {
+        "typeId": 3001,
+        "quantity": 50
+      }
+    ],
+    "surplus": [],
+    "haulList": [],
+    "totals": {
+      "jobs": 1,
+      "manufacturingRuns": 10,
+      "reactionRuns": 0,
+      "schematicCycles": 0,
+      "inventionAttempts": 0,
+      "incomplete": false
+    },
+    "warnings": [
+      {
+        "code": "rule_unverified",
+        "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+        "severity": "warn"
+      },
+      {
+        "code": "rule_unverified",
+        "detail": "time_rounding: job seconds round ceil",
+        "severity": "warn"
+      }
+    ],
+    "makespan": 6000,
+    "criticalPath": [
+      "1002:1:1"
+    ],
+    "slotLoad": {
+      "manufacturing": [
+        {
+          "time": 0,
+          "running": 1
+        },
+        {
+          "time": 6000,
+          "running": 0
+        }
+      ]
+    },
+    "slotPeak": {
+      "manufacturing": 1
+    }
+  },
+  "jobs": [
+    {
+      "id": "1002:1:1",
+      "state": "planned",
+      "slack": 0,
+      "critical": true,
+      "short": [
+        {
+          "typeId": 3001,
+          "quantity": 50
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "kind": "buy",
+      "step": "buy:1001",
+      "typeId": 1001,
+      "quantity": 10,
+      "state": "planned"
+    },
+    {
+      "kind": "buy",
+      "step": "buy:3001",
+      "typeId": 3001,
+      "quantity": 50,
+      "state": "planned"
+    }
+  ],
+  "next": [
+    {
+      "kind": "buy",
+      "typeId": 3001,
+      "quantity": 50,
+      "action": "buy",
+      "critical": true,
+      "slack": 0
+    },
+    {
+      "kind": "buy",
+      "typeId": 1001,
+      "quantity": 10,
+      "action": "buy",
+      "slack": 6000
+    }
+  ],
+  "record": [],
+  "ask": [],
+  "insideJobs": [],
+  "drift": [],
+  "claimsOpen": [],
+  "schedule": {
+    "makespan": 6000,
+    "criticalPath": [
+      "1002:1:1"
+    ]
+  },
+  "warnings": [
+    {
+      "code": "rule_unverified",
+      "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "time_rounding: job seconds round ceil",
+      "severity": "warn"
+    }
+  ],
+  "stockAsOf": 4000,
+  "jobsAsOf": 0
+}
