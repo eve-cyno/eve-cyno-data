@@ -18,8 +18,11 @@ import (
 // demand per type from every stock place; Track binds a job to its
 // facility's place, since materials_ready means the inputs are where the job
 // runs. A job with no place (PI, or a facility profile with no placeId) draws
-// from place 0 first, then from the stock places in StockPlaces order, the
-// units the open placed jobs still need there last (netPool.take).
+// from place 0 first, then from each stock place's surplus over what the
+// open placed jobs still need there, then from those held units, both in
+// StockPlaces order (netPool.take; since 2.2.0). The open claims draw the
+// same way, in job order, the held units being what the started placed jobs
+// take (claimsOpen).
 //
 // What is still to come is pending, per type only (a buy has no place, and a
 // haul in flight is not at either end): the outputs of the linked running

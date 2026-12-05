@@ -40,6 +40,16 @@
 //   - Track: the drift plan's live stock (liveStock) is clamped at both
 //     ends: a place below zero reads as empty, one above maxDemand reads as
 //     maxDemand, so no valid Track input makes the drift plan bad_request.
+//   - Track netting: a job with no place (PI, or a facility profile with no
+//     placeId) draws place 0 first, then each stock place's surplus over
+//     what the open jobs placed there still need, then those held units,
+//     both in StockPlaces order. 2.1.0 drew the stock places in order, so a
+//     job with no place that started first could leave a later placed job a
+//     false input_short. The open claims (claimsOpen) draw the same way in
+//     job order, the held units being what the started placed jobs take,
+//     and a started job with no place takes its inputs at its row's
+//     facility id when it has one, as the started gap does; 2.1.0 could
+//     report a false open claim at a later stock place.
 //   - New warning codes: assignment_invalid, assignment_key_unknown,
 //     assignment_no_slots, assignment_skills_missing, assist_pins_invalid,
 //     pin_target_unknown, pin_duplicate, pin_skills_differ,
