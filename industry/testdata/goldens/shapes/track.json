@@ -798,6 +798,9 @@
             "-268435456": -1099511627776
           }
         },
+        "stockPlaces": [
+          -1099511627776
+        ],
         "wip": {
           "s": {
             "done": -1099511627776,
@@ -883,6 +886,7 @@
       "drift": null,
       "replanBase": {
         "stock": null,
+        "stockPlaces": null,
         "wip": null,
         "rows": null
       },

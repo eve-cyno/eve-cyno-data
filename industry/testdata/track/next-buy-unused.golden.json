@@ -230,6 +230,9 @@
   "drift": [],
   "replanBase": {
     "stock": {},
+    "stockPlaces": [
+      60003760
+    ],
     "wip": {},
     "rows": {}
   },
