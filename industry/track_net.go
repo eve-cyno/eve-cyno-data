@@ -24,8 +24,15 @@ import (
 // same way, in job order, the held units being what the started placed jobs
 // take (claimsOpen).
 //
-// What is still to come is pending, per type only (a buy has no place, and a
-// haul in flight is not at either end): the outputs of the linked running
+// An event corrects the pool only when the read cannot already show it
+// (afterRead, since 2.3.0): it came after StockAsOf, or its place is known
+// and not a stock place. With no stock read (StockAsOf 0) every event
+// counts, and a done buy's units go to place 0 (a buy has no place). Units
+// at place 0 are a wildcard: a placed consumer draws its own place first,
+// then place 0 (netPool.take).
+//
+// What is still to come is pending, per type only (a buy not done has no
+// place, and a haul in flight is not at either end): the outputs of the linked running
 // and ready jobs, the buy and haul steps not done (or done for part of
 // their quantity), the basis WIP not delivered, and the outputs of each
 // consumer the netting judged materials_ready or planned. A blocked job's
@@ -100,13 +107,14 @@ func (p *netPool) add(place int64, t int32, q int64) {
 	p.stock[k] = sadd(p.stock[k], q)
 }
 
-// avail is what a job at place can take of t: the place's units, or for
-// place 0 the units at 0 and at every stock place.
+// avail is what a job at place can take of t: the place's units plus the
+// units at place 0, which have no place (since 2.3.0), or for place 0 the
+// units at 0 and at every stock place.
 func (p *netPool) avail(place int64, t int32) int64 {
-	if place != 0 {
-		return max(0, p.stock[netPT{place, t}])
-	}
 	n := max(0, p.stock[netPT{0, t}])
+	if place != 0 {
+		return satAdd(max(0, p.stock[netPT{place, t}]), n)
+	}
 	for _, pl := range p.places {
 		if pl != 0 {
 			n = satAdd(n, max(0, p.stock[netPT{pl, t}]))
@@ -116,20 +124,18 @@ func (p *netPool) avail(place int64, t int32) int64 {
 }
 
 // take removes q of t for a job at place and returns what it drew, by
-// place in draw order. Place 0 draws from 0, then from each stock place's
-// surplus over what the open jobs at that place still need (held), then
-// from what the stock places hold, both in StockPlaces order; what none of
-// them holds is taken from 0 (a gap may leave a place below zero). With
-// held empty (the started-job draws of pool) the order is 0, then the stock
+// place in draw order. A place other than 0 draws its own units, then the
+// units at place 0 (they have no place; since 2.3.0), and takes the rest at
+// the place. Place 0 draws from 0, then from each stock place's surplus
+// over what the open jobs at that place still need (held), then from what
+// the stock places hold, both in StockPlaces order; what none of them holds
+// is taken from 0. Either way a gap may leave a place below zero. With held
+// empty (the started-job draws of pool) the order is 0, then the stock
 // places.
 func (p *netPool) take(place int64, t int32, q int64) []StockClaim {
 	var out []StockClaim
 	if q <= 0 {
 		return out
-	}
-	if place != 0 {
-		p.add(place, t, -q)
-		return append(out, StockClaim{TypeID: t, Place: place, Quantity: q})
 	}
 	draw := func(pl int64, n int64) {
 		if n <= 0 {
@@ -138,6 +144,12 @@ func (p *netPool) take(place int64, t int32, q int64) []StockClaim {
 		p.add(pl, t, -n)
 		q -= n
 		out = append(out, StockClaim{TypeID: t, Place: pl, Quantity: n})
+	}
+	if place != 0 {
+		draw(place, min(q, max(0, p.stock[netPT{place, t}])))
+		draw(0, min(q, max(0, p.stock[netPT{0, t}])))
+		draw(place, q)
+		return out
 	}
 	draw(0, min(q, max(0, p.stock[netPT{0, t}])))
 	for _, pl := range p.places {
@@ -296,25 +308,53 @@ func netSteps(buy []BuyItem, haul []HaulItem) (buys, hauls []netStep) {
 	return buys, hauls
 }
 
+// asOfRow is the stock read time that applies to the events of row r (nil:
+// an event with no row, a buy, a haul or a job with no row). 0 is no stock
+// read.
+func (c *netCtx) asOfRow(r *TrackJob) int64 {
+	return c.in.StockAsOf
+}
+
+// afterRead is whether an event at time at, at place, of row r (nil for
+// none) is missing from the stock read, so the pool counts it (ruling E2,
+// since 2.3.0): with no stock read (asOfRow 0) every event; else one after
+// the read, or one at a place other than 0 outside StockPlaces, which
+// nobody read, so the read cannot already show it.
+func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
+	asOf := c.asOfRow(r)
+	if asOf == 0 || at > asOf {
+		return true
+	}
+	return place != 0 && !slices.Contains(stockPlaces(c.in.Input), place)
+}
+
 // pool is the live stock corrected by the gaps (plan 3.4), and the pending
-// units of everything but the consumers:
+// units of everything but the consumers. An event counts when afterRead
+// says the stock read lacks it:
 //
 //   - the stock read, at the stock places;
-//   - a haul done after the stock read moves its done units from -> to;
-//   - started gap: a started job whose start is after the stock read takes
-//     its inputs (runs scaled) at its place; a job with no place takes them
-//     at its row's facility id (UNVERIFIED that a facility id is the stock
-//     place the sync reports), else draws them like a consumer;
-//   - delivered gap: a delivered job delivered after the stock read adds its
-//     outputs (runs scaled) at its row's placeId, else at its place;
-//   - a basis WIP key linked to a row delivered after the stock read adds
-//     its units at the overlay place.
+//   - a done haul moves its done units from -> to, each side as afterRead
+//     judges it at that place (a haul into a place nobody read always
+//     adds there);
+//   - started gap: a started job takes its inputs (runs scaled) at its
+//     place; a job with no place takes them at its row's facility id
+//     (UNVERIFIED that a facility id is the stock place the sync reports),
+//     else draws them like a consumer;
+//   - delivered gap: a delivered job adds its outputs (runs scaled) at its
+//     row's placeId, else at its place, so a producer delivered at a place
+//     nobody read feeds its consumer there (spec 10.1);
+//   - a basis WIP key linked to a delivered row adds its units at the
+//     overlay place;
+//   - with no stock read (StockAsOf 0), a done buy has arrived: its done
+//     units go to place 0, which has no place (a buy names none), and any
+//     job may draw them (avail, take). With a read, a done buy is in the
+//     read or, done after it, pending.
 //
-// StockAsOf 0 is older than every job, so every gap counts. With StockAsOf at
-// or after every start, delivery and fact, the pool is the stock read.
+// With StockAsOf at or after every start, delivery and fact, and every
+// event at a stock place or place 0, the pool is the stock read.
 func (c *netCtx) pool() (*netPool, []carriedLive) {
 	p := &netPool{stock: map[netPT]int64{}, places: stockPlaces(c.in.Input), pending: map[int32]int64{}}
-	asOf := c.in.StockAsOf
+	asOf := c.asOfRow(nil)
 	for _, pl := range p.places {
 		for t, q := range c.in.Snapshots.Stock[pl] {
 			p.add(pl, t, q)
@@ -326,6 +366,9 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 		m, done := c.stepDone(s.key)
 		switch {
 		case c.facts.Steps[s.key].State == "skipped":
+		case done && asOf == 0:
+			p.add(0, s.typ, m.Quantity) // no stock read: arrived, place unknown
+			pend(s.typ, s.qty-m.Quantity)
 		case done && m.At > asOf:
 			pend(s.typ, s.qty) // bought, not in the stock read, place unknown
 		case done:
@@ -339,8 +382,10 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 		switch {
 		case c.facts.Steps[s.key].State == "skipped":
 		case done:
-			if m.At > asOf {
+			if c.afterRead(m.At, s.from, nil) {
 				p.add(s.from, s.typ, -m.Quantity)
+			}
+			if c.afterRead(m.At, s.to, nil) {
 				p.add(s.to, s.typ, m.Quantity)
 			}
 			pend(s.typ, s.qty-m.Quantity)
@@ -354,11 +399,11 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 			continue
 		}
 		r := c.row(j.ID)
-		if at, ok := c.startedAt(i); ok && at > asOf {
-			place := c.placeOf(j)
-			if place == 0 && r != nil && r.FacilityID != nil {
-				place = *r.FacilityID
-			}
+		place := c.placeOf(j)
+		if place == 0 && r != nil && r.FacilityID != nil {
+			place = *r.FacilityID
+		}
+		if at, ok := c.startedAt(i); ok && c.afterRead(at, place, r) {
 			for _, q := range inputs(j, rowRuns(r)) {
 				p.take(place, q.TypeID, q.Quantity)
 			}
@@ -369,11 +414,11 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 			}
 			continue
 		}
-		if c.deliveredAt(j.ID) > asOf {
-			place := c.placeOf(j)
-			if r != nil && r.PlaceID != nil {
-				place = *r.PlaceID
-			}
+		place = c.placeOf(j)
+		if r != nil && r.PlaceID != nil {
+			place = *r.PlaceID
+		}
+		if c.afterRead(c.deliveredAt(j.ID), place, r) {
 			for _, q := range j.Outputs {
 				p.add(place, q.TypeID, scaleOut(q.Quantity, j.Runs, rowRuns(r)))
 			}
@@ -384,10 +429,10 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 
 // carried lays the live rows over the basis WIP (basis.Carried, units > 0):
 // a key linked to a row takes the row's output place and end time. A key
-// cancelled (by a fact or its row) gives nothing; one delivered after the
-// stock read adds its units at its place, one delivered before is in the
-// stock read; any other, linked or not, is pending (the basis counted on
-// it).
+// cancelled (by a fact or its row) gives nothing; a delivered one adds its
+// units at its place when afterRead says the stock read lacks them (after
+// the read, no read, or a place nobody read), else it is in the stock read;
+// any other, linked or not, is pending (the basis counted on it).
 func (c *netCtx) carried(p *netPool) []carriedLive {
 	b := c.in.Revision.Basis
 	if b == nil {
@@ -422,7 +467,7 @@ func (c *netCtx) carried(p *netPool) []carriedLive {
 		switch {
 		case mark == "cancelled" || status == "cancelled" || status == "reverted":
 		case mark == "delivered" || status == "delivered":
-			if c.deliveredAt(k) > c.in.StockAsOf {
+			if c.afterRead(c.deliveredAt(k), cl.Place, r) {
 				p.add(cl.Place, t, units)
 			}
 		default:

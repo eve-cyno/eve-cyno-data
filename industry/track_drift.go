@@ -178,9 +178,11 @@ func rowPlace(r *TrackJob, def int64) int64 {
 // no place and delivered after the read) is coming at its place.
 func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 	p, _ := c.pool()
-	inStock := func(place int64, at int64) bool {
+	// At no place, the stock shows a unit delivered by the read (afterRead
+	// false); with no stock read (StockAsOf 0) it never does.
+	inStock := func(place int64, at int64, r *TrackJob) bool {
 		if place == 0 {
-			return at <= c.in.StockAsOf
+			return !c.afterRead(at, 0, r)
 		}
 		return slices.Contains(p.places, place)
 	}
@@ -219,7 +221,7 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 	put := func(key string, t int32, units int64, r *TrackJob, place int64, delivered bool, at int64) {
 		e := WIPEntry{Done: min(max(0, units), maxDemand), Place: place}
 		switch {
-		case delivered && inStock(place, at):
+		case delivered && inStock(place, at, r):
 			// The units count as far as the stock still holds them: what is
 			// gone was used by a later job of the project (its own WIP) or
 			// outside the project, which the drift plan must build again.

@@ -411,8 +411,14 @@ type TrackInput struct {
 	Facts     []TrackFact   `json:"facts,omitempty"`
 	Jobs      []TrackJob    `json:"jobs,omitempty"` // assets.industry.jobs rows (M3), any order
 	Now       int64         `json:"now"`
-	StockAsOf int64         `json:"stockAsOf"` // 0 = unknown, read as older than every job
-	JobsAsOf  int64         `json:"jobsAsOf"`  // carried into the result
+	// StockAsOf is when the stock was read. An event (a job start or
+	// delivery, a done haul side) counts against the read when it came
+	// after it, or when its place is known but not a stock place (an
+	// unread place: the read cannot hold it). 0 = no read: every event
+	// counts, and a done buy's units sit at place 0, which any placed
+	// consumer may draw from (track_net.go).
+	StockAsOf int64 `json:"stockAsOf"`
+	JobsAsOf  int64 `json:"jobsAsOf"` // carried into the result
 	// Places maps a facility or structure id to where it is (C2).
 	Places map[int64]TrackPlace `json:"places,omitempty"`
 	// LinkedElsewhere are the ESI job ids other projects linked.

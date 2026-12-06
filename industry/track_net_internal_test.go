@@ -213,7 +213,10 @@ func TestNetOverride(t *testing.T) {
 func TestNetCarriedOverlay(t *testing.T) {
 	mk := func(r *TrackJob, mark string) (netCtx, *netPool) {
 		c := netCtx{
-			in:    &TrackInput{StockAsOf: 50, Now: 100, Revision: TrackRevision{Basis: &TrackBasis{Carried: map[string]int64{"1003:1:1": 7, "1004:1:1": 0}}}},
+			in: &TrackInput{
+				Input:     PlanInput{StockPlaces: []int64{200, 300}},
+				StockAsOf: 50, Now: 100, Revision: TrackRevision{Basis: &TrackBasis{Carried: map[string]int64{"1003:1:1": 7, "1004:1:1": 0}}},
+			},
 			links: map[string]trackLink{}, rows: map[int64]*TrackJob{},
 			facts: foldedFacts{Jobs: map[string]factMark{}},
 		}
@@ -239,6 +242,17 @@ func TestNetCarriedOverlay(t *testing.T) {
 	c, p = mk(&TrackJob{JobID: 5, Status: "delivered", PlaceID: ptr(int64(200)), CompletedAt: ptr(int64(50))}, "")
 	c.carried(p)
 	require.Empty(t, nonZero(p.stock), "delivered at the read: in the stock read")
+
+	// E2: at a place nobody read, the stock read cannot show it.
+	c, p = mk(&TrackJob{JobID: 5, Status: "delivered", PlaceID: ptr(int64(400)), CompletedAt: ptr(int64(50))}, "")
+	c.carried(p)
+	require.Equal(t, map[netPT]int64{{400, 1003}: 7}, nonZero(p.stock), "delivered before the read at an unread place")
+
+	// E2: with no stock read, every delivery counts.
+	c, p = mk(&TrackJob{JobID: 5, Status: "delivered", PlaceID: ptr(int64(200)), CompletedAt: ptr(int64(0))}, "")
+	c.in.StockAsOf = 0
+	c.carried(p)
+	require.Equal(t, map[netPT]int64{{200, 1003}: 7}, nonZero(p.stock), "no stock read")
 
 	c, p = mk(nil, "")
 	require.Empty(t, c.carried(p), "no row: no overlay")
@@ -271,7 +285,7 @@ func TestNetStepPending(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := netCtx{
-				in:    &TrackInput{StockAsOf: 50},
+				in:    &TrackInput{Input: PlanInput{StockPlaces: []int64{100, 200}}, StockAsOf: 50},
 				buy:   []BuyItem{{TypeID: 3002, Quantity: 30}, {TypeID: 3002, Quantity: 20}},
 				haul:  []HaulItem{{TypeID: 3001, From: 100, To: 200, Quantity: 50}},
 				facts: foldedFacts{Steps: map[string]factMark{}, Jobs: map[string]factMark{}},
@@ -291,6 +305,32 @@ func TestNetStepPending(t *testing.T) {
 			require.Equal(t, buy, p.pending[3002], "buy")
 		})
 	}
+}
+
+// TestNetStepUnreadAndNoRead (E2): each side of a done haul counts on its
+// own, so a haul done before the read into a place nobody read adds there
+// while its read source is unchanged; with no stock read a done buy's units
+// are at place 0 and only the rest is pending.
+func TestNetStepUnreadAndNoRead(t *testing.T) {
+	mk := func(asOf int64) netCtx {
+		return netCtx{
+			in:    &TrackInput{Input: PlanInput{StockPlaces: []int64{100}}, StockAsOf: asOf},
+			buy:   []BuyItem{{TypeID: 3002, Quantity: 50}},
+			haul:  []HaulItem{{TypeID: 3001, From: 100, To: 300, Quantity: 50}},
+			facts: foldedFacts{Steps: map[string]factMark{}, Jobs: map[string]factMark{}},
+		}
+	}
+	c := mk(50)
+	c.facts.Steps[haulStepKey(3001, 100, 300)] = factMark{State: "done", Quantity: 40, At: 40}
+	c.facts.Steps[buyStepKey(3002)] = factMark{State: "done", Quantity: 30, At: 40}
+	p, _ := c.pool()
+	require.Equal(t, map[netPT]int64{{300, 3001}: 40}, nonZero(p.stock))
+	require.Equal(t, map[int32]int64{3001: 10, 3002: 20}, p.pending)
+
+	c.in.StockAsOf = 0
+	p, _ = c.pool()
+	require.Equal(t, map[netPT]int64{{100, 3001}: -40, {300, 3001}: 40, {0, 3002}: 30}, nonZero(p.stock))
+	require.Equal(t, map[int32]int64{3001: 10, 3002: 20}, p.pending)
 }
 
 // TestFoldDoneQuantityClamp pins the done quantity ruling: clamped to
@@ -527,4 +567,75 @@ func TestNetPoolTakeHeld(t *testing.T) {
 	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 200, Quantity: 3}, {TypeID: 3001, Place: 100, Quantity: 5}}, p.take(0, 3001, 8))
 	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 3}, {TypeID: 3001, Place: 0, Quantity: 2}}, p.take(0, 3001, 5))
 	require.Equal(t, map[netPT]int64{{0, 3001}: -2}, nonZero(p.stock))
+}
+
+// TestNetPoolPlaceZeroWildcard (E2, ruling 5): units at place 0 have no
+// place (a buy with no stock read, an output with no place), so a placed
+// job sees them too. A placed job draws its place, then place 0, then
+// records the rest at its place (below zero there); a job with no place
+// keeps its 2.2.0 order (place 0, then the stock places).
+func TestNetPoolPlaceZeroWildcard(t *testing.T) {
+	type draw struct {
+		place int64
+		q     int64
+		want  []StockClaim
+	}
+	for _, tc := range []struct {
+		name  string
+		stock map[netPT]int64
+		avail map[int64]int64
+		draws []draw
+		after map[netPT]int64
+	}{
+		{
+			name:  "place first, then place 0",
+			stock: map[netPT]int64{{0, 3001}: 5, {100, 3001}: 3},
+			avail: map[int64]int64{0: 8, 100: 8, 200: 5, 300: 5},
+			draws: []draw{{100, 6, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 3}, {TypeID: 3001, Place: 0, Quantity: 3}}}},
+			after: map[netPT]int64{{0, 3001}: 2},
+		},
+		{
+			name:  "the rest below zero at the place",
+			stock: map[netPT]int64{{0, 3001}: 2},
+			avail: map[int64]int64{0: 2, 100: 2},
+			draws: []draw{{100, 5, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 2}, {TypeID: 3001, Place: 100, Quantity: 3}}}},
+			after: map[netPT]int64{{100, 3001}: -3},
+		},
+		{
+			name:  "place 0 below zero adds nothing",
+			stock: map[netPT]int64{{0, 3001}: -4, {100, 3001}: 3},
+			avail: map[int64]int64{0: 3, 100: 3, 300: 0},
+			draws: []draw{{300, 2, []StockClaim{{TypeID: 3001, Place: 300, Quantity: 2}}}},
+			after: map[netPT]int64{{0, 3001}: -4, {100, 3001}: 3, {300, 3001}: -2},
+		},
+		{
+			name:  "place 0 units are drawn once",
+			stock: map[netPT]int64{{0, 3001}: 4},
+			avail: map[int64]int64{100: 4, 300: 4},
+			draws: []draw{
+				{100, 3, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 3}}},
+				{300, 3, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 1}, {TypeID: 3001, Place: 300, Quantity: 2}}},
+				{0, 1, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 1}}},
+			},
+			after: map[netPT]int64{{0, 3001}: -1, {300, 3001}: -2},
+		},
+		{
+			name:  "no place keeps place 0 then the stock places",
+			stock: map[netPT]int64{{0, 3001}: 2, {100, 3001}: 3, {200, 3001}: 4},
+			avail: map[int64]int64{0: 9, 100: 5, 200: 6},
+			draws: []draw{{0, 4, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 2}, {TypeID: 3001, Place: 100, Quantity: 2}}}},
+			after: map[netPT]int64{{100, 3001}: 1, {200, 3001}: 4},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &netPool{stock: maps.Clone(tc.stock), places: []int64{100, 200}}
+			for pl, n := range tc.avail {
+				require.Equal(t, n, p.avail(pl, 3001), "avail at %d", pl)
+			}
+			for _, d := range tc.draws {
+				require.Equal(t, d.want, p.take(d.place, 3001, d.q), "take %d at %d", d.q, d.place)
+			}
+			require.Equal(t, tc.after, nonZero(p.stock))
+		})
+	}
 }

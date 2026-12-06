@@ -314,3 +314,45 @@ func TestTrackLiveStockClamp(t *testing.T) {
 	require.Equal(t, []industry.HaulItem{{TypeID: 3001, From: a, To: b, Quantity: 200, VolumeE4: r.Plan.HaulList[0].VolumeE4}}, r.Plan.HaulList)
 	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: a, Quantity: 80}, {TypeID: 3001, Place: b, Quantity: 120}}, r.ClaimsOpen)
 }
+
+// TestTrackDeliveredProducerUnreadPlace (E2, spec 10.1): the component jobs
+// run and deliver at a station that is not a stock place, before the stock
+// read. Nobody read that station, so the read cannot show their 20 units:
+// the delivered gap adds them there and the parent is not short of 1002.
+func TestTrackDeliveredProducerUnreadPlace(t *testing.T) {
+	const unread = int64(60008494)
+	in := readNetInput(t, "delivered-gap-newer")
+	in.Input.Manufacturing.PlaceID = unread
+	for i := range in.Jobs {
+		in.Jobs[i].FacilityID = ptrI64(unread)
+		in.Jobs[i].PlaceID = ptrI64(unread)
+	}
+	r := runNet(t, in)
+	require.Equal(t, "delivered", netState(t, r, "1002:1:1").State)
+	require.Equal(t, "delivered", netState(t, r, "1002:1:2").State)
+	p := netState(t, r, "1001:1:1")
+	for _, q := range p.Short {
+		require.NotEqual(t, int32(1002), q.TypeID, "a delivered producer's output at an unread place is short: %v", p.Short)
+	}
+}
+
+// TestTrackNoStockReadDoneBuy (E2, ruling 5): with stockAsOf 0 there is no
+// stock read, so a done buy has arrived; its units have no place (pool place
+// 0) and feed the placed component jobs, which are materials_ready. The
+// basis has no claims, so the basis plan buys all of 3001.
+func TestTrackNoStockReadDoneBuy(t *testing.T) {
+	in := readNetInput(t, "reservation-short-none")
+	in.Snapshots.Stock = nil
+	in.Revision.Basis.Claims = nil // the basis plan buys all of 3001
+	in.StockAsOf = 0
+	in.Facts = []industry.TrackFact{{ID: "b", At: 3500, Kind: "step_done_manual", Step: "buy:3001"}}
+	r := runNet(t, in)
+	require.Len(t, r.Plan.BuyList, 1)
+	require.Equal(t, int32(3001), r.Plan.BuyList[0].TypeID)
+	require.Equal(t, int64(200), r.Plan.BuyList[0].Quantity)
+	require.Equal(t, "materials_ready", netState(t, r, "1002:1:1").State)
+	require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+	p := netState(t, r, "1001:1:1")
+	require.Equal(t, "planned", p.State)
+	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}}, p.Short)
+}
