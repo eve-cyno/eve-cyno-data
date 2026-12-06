@@ -309,6 +309,14 @@ func validateRevision(r TrackRevision) error {
 			return badf("revision.jobFloors: a floor must be >= 0")
 		}
 	}
+	if len(r.TakenFacts) > maxTrackFacts {
+		return badf("revision.takenFacts has more than %d entries", maxTrackFacts)
+	}
+	for _, id := range r.TakenFacts {
+		if id == "" || len(id) > maxFactString {
+			return badf("revision.takenFacts: an id must be 1..%d bytes", maxFactString)
+		}
+	}
 	if r.Basis == nil {
 		return nil
 	}
@@ -477,6 +485,16 @@ type TrackRevision struct {
 	// than CreatedAt. Rule 4 links a row to the job only if the row started
 	// at or after the floor. A key the plan does not have is ignored.
 	JobFloors map[string]int64 `json:"jobFloors,omitempty"`
+	// TakenFacts (since 2.3.0, E1 review 2) lists the ids of the facts
+	// whose done work the revision's plan already took in: the plugin
+	// copies replanBase.facts of the Track it re-planned on. The fold skips
+	// a listed fact silently (no fact_ignored, no warning), so its done
+	// units are not counted again on top of the Stock that carries them;
+	// a correction that targets a listed fact is skipped too, and a listed
+	// correction voids nothing. An id no fact has and a repeated id are
+	// allowed and harmless. At most maxTrackFacts entries, each 1..256
+	// bytes.
+	TakenFacts []string `json:"takenFacts,omitempty"`
 }
 
 // TrackBasis is the plan data that fixed the revision's job list: the stock
@@ -691,7 +709,8 @@ type TrackInside struct {
 //     read), and a done buy's units at place 0 when the buy came after the
 //     read or there was no read (a buy names no place). It does not carry
 //     what a started job of the project took, a haul's units at its source
-//     (that side only subtracts), nor a place the gaps took below zero
+//     (drawn from the source's own units, then from place 0, since 2.3.0),
+//     nor a place the gaps took below zero
 //     (it reads as empty, never negative). A unit the read shows stays at
 //     its read place, never also at place 0.
 //   - WIP is the drift plan's snapshots.wip plus a 0-unit entry for each
@@ -703,6 +722,22 @@ type TrackInside struct {
 //     linked keys (by a fact or the matching) and, with Options.OtherWIP,
 //     the keys of the unmatched running rows, which the plugin records as
 //     job_linked facts so the next revision links them.
+//   - Facts (since 2.3.0, E1 review 2) is the sorted ids of the facts
+//     whose done work Stock counts: every step fact the fold applied (not
+//     voided, ignored or taken) to a buy or haul step that ends done, a
+//     superseded done or skip fact on that step included, plus each
+//     revision.takenFacts id that a fact of the input still has (inherited,
+//     since Stock still carries that work). The plugin copies it into the
+//     next revision's takenFacts, so the next Track does not count a done
+//     buy or haul twice (a partly done buy of 120 of 200 is re-planned as
+//     a buy of 80; its fact would otherwise mark that step done). It is a
+//     subset of the input's fact ids, so it never has more than
+//     maxTrackFacts entries. Job-level facts are not listed: a job a
+//     step_done_manual delivers is a WIP key here (a 0-unit guard when
+//     unlinked), so the next revision has no such job and its basis
+//     carries the key, on which the fact is ignored (fact_ignored), as in
+//     2.2.0; no job fact can count twice. A step that ends skipped is not
+//     listed: its skip carries over to the next revision's step.
 //
 // The plugin must pass StockPlaces as stockPlaces (the input's own list
 // misses the added places, so their units would be bought again) and keep
@@ -717,12 +752,16 @@ type TrackInside struct {
 // stock read shows them at one of its stock places (a claim at place 0
 // draws from every stock place). Until then its jobs that need them are
 // blocked and its own replanBase lacks them, so the plugin re-reads the
-// stock before it re-plans such a revision again.
+// stock before it re-plans such a revision again. A revision the plugin
+// plans on a fresh read instead of on replanBase carries no takenFacts,
+// and its Track folds every fact as before (the read must then show the
+// done work, or the fold counts it).
 type TrackReplanBase struct {
 	Stock       map[int64]map[int32]int64 `json:"stock"`
 	StockPlaces []int64                   `json:"stockPlaces"`
 	WIP         map[string]WIPEntry       `json:"wip"`
 	Rows        map[string]int64          `json:"rows"`
+	Facts       []string                  `json:"facts"`
 }
 
 // TrackDrift is a node whose remaining runs or choice differ in the live plan.

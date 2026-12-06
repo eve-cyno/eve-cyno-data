@@ -272,7 +272,7 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 			extra := min(e.Done-e.Delivered, allow[t])
 			allow[t] -= extra
 			e.Done = e.Delivered + extra
-		case !delivered:
+		default:
 			e.ReadyAt = c.readyIn(r)
 		}
 		out[key] = e

@@ -341,7 +341,7 @@ func TestFoldDoneQuantityClamp(t *testing.T) {
 		q    *int64
 		want int64
 	}{{nil, 30}, {ptr(int64(0)), 0}, {ptr(int64(12)), 12}, {ptr(int64(30)), 30}, {ptr(int64(31)), 30}} {
-		f := foldFacts([]TrackFact{{ID: "a", At: 1, Kind: "step_done_manual", Step: buyStepKey(3002), Quantity: tc.q}}, nil, nil, buy, nil)
+		f := foldFacts([]TrackFact{{ID: "a", At: 1, Kind: "step_done_manual", Step: buyStepKey(3002), Quantity: tc.q}}, nil, nil, nil, buy, nil)
 		require.Equal(t, factMark{State: "done", Quantity: tc.want, At: 1}, f.Steps[buyStepKey(3002)])
 	}
 }
@@ -353,7 +353,7 @@ func TestFoldCarriedKeys(t *testing.T) {
 		{ID: "a", At: 1, Kind: "job_linked", JobKey: "1003:1:1", ESIJobID: 5},
 		{ID: "b", At: 2, Kind: "job_linked", JobKey: "1003:1:2", ESIJobID: 6},
 	}
-	f := foldFacts(fs, nil, map[string]int64{"1003:1:1": 7}, nil, nil)
+	f := foldFacts(fs, nil, nil, map[string]int64{"1003:1:1": 7}, nil, nil)
 	require.Equal(t, map[string]int64{"1003:1:1": 5}, f.Links)
 	require.Equal(t, []int{1}, f.Ignored)
 
@@ -363,7 +363,7 @@ func TestFoldCarriedKeys(t *testing.T) {
 		{ID: "a", At: 1, Kind: "step_done_manual", JobKey: "1003:1:1"},
 		{ID: "b", At: 2, Kind: "delivered_seen", JobKey: "1003:1:1"},
 	}
-	f = foldFacts(fs, nil, map[string]int64{"1003:1:1": 7}, nil, nil)
+	f = foldFacts(fs, nil, nil, map[string]int64{"1003:1:1": 7}, nil, nil)
 	require.Equal(t, map[string]factMark{"1003:1:1": {State: "delivered", At: 2}}, f.Jobs)
 	require.Equal(t, []int{0}, f.Ignored)
 }

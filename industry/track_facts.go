@@ -21,12 +21,17 @@ type factMark struct {
 // foldedFacts is the state the facts leave (plan 3.1): the ESI job id linked
 // to each job key, the marks on the steps (by step key) and the jobs (by job
 // key), and the indices, in the sorted list, of the facts that were ignored.
-// The maps and Ignored are never nil.
+// Counted is the ids, sorted, of every step fact the fold applied (not
+// voided, not ignored, not taken) to a step whose mark ends "done": the
+// facts whose done work the netting counts, a done one it replaced and a
+// skip it overrode included (TrackReplanBase.Facts, since 2.3.0). The maps,
+// Ignored and Counted are never nil.
 type foldedFacts struct {
 	Links   map[string]int64
 	Steps   map[string]factMark
 	Jobs    map[string]factMark
 	Ignored []int
+	Counted []string
 }
 
 // buyStepKey and haulStepKey are the step keys of a buy and a haul step.
@@ -40,9 +45,17 @@ func haulStepKey(t int32, from, to int64) string {
 // 1-8). jobs, buy and haul are the basis plan's jobs, buy list and haul list;
 // carried is the basis WIP (basis.Carried, nil with none), whose keys a fact
 // may name too (a link gives the overlay its row). A fact naming a job key or
-// a step outside them is ignored. The caller's facts are never written to.
-func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy []BuyItem, haul []HaulItem) foldedFacts {
-	out := foldedFacts{Links: map[string]int64{}, Steps: map[string]factMark{}, Jobs: map[string]factMark{}, Ignored: []int{}}
+// a step outside them is ignored. A fact whose id taken lists
+// (revision.takenFacts, since 2.3.0) is skipped: it acts on nothing, voids
+// nothing and is never ignored; it keeps its place in the sorted list, so the
+// fact_ignored index of every other fact stays. The caller's facts are never
+// written to.
+func foldFacts(facts []TrackFact, taken []string, jobs []PlanJob, carried map[string]int64, buy []BuyItem, haul []HaulItem) foldedFacts {
+	out := foldedFacts{Links: map[string]int64{}, Steps: map[string]factMark{}, Jobs: map[string]factMark{}, Ignored: []int{}, Counted: []string{}}
+	skip := make(map[string]bool, len(taken))
+	for _, id := range taken {
+		skip[id] = true
+	}
 
 	// Rule 1: the facts fold in (at, id) order.
 	fs := slices.Clone(facts)
@@ -82,7 +95,7 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy 
 	target := make([]int, len(fs))
 	for i, f := range fs {
 		target[i] = -1
-		if f.Kind != "correction" {
+		if f.Kind != "correction" || skip[f.ID] {
 			continue
 		}
 		if k, ok := pos[f.Ref]; ok && k < i {
@@ -100,8 +113,9 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy 
 
 	byESI := map[int64]string{}
 	markJob := func(key string, m factMark) { out.Jobs[key] = m }
+	stepFacts := map[string][]string{}
 	for i, f := range fs {
-		if voided[i] || f.Kind == "correction" {
+		if voided[i] || f.Kind == "correction" || skip[f.ID] {
 			continue
 		}
 		// Rule 8: a job key outside the basis list is ignored.
@@ -146,6 +160,7 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy 
 					ignored[i] = true
 					continue
 				}
+				stepFacts[f.Step] = append(stepFacts[f.Step], f.ID)
 				if f.Kind == "step_skipped" {
 					out.Steps[f.Step] = factMark{State: "skipped", At: f.At}
 					continue
@@ -205,6 +220,12 @@ func foldFacts(facts []TrackFact, jobs []PlanJob, carried map[string]int64, buy 
 			out.Ignored = append(out.Ignored, i)
 		}
 	}
+	for k, ids := range stepFacts {
+		if out.Steps[k].State == "done" {
+			out.Counted = append(out.Counted, ids...)
+		}
+	}
+	slices.Sort(out.Counted)
 	return out
 }
 
@@ -271,7 +292,7 @@ func trackFold(d *Data, in TrackInput) (*PlanResult, basisInfo, foldedFacts, tra
 		return nil, info, foldedFacts{}, trackMatch{}, err
 	}
 	info.Jobs = plan.Jobs
-	f := foldFacts(in.Facts, plan.Jobs, basisCarried(in), plan.BuyList, plan.HaulList)
+	f := foldFacts(in.Facts, in.Revision.TakenFacts, plan.Jobs, basisCarried(in), plan.BuyList, plan.HaulList)
 	m := matchJobs(plan.Jobs, f, in)
 	all := f
 	all.Links = make(map[string]int64, len(m.Links))

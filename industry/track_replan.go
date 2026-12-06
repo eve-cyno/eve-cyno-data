@@ -7,7 +7,8 @@ import (
 
 // replanBase is TrackResult.ReplanBase (TrackReplanBase): snap is the drift
 // plan's snapshots (trackCore), copied, with the 0-unit guard keys added to
-// the WIP copy only, and the ESI job id of each WIP key a row backs.
+// the WIP copy only, the ESI job id of each WIP key a row backs, and the
+// facts whose done work the base counted (replanFacts).
 func replanBase(c *netCtx, snap Snapshots, places []int64, match trackMatch) TrackReplanBase {
 	out := TrackReplanBase{Stock: copyNested(snap.Stock), StockPlaces: slices.Clone(places), WIP: maps.Clone(snap.WIP), Rows: map[string]int64{}}
 	if out.StockPlaces == nil {
@@ -55,6 +56,31 @@ func replanBase(c *netCtx, snap Snapshots, places []int64, match trackMatch) Tra
 				out.Rows[k] = id
 			}
 		}
+	}
+	out.Facts = replanFacts(c.in, c.facts)
+	return out
+}
+
+// replanFacts is TrackReplanBase.Facts: the step facts the fold counted
+// (foldedFacts.Counted) and the revision's taken facts the input still
+// has, whose work the base counts through the stock it was planned on (a
+// later revision must not fold them either). Sorted, each id once, never
+// nil; a subset of the input's fact ids, so within maxTrackFacts.
+func replanFacts(in *TrackInput, f foldedFacts) []string {
+	ids := make(map[string]bool, len(in.Facts))
+	for _, x := range in.Facts {
+		ids[x.ID] = true
+	}
+	out := slices.Clone(f.Counted)
+	for _, id := range in.Revision.TakenFacts {
+		if ids[id] {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if out == nil {
+		out = []string{}
 	}
 	return out
 }

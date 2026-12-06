@@ -403,7 +403,11 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 // the drift plan and replanBase read it as stock and the started takes
 // draw it like any unit at place 0. The netting keeps it pending: it is
 // not where a job runs until a stock read places it (E1 review, since
-// 2.3.0).
+// 2.3.0). A done haul's source side is then a take, after every add and
+// before the started takes: the place's own units, then place 0 (a bought
+// unit hauled before any read shows it), then the rest at the place, which
+// driftStock clamps; the narrow pool keeps the plain subtraction (E1
+// review 2, since 2.3.0).
 func (c *netCtx) poolOf(wide bool) (*netPool, []carriedLive) {
 	p := &netPool{stock: map[netPT]int64{}, places: stockPlaces(c.in.Input), pending: map[int32]int64{}}
 	asOf := c.asOfRow(nil)
@@ -432,12 +436,22 @@ func (c *netCtx) poolOf(wide bool) (*netPool, []carriedLive) {
 			pend(s.typ, s.qty)
 		}
 	}
+	type haulSource struct {
+		from int64
+		typ  int32
+		q    int64
+	}
+	var sources []haulSource
 	for _, s := range hauls {
 		m, done := c.stepDone(s.key)
 		switch {
 		case c.facts.Steps[s.key].State == "skipped":
 		case done:
-			if c.afterRead(m.At, s.from, nil) {
+			switch {
+			case !c.afterRead(m.At, s.from, nil):
+			case wide && s.from != 0:
+				sources = append(sources, haulSource{s.from, s.typ, m.Quantity})
+			default:
 				p.add(s.from, s.typ, -m.Quantity)
 			}
 			if c.afterRead(m.At, s.to, nil) {
@@ -478,6 +492,9 @@ func (c *netCtx) poolOf(wide bool) (*netPool, []carriedLive) {
 		}
 	}
 	carried := c.carried(p)
+	for _, h := range sources {
+		p.take(h.from, h.typ, h.q)
+	}
 	for _, i := range takes {
 		j := &c.jobs[i]
 		r := c.row(j.ID)

@@ -82,6 +82,11 @@ func TestTrackValidate(t *testing.T) {
 		{"jobFloors bad key", func(in *TrackInput) { in.Revision.JobFloors = map[string]int64{"x": 5} }},
 		{"jobFloors zero ordinal", func(in *TrackInput) { in.Revision.JobFloors = map[string]int64{"1001:1:0": 5} }},
 		{"jobFloors negative", func(in *TrackInput) { in.Revision.JobFloors = map[string]int64{"1001:1:1": -1} }},
+		{"too many takenFacts", func(in *TrackInput) { in.Revision.TakenFacts = make([]string, maxTrackFacts+1) }},
+		{"takenFacts empty id", func(in *TrackInput) { in.Revision.TakenFacts = []string{"a", ""} }},
+		{"takenFacts id too long", func(in *TrackInput) {
+			in.Revision.TakenFacts = []string{strings.Repeat("i", maxFactString+1)}
+		}},
 		{"frozen attempts not invention", func(in *TrackInput) {
 			in.Revision.Basis.Frozen = &PlanFrozen{Attempts: map[NodeKey]int64{{Type: 1001, Activity: 1}: 3}}
 		}},
@@ -174,6 +179,9 @@ func TestTrackValidate(t *testing.T) {
 		"too many jobs":                    "jobs has more than 5000 rows",
 		"too many carried":                 "revision.basis.carried has more than 5000 jobs",
 		"too many jobFloors":               "revision.jobFloors has more than 5000 jobs",
+		"too many takenFacts":              "revision.takenFacts has more than 10000 entries",
+		"takenFacts empty id":              "revision.takenFacts: an id must be 1..256 bytes",
+		"takenFacts id too long":           "revision.takenFacts: an id must be 1..256 bytes",
 		"too many linkedElsewhere":         "linkedElsewhere has more than 100000 job ids",
 		"too many reservedElsewhere lines": "reservedElsewhere has more than 200000 lines",
 		"too many places":                  "places has more than 10000 entries",
@@ -247,6 +255,13 @@ func TestTrackListCapsAtBound(t *testing.T) {
 	// One key of exactly maxFactString bytes is accepted.
 	delete(in.StockAsOfByOwner, "c0")
 	in.StockAsOfByOwner[strings.Repeat("k", maxFactString)] = 0
+	// takenFacts at its bound, one id of exactly maxFactString bytes, ids
+	// no fact has and repeated ids are accepted.
+	in.Revision.TakenFacts = make([]string, maxTrackFacts)
+	for i := range in.Revision.TakenFacts {
+		in.Revision.TakenFacts[i] = "t" + strconv.Itoa(i%7)
+	}
+	in.Revision.TakenFacts[0] = strings.Repeat("i", maxFactString)
 	_, err := Track(d, in)
 	require.NoError(t, err)
 }

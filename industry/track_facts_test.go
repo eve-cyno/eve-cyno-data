@@ -53,6 +53,13 @@ func folded(links map[string]int64, steps, jobs map[string]factMark, ignored ...
 	if f.Ignored == nil {
 		f.Ignored = []int{}
 	}
+	f.Counted = []string{}
+	return f
+}
+
+// counted sets an expected fold's Counted ids.
+func counted(f foldedFacts, ids ...string) foldedFacts {
+	f.Counted = ids
 	return f
 }
 
@@ -66,7 +73,7 @@ func runFold(t *testing.T, cases []foldCase) {
 	t.Helper()
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := foldFacts(c.facts, foldJobs, nil, foldBuy, foldHaul)
+			got := foldFacts(c.facts, nil, foldJobs, nil, foldBuy, foldHaul)
 			require.Equal(t, c.want, got)
 		})
 	}
@@ -161,13 +168,13 @@ func TestTrackFactsRule5DoneManual(t *testing.T) {
 	}
 	runFold(t, []foldCase{
 		{"buy, full", []TrackFact{done("d", 4, "buy:3001", "", nil)},
-			folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 100, At: 4}}, nil)},
+			counted(folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 100, At: 4}}, nil), "d")},
 		{"buy, partial", []TrackFact{done("d", 4, "buy:3001", "", ptr(int64(30)))},
-			folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 30, At: 4}}, nil)},
+			counted(folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 30, At: 4}}, nil), "d")},
 		{"haul", []TrackFact{done("d", 4, foldHaulStep, "", nil)},
-			folded(nil, map[string]factMark{foldHaulStep: {State: "done", Quantity: 50, At: 4}}, nil)},
+			counted(folded(nil, map[string]factMark{foldHaulStep: {State: "done", Quantity: 50, At: 4}}, nil), "d")},
 		{"later fact wins", []TrackFact{done("d1", 4, "buy:3001", "", ptr(int64(30))), done("d2", 5, "buy:3001", "", ptr(int64(60)))},
-			folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 60, At: 5}}, nil)},
+			counted(folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 60, At: 5}}, nil), "d1", "d2")},
 		{"manual job delivered", []TrackFact{done("d", 4, "", j3, nil)},
 			folded(nil, nil, map[string]factMark{j3: {State: "delivered", At: 4}})},
 		{"job at a facility", []TrackFact{done("d", 4, "", j1, nil)}, folded(nil, nil, nil, 0)},
@@ -203,7 +210,7 @@ func TestTrackFactsRule6Skipped(t *testing.T) {
 			folded(nil, map[string]factMark{"buy:3001": {State: "skipped", At: 3}}, nil)},
 		{"skipped then done", []TrackFact{
 			skip("s", 1, "buy:3001", "", ""), {ID: "d", At: 3, Kind: "step_done_manual", Step: "buy:3001"}},
-			folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 100, At: 3}}, nil)},
+			counted(folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 100, At: 3}}, nil), "d", "s")},
 		{"a link stays on a cancelled job", []TrackFact{linked("f1", 1, j2, 7), skip("s", 3, "", j2, "")},
 			folded(map[string]int64{j2: 7}, nil, map[string]factMark{j2: cancelled(3)})},
 	})
@@ -245,7 +252,7 @@ func TestTrackFactsRule8NotInList(t *testing.T) {
 // foldFacts never writes to the caller's facts.
 func TestTrackFactsInputUntouched(t *testing.T) {
 	fs := []TrackFact{linked("b", 2, j1, 7), linked("a", 1, j2, 8)}
-	foldFacts(fs, foldJobs, nil, foldBuy, foldHaul)
+	foldFacts(fs, nil, foldJobs, nil, foldBuy, foldHaul)
 	require.Equal(t, "b", fs[0].ID)
 }
 
@@ -372,4 +379,19 @@ func TestTrackFactsDeterministic(t *testing.T) {
 		rng.Shuffle(len(in.Jobs), func(i, k int) { in.Jobs[i], in.Jobs[k] = in.Jobs[k], in.Jobs[i] })
 		require.Equal(t, string(want), string(enc(in)))
 	}
+}
+
+// E1 review 2: a listed (taken) fact is skipped silently: a taken done
+// fact marks nothing, a taken correction voids nothing, and neither is
+// ignored (no fact_ignored).
+func TestTrackFactsTakenSkipped(t *testing.T) {
+	d := TrackFact{ID: "d", At: 4, Kind: "step_done_manual", Step: "buy:3001", Quantity: ptr(int64(30))}
+	c := corr("c", 5, "d")
+	require.Equal(t, folded(nil, nil, nil),
+		foldFacts([]TrackFact{d}, []string{"d"}, foldJobs, nil, foldBuy, foldHaul), "taken done fact")
+	require.Equal(t,
+		counted(folded(nil, map[string]factMark{"buy:3001": {State: "done", Quantity: 30, At: 4}}, nil), "d"),
+		foldFacts([]TrackFact{d, c}, []string{"c"}, foldJobs, nil, foldBuy, foldHaul), "taken correction")
+	require.Equal(t, folded(nil, nil, nil),
+		foldFacts([]TrackFact{d, c}, nil, foldJobs, nil, foldBuy, foldHaul), "untaken correction voids")
 }
