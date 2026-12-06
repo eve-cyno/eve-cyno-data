@@ -178,8 +178,9 @@ func rowPlace(r *TrackJob, def int64) int64 {
 // no place and delivered after the read) is coming at its place.
 func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 	p, _ := c.pool()
-	// At no place, the stock shows a unit delivered by the read (afterRead
-	// false); with no stock read (StockAsOf 0) it never does.
+	// At no place, the stock shows a unit delivered by the read of its row's
+	// owner (afterRead false, asOfRow); with no stock read (read time 0) it
+	// never does.
 	inStock := func(place int64, at int64, r *TrackJob) bool {
 		if place == 0 {
 			return !c.afterRead(at, 0, r)

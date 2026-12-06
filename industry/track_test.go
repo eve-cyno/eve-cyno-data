@@ -154,6 +154,17 @@ func TestTrackValidate(t *testing.T) {
 			}
 		}},
 		{"plan input invalid", func(in *TrackInput) { in.Input.Targets = nil }},
+		{"empty stockAsOfByOwner key", func(in *TrackInput) { in.StockAsOfByOwner = map[string]int64{"": 1} }},
+		{"long stockAsOfByOwner key", func(in *TrackInput) {
+			in.StockAsOfByOwner = map[string]int64{strings.Repeat("k", maxFactString+1): 1}
+		}},
+		{"negative stockAsOfByOwner value", func(in *TrackInput) { in.StockAsOfByOwner = map[string]int64{"c1": -1} }},
+		{"too many stockAsOfByOwner", func(in *TrackInput) {
+			in.StockAsOfByOwner = make(map[string]int64, maxTrackOwners+1)
+			for i := range maxTrackOwners + 1 {
+				in.StockAsOfByOwner["c"+strconv.Itoa(i)] = 1
+			}
+		}},
 	}
 	// Each over-cap case names its own cap in the error, so it fails on that
 	// cap and not on another check.
@@ -166,6 +177,7 @@ func TestTrackValidate(t *testing.T) {
 		"too many linkedElsewhere":         "linkedElsewhere has more than 100000 job ids",
 		"too many reservedElsewhere lines": "reservedElsewhere has more than 200000 lines",
 		"too many places":                  "places has more than 10000 entries",
+		"too many stockAsOfByOwner":        "stockAsOfByOwner has more than 1000 owners",
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -228,6 +240,13 @@ func TestTrackListCapsAtBound(t *testing.T) {
 	for i := range maxTrackJobs {
 		in.Revision.JobFloors["1001:1:"+strconv.Itoa(i+1)] = int64(i)
 	}
+	in.StockAsOfByOwner = make(map[string]int64, maxTrackOwners)
+	for i := range maxTrackOwners {
+		in.StockAsOfByOwner["c"+strconv.Itoa(i)] = int64(i)
+	}
+	// One key of exactly maxFactString bytes is accepted.
+	delete(in.StockAsOfByOwner, "c0")
+	in.StockAsOfByOwner[strings.Repeat("k", maxFactString)] = 0
 	_, err := Track(d, in)
 	require.NoError(t, err)
 }
@@ -293,6 +312,16 @@ func TestTrackValidateNoEcho(t *testing.T) {
 	require.NotContains(t, err.Error(), "SECRET")
 	in = trackInput()
 	in.Revision.JobFloors = map[string]int64{"SECRET-key": 1}
+	_, err = Track(d, in)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "SECRET")
+	in = trackInput()
+	in.StockAsOfByOwner = map[string]int64{"SECRET-owner": -1}
+	_, err = Track(d, in)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "SECRET")
+	in = trackInput()
+	in.StockAsOfByOwner = map[string]int64{"SECRET-" + strings.Repeat("o", maxFactString): 1}
 	_, err = Track(d, in)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "SECRET")

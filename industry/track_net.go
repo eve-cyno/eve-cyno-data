@@ -25,11 +25,12 @@ import (
 // take (claimsOpen).
 //
 // An event corrects the pool only when the read cannot already show it
-// (afterRead, since 2.3.0): it came after StockAsOf, or its place is known
-// and not a stock place. With no stock read (StockAsOf 0) every event
-// counts, and a done buy's units go to place 0 (a buy has no place). Units
-// at place 0 are a wildcard: a placed consumer draws its own place first,
-// then place 0 (netPool.take).
+// (afterRead, since 2.3.0): it came after the read time of its row's owner
+// (asOfRow: StockAsOfByOwner, else StockAsOf), or its place is known and
+// not a stock place. With no stock read (read time 0) every event counts.
+// With StockAsOf 0 a done buy's units go to place 0 (a buy has no place
+// and no owner). Units at place 0 are a wildcard: a placed consumer draws
+// its own place first, then place 0 (netPool.take).
 //
 // What is still to come is pending, per type only (a buy not done has no
 // place, and a haul in flight is not at either end): the outputs of the linked running
@@ -308,10 +309,17 @@ func netSteps(buy []BuyItem, haul []HaulItem) (buys, hauls []netStep) {
 	return buys, hauls
 }
 
-// asOfRow is the stock read time that applies to the events of row r (nil:
-// an event with no row, a buy, a haul or a job with no row). 0 is no stock
-// read.
+// asOfRow is the stock read time that applies to the events of row r: its
+// owner's entry in StockAsOfByOwner, else StockAsOf (ruling E3, since
+// 2.3.0). nil (an event with no row, a buy, a haul or a job with no row)
+// is StockAsOf. 0 is no stock read, for that owner only when it comes from
+// the map.
 func (c *netCtx) asOfRow(r *TrackJob) int64 {
+	if r != nil {
+		if at, ok := c.in.StockAsOfByOwner[r.OwnerKey]; ok {
+			return at
+		}
+	}
 	return c.in.StockAsOf
 }
 
@@ -350,8 +358,9 @@ func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
 //     job may draw them (avail, take). With a read, a done buy is in the
 //     read or, done after it, pending.
 //
-// With StockAsOf at or after every start, delivery and fact, and every
-// event at a stock place or place 0, the pool is the stock read.
+// With every read time (asOfRow) at or after every start, delivery and fact
+// it judges, and every event at a stock place or place 0, the pool is the
+// stock read.
 func (c *netCtx) pool() (*netPool, []carriedLive) {
 	p := &netPool{stock: map[netPT]int64{}, places: stockPlaces(c.in.Input), pending: map[int32]int64{}}
 	asOf := c.asOfRow(nil)

@@ -203,6 +203,9 @@ const (
 	maxTrackReservedLines = 200_000
 	// maxTrackPlaces bounds the facility and structure ids of places.
 	maxTrackPlaces = 10_000
+	// maxTrackOwners bounds the owners of stockAsOfByOwner: characters and
+	// corporations whose stock the plugin reads.
+	maxTrackOwners = 1_000
 	// maxFactString bounds each string of a fact (id, nodeKey, step, ref,
 	// note), in bytes.
 	maxFactString = 256
@@ -225,6 +228,9 @@ func validateTrack(in TrackInput) error {
 	}
 	if in.JobsAsOf < 0 {
 		return badf("jobsAsOf must be >= 0")
+	}
+	if err := validateOwnerReads(in.StockAsOfByOwner); err != nil {
+		return err
 	}
 	if err := validateRevision(in.Revision); err != nil {
 		return err
@@ -261,6 +267,24 @@ func validateTrack(in TrackInput) error {
 			if n := in.ReservedElsewhere[pl][typ]; n < 0 || n > maxDemand {
 				return badf("reservedElsewhere[%d][%d] out of range 0..%d", pl, typ, int64(maxDemand))
 			}
+		}
+	}
+	return nil
+}
+
+// validateOwnerReads checks stockAsOfByOwner: at most maxTrackOwners keys,
+// each non-empty and at most maxFactString bytes, each time >= 0. The key is
+// a caller string and is never echoed.
+func validateOwnerReads(m map[string]int64) error {
+	if len(m) > maxTrackOwners {
+		return badf("stockAsOfByOwner has more than %d owners", maxTrackOwners)
+	}
+	for _, k := range sortedMapKeys(m) {
+		if k == "" || len(k) > maxFactString {
+			return badf("stockAsOfByOwner: an owner key must be 1..%d bytes", maxFactString)
+		}
+		if m[k] < 0 {
+			return badf("stockAsOfByOwner: a read time must be >= 0")
 		}
 	}
 	return nil
@@ -418,7 +442,13 @@ type TrackInput struct {
 	// counts, and a done buy's units sit at place 0, which any placed
 	// consumer may draw from (track_net.go).
 	StockAsOf int64 `json:"stockAsOf"`
-	JobsAsOf  int64 `json:"jobsAsOf"` // carried into the result
+	// StockAsOfByOwner maps a row's ownerKey to when that owner's stock was
+	// read (since 2.3.0): the events of a row whose owner is a key are
+	// judged against that time instead of StockAsOf, and a value of 0 is no
+	// read for that owner. Buys, hauls, carried keys with no row and owners
+	// not in the map use StockAsOf. Facts carry no owner.
+	StockAsOfByOwner map[string]int64 `json:"stockAsOfByOwner,omitempty"`
+	JobsAsOf         int64            `json:"jobsAsOf"` // carried into the result
 	// Places maps a facility or structure id to where it is (C2).
 	Places map[int64]TrackPlace `json:"places,omitempty"`
 	// LinkedElsewhere are the ESI job ids other projects linked.
@@ -506,7 +536,7 @@ type TrackJob struct {
 	FacilityID                  *int64 `json:"facilityId,omitempty"`
 	PlaceID                     *int64 `json:"placeId,omitempty"` // the output location (M3)
 	Holder                      string `json:"holder"`            // character | corporation
-	OwnerKey                    string `json:"ownerKey"`          // carried, never read
+	OwnerKey                    string `json:"ownerKey"`          // read for stockAsOfByOwner
 	InstalledByCountedCharacter bool   `json:"installedByCountedCharacter"`
 	InstallerID                 int64  `json:"installerId,omitempty"`
 	ME                          *int64 `json:"me,omitempty"`

@@ -356,3 +356,66 @@ func TestTrackNoStockReadDoneBuy(t *testing.T) {
 	require.Equal(t, "planned", p.State)
 	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}}, p.Short)
 }
+
+// TestTrackGapPerOwner (E3, ruling 6): a row's events are judged against
+// its owner's stock read time (stockAsOfByOwner[ownerKey]), else against
+// stockAsOf. The fixture rows belong to owner c1.
+func TestTrackGapPerOwner(t *testing.T) {
+	t.Run("a: owner read after the delivery", func(t *testing.T) {
+		// delivered-gap-newer's stock (1002 x10 shows) with the global read
+		// at 4000: c1 read at 7000, so its deliveries at 6000 are in the read.
+		in := readNetInput(t, "delivered-gap-newer")
+		in.StockAsOf = 4000
+		in.StockAsOfByOwner = map[string]int64{"c1": 7000}
+		p := netState(t, runNet(t, in), "1001:1:1")
+		require.Equal(t, "blocked", p.State)
+		require.Equal(t, "input_short", p.Reason)
+		require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 10}}, p.Short)
+	})
+	t.Run("b: owner read after the start", func(t *testing.T) {
+		in := readNetInput(t, "started-gap")
+		in.StockAsOfByOwner = map[string]int64{"c1": 6000}
+		r := runNet(t, in)
+		p := netState(t, r, "1001:1:1")
+		require.Equal(t, "planned", p.State)
+		require.Empty(t, p.Reason)
+		require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}}, p.Short)
+		require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+	})
+	t.Run("c: an owner not in the map uses stockAsOf", func(t *testing.T) {
+		in := readNetInput(t, "delivered-gap")
+		in.StockAsOfByOwner = map[string]int64{"c2": 7000}
+		r := runNet(t, in)
+		p := netState(t, r, "1001:1:1")
+		require.Equal(t, "materials_ready", p.State)
+		require.Empty(t, p.Short)
+		require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 100}}, r.ClaimsOpen)
+	})
+	t.Run("d: two owners at one station", func(t *testing.T) {
+		// c1 read at 4000, c2 at 7000; both deliver 10 at 6000. The read
+		// shows c2's 10 only, so only c1's delivery is added: 20, enough.
+		// With either global time the parent would be short or over-counted.
+		for _, global := range []int64{4000, 7000} {
+			in := readNetInput(t, "delivered-gap-newer")
+			in.StockAsOf = global
+			in.Jobs[1].OwnerKey = "c2"
+			in.StockAsOfByOwner = map[string]int64{"c1": 4000, "c2": 7000}
+			p := netState(t, runNet(t, in), "1001:1:1")
+			require.Equal(t, "materials_ready", p.State, "global %d", global)
+			require.Empty(t, p.Short, "global %d", global)
+		}
+	})
+	t.Run("e: no read, done buy, consumer at an unread place", func(t *testing.T) {
+		const unread = int64(60008494)
+		in := readNetInput(t, "reservation-short-none")
+		in.Input.Manufacturing.PlaceID = unread
+		in.Snapshots.Stock = nil
+		in.Revision.Basis.Claims = nil
+		in.StockAsOf = 0
+		in.StockAsOfByOwner = nil
+		in.Facts = []industry.TrackFact{{ID: "b", At: 3500, Kind: "step_done_manual", Step: "buy:3001"}}
+		r := runNet(t, in)
+		require.Equal(t, "materials_ready", netState(t, r, "1002:1:1").State)
+		require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+	})
+}

@@ -639,3 +639,35 @@ func TestNetPoolPlaceZeroWildcard(t *testing.T) {
 		})
 	}
 }
+
+// TestNetAsOfRowPerOwner (E3, ruling 6): a row's read time is its owner's
+// entry in StockAsOfByOwner, else StockAsOf; an owner entry of 0 is no read
+// for that owner; nil (a buy, a haul, no row) is StockAsOf.
+func TestNetAsOfRowPerOwner(t *testing.T) {
+	c := netBase(nil)
+	c.in.StockAsOfByOwner = map[string]int64{"c1": 70, "c0": 0}
+	require.Equal(t, int64(50), c.asOfRow(nil))
+	require.Equal(t, int64(70), c.asOfRow(&TrackJob{OwnerKey: "c1"}))
+	require.Equal(t, int64(0), c.asOfRow(&TrackJob{OwnerKey: "c0"}))
+	require.Equal(t, int64(50), c.asOfRow(&TrackJob{OwnerKey: "c2"}))
+	require.Equal(t, int64(50), c.asOfRow(&TrackJob{}))
+	require.True(t, c.afterRead(60, 100, &TrackJob{OwnerKey: "c0"}), "owner with no read: every event counts")
+	require.False(t, c.afterRead(60, 100, &TrackJob{OwnerKey: "c1"}))
+	require.True(t, c.afterRead(60, 100, &TrackJob{OwnerKey: "c2"}))
+}
+
+// TestNetPoolPerOwner (E3, Review Focus 1): two owners deliver 10 each at 60
+// at place 100; c1 read at 50, c2 at 70, so the read shows c2's 10 only.
+// The pool adds c1's 10 and not c2's: 20, no unit counted twice.
+func TestNetPoolPerOwner(t *testing.T) {
+	c := netBase(map[int64]map[int32]int64{100: {1002: 10}}, netJob(1, "manufacturing", 0), netJob(2, "manufacturing", 0))
+	c.in.StockAsOfByOwner = map[string]int64{"c1": 50, "c2": 70}
+	for i, owner := range []string{"c1", "c2"} {
+		id := int64(7 + i)
+		c.links[c.jobs[i].ID] = trackLink{ESIJobID: id, By: "fact"}
+		c.rows[id] = &TrackJob{JobID: id, Status: "delivered", StartAt: ptr(int64(10)), CompletedAt: ptr(int64(60)), PlaceID: ptr(int64(100)), OwnerKey: owner}
+		c.states[i].State = "delivered"
+	}
+	p, _ := c.pool()
+	require.Equal(t, int64(20), p.stock[netPT{100, 1002}])
+}
