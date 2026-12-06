@@ -389,15 +389,107 @@ func trackRealScenario(t *testing.T, name string, zero industry.TrackInput, basi
 		require.NotZero(t, first.TypeID)
 		in.Snapshots.Stock[trackRealMfgPlace][first.TypeID] -= first.Quantity
 		in.ReservedElsewhere = map[int64]map[int32]int64{trackRealMfgPlace: {first.TypeID: first.Quantity}}
+	case "track-owner-asof":
+		// The row's owner read the stock after the row started (stockAsOf
+		// is before it): the read already shows the start, so the inputs
+		// are not taken again and the claim is released (E3, E4).
+		in.Facts = []industry.TrackFact{link}
+		in.Jobs = []industry.TrackJob{row(trackRealJobID0, "active")}
+		in.StockAsOfByOwner = map[string]int64{"c1": trackRealT0 + 120_000}
+	case "track-no-read":
+		// No stock read: every event counts, and a done buy that came before
+		// the stated read time lands at place 0 (E2). The delivered row's
+		// output is added too.
+		in.Facts = []industry.TrackFact{link, trackRealBuyDone(t, zero, trackRealT0-10_000)}
+		in.Jobs = []industry.TrackJob{row(trackRealJobID0, "delivered")}
+		in.StockAsOf = 0
+	case "track-job-floors":
+		// The row started before the revision's createdAt; the job's own
+		// floor is earlier, so the row matches that job (E5).
+		r := row(trackRealJobID0, "active")
+		r.StartAt = ptr(trackRealT0 - 60_000)
+		in.Jobs = []industry.TrackJob{r}
+		in.Revision.JobFloors = map[string]int64{comp.ID: trackRealT0 - 120_000}
+	case "track-activity-11":
+		// A reaction row that reports ESI activity 11 (E6).
+		react := trackRealLeafFirstJobs(basis, 11)
+		require.NotEmpty(t, react, "the Fermionic chain has reaction jobs")
+		rj := react[0]
+		rbp, rprod := rj.BlueprintTypeID, rj.TypeID
+		in.Jobs = []industry.TrackJob{{JobID: trackRealJobID0, Activity: 11, BlueprintTypeID: &rbp, ProductTypeID: &rprod,
+			Runs: ptr(rj.Runs), Status: "active", StartAt: ptr(trackRealT0 + 60_000), EndAt: ptr(trackRealNow + rj.Seconds*500),
+			FacilityID: ptr(trackRealReaPlace), PlaceID: ptr(trackRealReaPlace), Holder: "character", OwnerKey: "c1"}}
+	case "track-busy-until":
+		// The unit of 4312:1 runs on character 90, whose only manufacturing
+		// slot is busy until 5000 s (E8). Needs the stored input's
+		// assignment and the live slots.
+		in.Input.AssignmentUnit = map[string]industry.AssignmentUnit{"4312:1": {Member: "m1", CharacterID: 90}}
+		in.Snapshots.Slots = map[int64]industry.SlotCount{90: {Manufacturing: 1}}
+		in.Snapshots.BusyUntil = map[int64]industry.SlotBusy{90: {Manufacturing: []int64{5000}}}
+	case "track-cancelled-schedule":
+		// A job-level cancel: the job restarts, after its producers, and the
+		// finish time is unknown (E7).
+		in.Facts = []industry.TrackFact{link}
+		in.Jobs = []industry.TrackJob{row(trackRealJobID0, "cancelled")}
+	case "track-node-skip":
+		// A node-level skip of the 4312 manufacturing node: its jobs are
+		// cancelled and replanned, its consumers blocked producer_skipped
+		// (E7 ruling).
+		in.Facts = []industry.TrackFact{{ID: "f1", At: trackRealT0 + 30_000, Kind: "step_skipped", NodeKey: "4312:1"}}
+		in.Jobs = nil
 	default:
 		t.Fatalf("unknown scenario %s", name)
 	}
 	return in
 }
 
-// TestTrackRequests keeps the nine Track lines of the layer-8 request file
-// (the five oracle targets, mid-progress, and the four exit scenarios) equal
-// to what the engine inputs of this file give. Rewrite with
+// trackRealBuyDone is a step_done_manual of the first buy step the
+// zero-progress Track shows, at the given time.
+func trackRealBuyDone(t *testing.T, zero industry.TrackInput, at int64) industry.TrackFact {
+	t.Helper()
+	d, err := industry.LoadPack(embedded.Pack)
+	require.NoError(t, err)
+	r := trackRealRun(t, d, zero)
+	for _, s := range r.Steps {
+		if s.Kind == "buy" {
+			return industry.TrackFact{ID: "f2", At: at, Kind: "step_done_manual", Step: s.Step}
+		}
+	}
+	t.Fatal("the zero-progress Track has no buy step")
+	return industry.TrackFact{}
+}
+
+// trackRealWithout is the input of a new scenario with its feature removed:
+// the same rows and facts, as 2.2.0 would have read them (or, for the
+// activity line, a row 2.2.0 could not match).
+func trackRealWithout(name string, in industry.TrackInput) industry.TrackInput {
+	out := in
+	switch name {
+	case "track-owner-asof":
+		out.StockAsOfByOwner = nil
+	case "track-no-read":
+		out.StockAsOf = trackRealT0
+	case "track-job-floors":
+		out.Revision.JobFloors = nil
+	case "track-activity-11":
+		out.Jobs = append([]industry.TrackJob(nil), in.Jobs...)
+		out.Jobs[0].Activity = 99 // an id ActivityFromESI does not know: no match
+	case "track-busy-until":
+		out.Snapshots.BusyUntil = nil
+	case "track-cancelled-schedule":
+		out.Jobs = append([]industry.TrackJob(nil), in.Jobs...)
+		out.Jobs[0].Status = "active"
+	case "track-node-skip":
+		out.Facts = nil
+	}
+	return out
+}
+
+// TestTrackRequests keeps the sixteen Track lines of the layer-8 request file
+// (the five oracle targets, mid-progress, the four exit scenarios and the
+// seven 2.3.0 input lines) equal to what the engine inputs of this file give.
+// Each 2.3.0 line must show its feature: its answer differs from the answer
+// to the same input without the feature, and the field it fixes says so. Rewrite with
 // go test -tags industrypack ./industry -run TestTrackRequests -update.
 func TestTrackRequests(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
@@ -441,8 +533,109 @@ func TestTrackRequests(t *testing.T) {
 			}
 			add(name, in)
 		}
+		for _, name := range []string{"track-owner-asof", "track-no-read", "track-job-floors", "track-activity-11",
+			"track-busy-until", "track-cancelled-schedule", "track-node-skip"} {
+			in := trackRealScenario(t, name, zeroIn, rev.Jobs)
+			r := trackRealRun(t, d, in)
+			without := trackRealRun(t, d, trackRealWithout(name, in))
+			require.NotEqual(t, string(l7JSON(t, r)), string(l7JSON(t, without)), name+" differs from the run without its feature")
+			state := func(res *industry.TrackResult, id string) industry.TrackJobState {
+				for _, s := range res.Jobs {
+					if s.ID == id {
+						return s
+					}
+				}
+				t.Fatalf("%s: no job %s", name, id)
+				return industry.TrackJobState{}
+			}
+			switch name {
+			case "track-owner-asof":
+				// The read shows the start: the row's inputs stay out of the
+				// stock correction and the claim is released.
+				require.NotEqual(t, string(l7JSON(t, r.ClaimsOpen)), string(l7JSON(t, without.ClaimsOpen)), "claimsOpen")
+				require.NotEqual(t, string(l7JSON(t, r.ReplanBase.Stock)), string(l7JSON(t, without.ReplanBase.Stock)), "replanBase.stock")
+			case "track-no-read":
+				_, atZero := r.ReplanBase.Stock[0]
+				_, withoutZero := without.ReplanBase.Stock[0]
+				require.True(t, atZero, "a done buy is at place 0 with no read")
+				require.False(t, withoutZero, "a done buy before the read is not counted")
+			case "track-job-floors":
+				require.Equal(t, "running", state(r, "4312:1:1").State)
+				require.Equal(t, "match", state(r, "4312:1:1").LinkedBy)
+				require.Empty(t, state(without, "4312:1:1").LinkedBy, "the row is before createdAt without the floor")
+			case "track-activity-11":
+				var key string
+				for _, s := range r.Jobs {
+					if s.LinkedBy == "match" {
+						key = s.ID
+					}
+				}
+				require.NotEmpty(t, key, "the activity 11 row is matched")
+				require.Equal(t, int64(7_000_000_001), state(r, key).ESIJobID)
+				require.Equal(t, "running", state(r, key).State)
+				require.Empty(t, state(without, key).LinkedBy)
+				nine := in
+				nine.Jobs = append([]industry.TrackJob(nil), in.Jobs...)
+				nine.Jobs[0].Activity = 9
+				require.Equal(t, string(l7JSON(t, r)), string(l7JSON(t, trackRealRun(t, d, nine))), "11 reads as the reaction activity 9")
+			case "track-busy-until":
+				first := func(res *industry.TrackResult) int64 {
+					for _, j := range res.Plan.Jobs {
+						if j.ID == "4312:1:1" {
+							return j.Start
+						}
+					}
+					t.Fatal("no job 4312:1:1")
+					return 0
+				}
+				require.Equal(t, int64(5000), first(r), "the busy slot delays the first job of 4312:1")
+				require.NotEqual(t, int64(5000), first(without))
+			case "track-cancelled-schedule":
+				s := state(r, "4312:1:1")
+				require.Equal(t, "cancelled", s.State)
+				require.Equal(t, "restart", s.Action)
+				require.Contains(t, r.Schedule.FinishUnknownBy, "4312:1:1")
+				require.NotContains(t, without.Schedule.FinishUnknownBy, "4312:1:1")
+				var seconds int64
+				for _, j := range r.Plan.Jobs {
+					if j.ID == "4312:1:1" {
+						seconds = j.Seconds
+					}
+				}
+				require.Positive(t, seconds)
+				require.Contains(t, r.Schedule.CriticalPath, "4312:1:1", "the restart is scheduled with its full seconds, on the path")
+			case "track-node-skip":
+				cons := map[string]bool{}
+				for _, j := range rev.Jobs {
+					for _, n := range j.Needs {
+						if n.Node == "4312:1" {
+							cons[j.ID] = true
+						}
+					}
+				}
+				require.NotEmpty(t, cons, "4312:1 has consumers")
+				skipped := 0
+				for _, s := range r.Jobs {
+					switch {
+					case strings.HasPrefix(s.ID, "4312:1:"):
+						skipped++
+						require.Equal(t, "cancelled", s.State, s.ID)
+						require.Equal(t, "replan", s.Action, s.ID)
+						require.False(t, s.Critical, s.ID)
+						require.Contains(t, r.Schedule.FinishUnknownBy, s.ID)
+						require.NotContains(t, r.Schedule.CriticalPath, s.ID)
+					case cons[s.ID]:
+						require.Equal(t, "blocked", s.State, s.ID)
+						require.Equal(t, "producer_skipped", s.Reason, s.ID)
+						require.Equal(t, "replan", s.Action, s.ID)
+					}
+				}
+				require.Positive(t, skipped)
+			}
+			add(name, in)
+		}
 	}
-	require.Len(t, lines, 9)
+	require.Len(t, lines, 16)
 
 	raw, err := os.ReadFile(requestsPath)
 	require.NoError(t, err)
