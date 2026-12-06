@@ -702,7 +702,7 @@
       "id": "1001:1:11",
       "state": "cancelled",
       "action": "restart",
-      "slack": 24000
+      "slack": 7800
     }
   ],
   "steps": [
@@ -760,6 +760,9 @@
     "makespan": 24000,
     "criticalPath": [
       "1001:1:1"
+    ],
+    "finishUnknownBy": [
+      "1001:1:11"
     ]
   },
   "warnings": [

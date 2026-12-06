@@ -630,7 +630,7 @@
       "state": "running",
       "esiJobId": 201,
       "linkedBy": "fact",
-      "slack": 16190,
+      "slack": 23990,
       "endAt": 20000
     },
     {
@@ -639,7 +639,7 @@
       "paused": true,
       "esiJobId": 202,
       "linkedBy": "fact",
-      "slack": 16200,
+      "slack": 24000,
       "endAt": 5000
     },
     {
@@ -647,7 +647,7 @@
       "state": "ready",
       "esiJobId": 203,
       "linkedBy": "fact",
-      "slack": 16200,
+      "slack": 24000,
       "endAt": 9000
     },
     {
@@ -655,7 +655,7 @@
       "state": "ready",
       "esiJobId": 204,
       "linkedBy": "fact",
-      "slack": 16200,
+      "slack": 24000,
       "endAt": 9000
     },
     {
@@ -663,7 +663,7 @@
       "state": "delivered",
       "esiJobId": 205,
       "linkedBy": "fact",
-      "slack": 16200,
+      "slack": 24000,
       "endAt": 8000
     },
     {
@@ -672,7 +672,8 @@
       "esiJobId": 206,
       "linkedBy": "fact",
       "action": "restart",
-      "slack": 16200,
+      "slack": 0,
+      "critical": true,
       "endAt": 20000
     },
     {
@@ -681,7 +682,7 @@
       "esiJobId": 207,
       "linkedBy": "fact",
       "action": "restart",
-      "slack": 16200,
+      "slack": 0,
       "endAt": 20000
     },
     {
@@ -689,26 +690,25 @@
       "state": "running",
       "esiJobId": 208,
       "linkedBy": "fact",
-      "slack": 16200
+      "slack": 24000
     },
     {
       "id": "1001:1:9",
       "state": "delivered",
       "esiJobId": 209,
       "linkedBy": "fact",
-      "slack": 16200
+      "slack": 24000
     },
     {
       "id": "1001:1:10",
       "state": "cancelled",
       "action": "restart",
-      "slack": 16200
+      "slack": 0
     },
     {
       "id": "1001:1:11",
       "state": "materials_ready",
-      "slack": 0,
-      "critical": true
+      "slack": 7800
     }
   ],
   "steps": [
@@ -733,7 +733,7 @@
         203
       ],
       "action": "deliver",
-      "slack": 16200
+      "slack": 24000
     },
     {
       "kind": "deliver",
@@ -746,7 +746,7 @@
         204
       ],
       "action": "deliver",
-      "slack": 16200
+      "slack": 24000
     },
     {
       "kind": "start",
@@ -766,16 +766,14 @@
         }
       ],
       "action": "start",
-      "critical": true,
-      "slack": 0
+      "slack": 7800
     },
     {
       "kind": "buy",
       "typeId": 3001,
       "quantity": 62231,
       "action": "buy",
-      "critical": true,
-      "slack": 0
+      "slack": 7800
     }
   ],
   "record": [
@@ -868,9 +866,14 @@
   },
   "claimsOpen": [],
   "schedule": {
-    "makespan": 16200,
+    "makespan": 24000,
     "criticalPath": [
-      "1001:1:11"
+      "1001:1:6"
+    ],
+    "finishUnknownBy": [
+      "1001:1:6",
+      "1001:1:7",
+      "1001:1:10"
     ]
   },
   "warnings": [

@@ -821,6 +821,9 @@
         "makespan": -1099511627776,
         "criticalPath": [
           "s"
+        ],
+        "finishUnknownBy": [
+          "s"
         ]
       },
       "warnings": [
@@ -886,7 +889,8 @@
       "claimsOpen": null,
       "schedule": {
         "makespan": 0,
-        "criticalPath": null
+        "criticalPath": null,
+        "finishUnknownBy": null
       },
       "warnings": null,
       "stockAsOf": 0,

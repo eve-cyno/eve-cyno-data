@@ -707,8 +707,13 @@ type TrackDrift struct {
 }
 
 // TrackSchedule is the live schedule: Makespan in seconds from Now and the
-// critical path's job ids.
+// critical path's job ids. FinishUnknownBy lists the ids of the blocked and
+// cancelled jobs, in job order (always present, [] when empty; since 2.3.0):
+// a blocked job keeps its Seconds and a cancelled one restarts with its full
+// Seconds, but neither has a known start, so when the list is non-empty
+// Makespan is a lower bound.
 type TrackSchedule struct {
-	Makespan     int64    `json:"makespan"`
-	CriticalPath []string `json:"criticalPath"`
+	Makespan        int64    `json:"makespan"`
+	CriticalPath    []string `json:"criticalPath"`
+	FinishUnknownBy []string `json:"finishUnknownBy"`
 }

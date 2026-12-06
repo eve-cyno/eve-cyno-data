@@ -655,7 +655,8 @@
     "makespan": 30000,
     "criticalPath": [
       "1002:1:1"
-    ]
+    ],
+    "finishUnknownBy": []
   },
   "warnings": [
     {

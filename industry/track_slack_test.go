@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -42,7 +43,7 @@ func slackStates(jobs []PlanJob, set map[string]TrackJobState) []TrackJobState {
 func TestTrackSlackDiamondPlanned(t *testing.T) {
 	jobs := slackDiamond()
 	sch, slack, crit, _ := trackSchedule(jobs, slackStates(jobs, nil), nil, 1_000_000)
-	require.Equal(t, TrackSchedule{Makespan: 450, CriticalPath: []string{"10:1:1", "20:1:1", "40:1:1"}}, sch)
+	require.Equal(t, TrackSchedule{Makespan: 450, CriticalPath: []string{"10:1:1", "20:1:1", "40:1:1"}, FinishUnknownBy: []string{}}, sch)
 	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 0, "30:1:1": 200, "40:1:1": 0}, slack)
 	require.Equal(t, map[string]bool{"10:1:1": true, "20:1:1": true, "40:1:1": true}, crit)
 }
@@ -58,7 +59,7 @@ func TestTrackSlackRunningShortensBranch(t *testing.T) {
 		"20:1:1": {State: "running", EndAt: now + 50_500},
 	})
 	sch, slack, crit, _ := trackSchedule(jobs, states, nil, now)
-	require.Equal(t, TrackSchedule{Makespan: 150, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}}, sch)
+	require.Equal(t, TrackSchedule{Makespan: 150, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}, FinishUnknownBy: []string{}}, sch)
 	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 49, "30:1:1": 0, "40:1:1": 0}, slack)
 	require.Equal(t, map[string]bool{"10:1:1": true, "30:1:1": true, "40:1:1": true}, crit)
 	// The basis jobs are not touched.
@@ -84,7 +85,7 @@ func TestTrackSlackRemaining(t *testing.T) {
 		{"exact second", TrackJobState{State: "running", EndAt: now + 250_000}, 300},
 		{"ready", TrackJobState{State: "ready", EndAt: now + 999_000}, 150},
 		{"delivered", TrackJobState{State: "delivered"}, 150},
-		{"cancelled", TrackJobState{State: "cancelled"}, 150},
+		{"cancelled", TrackJobState{State: "cancelled"}, 350},
 		{"blocked", TrackJobState{State: "blocked"}, 350},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -95,6 +96,37 @@ func TestTrackSlackRemaining(t *testing.T) {
 	}
 }
 
+// TestTrackSlackCancelledRestarts: a cancelled job is scheduled like an open
+// one (full Seconds, after its producers), because it must restart; the
+// makespan is the all-planned one and the long branch stays critical.
+func TestTrackSlackCancelledRestarts(t *testing.T) {
+	jobs := slackDiamond()
+	states := slackStates(jobs, map[string]TrackJobState{"20:1:1": {State: "cancelled"}})
+	sch, slack, crit, start := trackSchedule(jobs, states, nil, 1_000_000)
+	require.EqualValues(t, 450, sch.Makespan)
+	require.Equal(t, []string{"10:1:1", "20:1:1", "40:1:1"}, sch.CriticalPath)
+	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 0, "30:1:1": 200, "40:1:1": 0}, slack)
+	require.True(t, crit["20:1:1"])
+	require.EqualValues(t, 100, start["20:1:1"])
+}
+
+// TestTrackScheduleFinishUnknown: blocked and cancelled jobs are listed in
+// job order; with none the list is [] on the wire, never null.
+func TestTrackScheduleFinishUnknown(t *testing.T) {
+	jobs := slackDiamond()
+	states := slackStates(jobs, map[string]TrackJobState{
+		"10:1:1": {State: "cancelled"}, "20:1:1": {State: "blocked"}, "30:1:1": {State: "running"}})
+	sch, _, _, _ := trackSchedule(jobs, states, nil, 1_000_000)
+	require.Equal(t, []string{"10:1:1", "20:1:1"}, sch.FinishUnknownBy)
+
+	sch, _, _, _ = trackSchedule(jobs, slackStates(jobs, nil), nil, 1_000_000)
+	require.NotNil(t, sch.FinishUnknownBy)
+	require.Empty(t, sch.FinishUnknownBy)
+	b, err := json.Marshal(sch)
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"finishUnknownBy":[]`)
+}
+
 // TestTrackSlackCarriedWIP: carried units of type 10 that a running row
 // makes for another 500 s hold back every open job that takes type 10, and
 // the makespan is at least their time (as Plan's wipReady).
@@ -102,7 +134,7 @@ func TestTrackSlackCarriedWIP(t *testing.T) {
 	jobs := slackDiamond()
 	states := slackStates(jobs, map[string]TrackJobState{"10:1:1": {State: "delivered"}})
 	sch, slack, _, _ := trackSchedule(jobs, states, map[int32]int64{10: 500}, 0)
-	require.Equal(t, TrackSchedule{Makespan: 850, CriticalPath: []string{"20:1:1", "40:1:1"}}, sch)
+	require.Equal(t, TrackSchedule{Makespan: 850, CriticalPath: []string{"20:1:1", "40:1:1"}, FinishUnknownBy: []string{}}, sch)
 	require.Equal(t, int64(200), slack["30:1:1"])
 
 	// Units of a type no open job takes only floor the makespan.
@@ -130,7 +162,7 @@ func TestTrackSlackPrefixNeed(t *testing.T) {
 	}
 	states := slackStates(jobs, map[string]TrackJobState{"10:1:2": {State: "ready"}})
 	sch, slack, crit, start := trackSchedule(jobs, states, nil, 0)
-	require.Equal(t, TrackSchedule{Makespan: 400, CriticalPath: []string{"10:1:1", "20:1:1"}}, sch)
+	require.Equal(t, TrackSchedule{Makespan: 400, CriticalPath: []string{"10:1:1", "20:1:1"}, FinishUnknownBy: []string{}}, sch)
 	require.Equal(t, map[string]int64{"10:1:1": 0, "10:1:2": 100, "20:1:1": 0}, slack)
 	require.Equal(t, map[string]bool{"10:1:1": true, "20:1:1": true}, crit)
 	require.Equal(t, int64(100), start["20:1:1"])
@@ -206,7 +238,7 @@ func TestTrackSlackMatchesPlan(t *testing.T) {
 // TestTrackSlackEmpty: no jobs give an empty schedule with a non-nil path.
 func TestTrackSlackEmpty(t *testing.T) {
 	sch, slack, crit, _ := trackSchedule(nil, nil, nil, 0)
-	require.Equal(t, TrackSchedule{CriticalPath: []string{}}, sch)
+	require.Equal(t, TrackSchedule{CriticalPath: []string{}, FinishUnknownBy: []string{}}, sch)
 	require.Empty(t, slack)
 	require.Empty(t, crit)
 }
@@ -264,6 +296,6 @@ func TestTrackSlackRunningIgnoresProducers(t *testing.T) {
 	})
 	sch, slack, _, _ := trackSchedule(jobs, states, nil, now)
 	// A 0..100, C 100..200, D 200..250; B 0..51 needs nothing.
-	require.Equal(t, TrackSchedule{Makespan: 250, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}}, sch)
+	require.Equal(t, TrackSchedule{Makespan: 250, CriticalPath: []string{"10:1:1", "30:1:1", "40:1:1"}, FinishUnknownBy: []string{"10:1:1"}}, sch)
 	require.Equal(t, int64(149), slack["20:1:1"])
 }

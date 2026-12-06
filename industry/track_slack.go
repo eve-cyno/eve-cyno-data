@@ -6,8 +6,10 @@ package industry
 //
 // Remaining time, in seconds: a running job takes max(0, endAt-now)/1000
 // rounded up, and starts now whatever its producers (it holds its inputs); a
-// ready, delivered or cancelled job takes 0 and starts now; any other job
-// takes its Seconds after its producers.
+// ready or delivered job takes 0 and starts now; any other job, a cancelled
+// one included (it must restart), takes its Seconds after its producers. A
+// blocked or cancelled job has no known start, so its id goes to
+// FinishUnknownBy (in job order) and the makespan is then a lower bound.
 //
 // wip is the carried units' seconds to go by type (carriedReady): an open job
 // that takes such a type starts no earlier, and the makespan is at least the
@@ -32,6 +34,7 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 	n := len(jobs)
 	live := make([]PlanJob, n)
 	floor := make([]int64, n)
+	unknown := []string{}
 	for i, j := range jobs {
 		lj := j
 		st := ""
@@ -42,10 +45,13 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 		case "running":
 			lj.Seconds = ceilDiv64(max(0, states[i].EndAt-now), 1000)
 			lj.Needs = nil
-		case "ready", "delivered", "cancelled":
+		case "ready", "delivered":
 			lj.Seconds = 0
 			lj.Needs = nil
 		default:
+			if st == "blocked" || st == "cancelled" {
+				unknown = append(unknown, j.ID)
+			}
 			for _, in := range j.Inputs {
 				floor[i] = max(floor[i], wip[in.TypeID])
 			}
@@ -57,7 +63,7 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 	for _, t := range sortedMapKeys(wip) {
 		makespan = max(makespan, wip[t])
 	}
-	sch := TrackSchedule{Makespan: makespan, CriticalPath: make([]string, 0, len(s.critical))}
+	sch := TrackSchedule{Makespan: makespan, CriticalPath: make([]string, 0, len(s.critical)), FinishUnknownBy: unknown}
 	onPath := make(map[int]bool, len(s.critical))
 	for _, i := range s.critical {
 		sch.CriticalPath = append(sch.CriticalPath, jobs[i].ID)

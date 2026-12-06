@@ -359,7 +359,7 @@ func TestTrackDeterministic(t *testing.T) {
 		require.Equal(t, "[", string(m[k][:1]), "%s is a list on the wire, never null", k)
 	}
 	// The live schedule (T10): nothing started, the basis schedule.
-	require.JSONEq(t, `{"makespan":24000,"criticalPath":["1001:1:2"]}`, string(m["schedule"]))
+	require.JSONEq(t, `{"makespan":24000,"criticalPath":["1001:1:2"],"finishUnknownBy":[]}`, string(m["schedule"]))
 	require.Contains(t, m, "plan")
 }
 
