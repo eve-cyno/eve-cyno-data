@@ -773,3 +773,19 @@ func TestNetDriftPlaceZeroPerOwner(t *testing.T) {
 	c.states[0].State = "delivered"
 	require.Equal(t, WIPEntry{Done: 10, Delivered: 10}, c.driftWIP(trackMatch{})["1002:1:1"])
 }
+
+// TestNetNoStockPlaces (E2 review, ruling D): with no stock places nothing
+// was read, whatever stockAsOf says, so every event counts: a buy done
+// before stockAsOf has arrived at place 0 (only the rest is pending), and
+// a placeless job delivered before it adds its outputs at place 0.
+func TestNetNoStockPlaces(t *testing.T) {
+	c := netBase(nil, netJob(1, "", 0))
+	c.in.Input.StockPlaces = nil
+	c.buy = []BuyItem{{TypeID: 3002, Quantity: 50}}
+	c.facts.Steps[buyStepKey(3002)] = factMark{State: "done", Quantity: 30, At: 40}
+	c.facts.Jobs["1002:1:1"] = factMark{State: "delivered", At: 40}
+	c.states[0].State = "delivered"
+	p, _ := c.pool()
+	require.Equal(t, map[netPT]int64{{0, 3002}: 30, {0, 1002}: 10}, nonZero(p.stock))
+	require.Equal(t, map[int32]int64{3002: 20}, p.pending)
+}

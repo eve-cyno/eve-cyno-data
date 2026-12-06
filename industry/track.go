@@ -440,7 +440,12 @@ type TrackInput struct {
 	// after it, or when its place is known but not a stock place (an
 	// unread place: the read cannot hold it). 0 = no read: every event
 	// counts, and a done buy's units sit at place 0, which any placed
-	// consumer may draw from (track_net.go).
+	// consumer may draw from (track_net.go); an empty StockPlaces is no
+	// read too. A caller that sends stock must send its read time: 0 with
+	// a non-empty snapshots.stock counts every event on top of that stock
+	// (accepted, not rejected, as in 2.2.0). With StockAsOfByOwner, this is
+	// the oldest owner read (the meaning of assets.stock 1.0.0 asOf), and
+	// buys and hauls, which have no owner, are judged against it.
 	StockAsOf int64 `json:"stockAsOf"`
 	// StockAsOfByOwner maps a row's ownerKey to when that owner's stock was
 	// read (since 2.3.0): the events of a row whose owner is a key are

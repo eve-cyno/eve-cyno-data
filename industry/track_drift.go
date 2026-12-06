@@ -166,21 +166,23 @@ func rowPlace(r *TrackJob, def int64) int64 {
 //     node, after every ordinal of the node: its runs times the node's
 //     units per run, at the row's place.
 //
-// A delivered job's or key's units are delivered (in stock, so Plan does not
-// count them twice) only as far as the live stock still holds them: at a
-// stock place, or at no place when delivered before the stock read. What a
-// later job of the project took from the stock is gone, so it is no WIP; the
-// same cap makes an intermediate used outside the project drift. A build
-// target is the exception up to its quantity: Plan never takes one from the
-// stock, so that many of its missing units stay done, and only those the
-// stock still holds are delivered. A
-// delivered unit the stock does not show (a place outside stockPlaces, or
-// no place and delivered after the read) is coming at its place.
+// A delivered job's or key's units are delivered (in stock, so Plan does
+// not count them twice) only as far as the live stock still holds them: at
+// a stock place, or at no place when delivered before the stock read of
+// its row's owner (asOfRow); with no stock read (read time 0, or no stock
+// place) a unit at no place is never in stock. What a later job of the
+// project took from the stock is gone, so it is no WIP; the same cap makes
+// an intermediate used outside the project drift. A build target is the
+// exception up to its quantity: Plan never takes one from the stock, so
+// that many of its missing units stay done, and only those the stock still
+// holds are delivered. A delivered unit the stock does not show (a place
+// outside stockPlaces, or no place and delivered after the read or with no
+// read) is coming at its place.
 func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 	p, _ := c.pool()
 	// At no place, the stock shows a unit delivered by the read of its row's
-	// owner (afterRead false, asOfRow); with no stock read (read time 0) it
-	// never does.
+	// owner (afterRead false, asOfRow); with no stock read (read time 0, or
+	// no stock place) it never does.
 	inStock := func(place int64, at int64, r *TrackJob) bool {
 		if place == 0 {
 			return !c.afterRead(at, 0, r)

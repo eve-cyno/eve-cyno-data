@@ -30,17 +30,18 @@ import (
 // An event corrects the pool only when the read cannot already show it
 // (afterRead, since 2.3.0): it came after the read time of its row's owner
 // (asOfRow: StockAsOfByOwner, else StockAsOf), or its place is known and
-// not a stock place. With no stock read (read time 0) every event counts.
-// With StockAsOf 0 a done buy's units go to place 0 (a buy has no place
-// and no owner). Units at place 0 are a wildcard: a placed consumer draws
-// its own place first, then place 0 (netPool.take).
+// not a stock place. With no stock read (read time 0, or no stock place)
+// every event counts, and a done buy's units go to place 0 (a buy has no
+// place and no owner). Units at place 0 are a wildcard: a placed consumer
+// draws its own place first, then place 0 (netPool.take).
 //
 // What is still to come is pending, per type only (a buy not done has no
-// place, and a haul in flight is not at either end): the outputs of the linked running
-// and ready jobs, the buy and haul steps not done (or done for part of
-// their quantity), the basis WIP not delivered, and the outputs of each
-// consumer the netting judged materials_ready or planned. A blocked job's
-// outputs are never pending, so its consumers are blocked too.
+// place, and a haul in flight is not at either end): the outputs of the
+// linked running and ready jobs, the buy and haul steps not done (or done
+// for part of their quantity), the basis WIP not delivered, and the
+// outputs of each consumer the netting judged materials_ready or planned.
+// A blocked job's outputs are never pending, so its consumers are blocked
+// too.
 
 // netPT is a stock pool key.
 type netPT struct {
@@ -61,6 +62,8 @@ type netCtx struct {
 	links  map[string]trackLink
 	facts  foldedFacts
 	rows   map[int64]*TrackJob
+	// read is the set of stock places (readPlaces), built on first use.
+	read map[int64]bool
 }
 
 // carriedLive is the live overlay of one basis WIP key (spec 1.2C: the basis
@@ -81,7 +84,9 @@ type netOut struct {
 	Carried    []carriedLive
 	Warnings   []PlanWarning
 	// MaterialsAt is what each materials_ready job took from the pool, in
-	// draw order (nextSteps merges it by place and type).
+	// draw order (nextSteps merges it by place and type). Place 0 means no
+	// place (a done buy with no stock read, an output with no place), also
+	// in the draws of a placed job.
 	MaterialsAt map[string][]StockClaim
 }
 
@@ -326,17 +331,35 @@ func (c *netCtx) asOfRow(r *TrackJob) int64 {
 	return c.in.StockAsOf
 }
 
+// readPlaces is the set of stock places, built once per netCtx: afterRead
+// runs on every event.
+func (c *netCtx) readPlaces() map[int64]bool {
+	if c.read == nil {
+		c.read = map[int64]bool{}
+		for _, pl := range stockPlaces(c.in.Input) {
+			c.read[pl] = true
+		}
+	}
+	return c.read
+}
+
+// noRead is whether nothing of row r's (nil for none) stock was read:
+// its read time (asOfRow) is 0, or there is no stock place, so the read
+// whatever its time holds nothing (ruling D of the E2 review).
+func (c *netCtx) noRead(r *TrackJob) bool {
+	return c.asOfRow(r) == 0 || len(c.readPlaces()) == 0
+}
+
 // afterRead is whether an event at time at, at place, of row r (nil for
 // none) is missing from the stock read, so the pool counts it (ruling E2,
-// since 2.3.0): with no stock read (asOfRow 0) every event; else one after
+// since 2.3.0): with no stock read (noRead) every event; else one after
 // the read, or one at a place other than 0 outside StockPlaces, which
 // nobody read, so the read cannot already show it.
 func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
-	asOf := c.asOfRow(r)
-	if asOf == 0 || at > asOf {
+	if c.noRead(r) || at > c.asOfRow(r) {
 		return true
 	}
-	return place != 0 && !slices.Contains(stockPlaces(c.in.Input), place)
+	return place != 0 && !c.readPlaces()[place]
 }
 
 // pool is the live stock corrected by the gaps (plan 3.4), and the pending
@@ -356,10 +379,10 @@ func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
 //     nobody read feeds its consumer there (spec 10.1);
 //   - a basis WIP key linked to a delivered row adds its units at the
 //     overlay place;
-//   - with no stock read (StockAsOf 0), a done buy has arrived: its done
-//     units go to place 0, which has no place (a buy names none), and any
-//     job may draw them (avail, take). With a read, a done buy is in the
-//     read or, done after it, pending.
+//   - with no stock read (StockAsOf 0 or no stock place), a done buy has
+//     arrived: its done units go to place 0, which has no place (a buy
+//     names none), and any job may draw them (avail, take). With a read,
+//     a done buy is in the read or, done after it, pending.
 //
 // The order is: the stock read, then every plain add (done buys, both
 // sides of the done hauls, the delivered gap, the basis WIP keys), then
@@ -368,9 +391,9 @@ func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
 // haul's source side is a plain subtraction, so its place shows what is
 // left when a take there comes (E2 review, since 2.3.0).
 //
-// With every read time (asOfRow) at or after every start, delivery and fact
-// it judges, and every event at a stock place or place 0, the pool is the
-// stock read.
+// With at least one stock place, every read time (asOfRow) at or after
+// every start, delivery and fact it judges, and every event at a stock
+// place or place 0, the pool is the stock read.
 func (c *netCtx) pool() (*netPool, []carriedLive) {
 	p := &netPool{stock: map[netPT]int64{}, places: stockPlaces(c.in.Input), pending: map[int32]int64{}}
 	asOf := c.asOfRow(nil)
@@ -385,7 +408,7 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 		m, done := c.stepDone(s.key)
 		switch {
 		case c.facts.Steps[s.key].State == "skipped":
-		case done && asOf == 0:
+		case done && c.noRead(nil):
 			p.add(0, s.typ, m.Quantity) // no stock read: arrived, place unknown
 			pend(s.typ, s.qty-m.Quantity)
 		case done && m.At > asOf:
