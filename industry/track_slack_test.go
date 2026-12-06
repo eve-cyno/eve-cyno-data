@@ -117,11 +117,10 @@ func TestTrackScheduleFinishUnknown(t *testing.T) {
 	jobs := slackDiamond()
 	states := slackStates(jobs, map[string]TrackJobState{
 		"10:1:1": {State: "cancelled"}, "20:1:1": {State: "blocked"}, "30:1:1": {State: "running"}})
-	sch, _, _, _ := trackSchedule(jobs, states, nil, 1_000_000, nil)
+	sch, _, _, start := trackSchedule(jobs, states, nil, 1_000_000, nil)
 	require.Equal(t, []string{"10:1:1", "20:1:1"}, sch.FinishUnknownBy)
 	// The cancelled producer restarts (100 s); its blocked consumer runs its
 	// 300 s after it, then D (50 s): 450.
-	sch, _, _, start := trackSchedule(jobs, states, nil, 1_000_000, nil)
 	require.EqualValues(t, 100, start["20:1:1"])
 	require.EqualValues(t, 450, sch.Makespan)
 
@@ -306,8 +305,8 @@ func TestTrackSlackRunningIgnoresProducers(t *testing.T) {
 	require.Equal(t, int64(149), slack["20:1:1"])
 }
 
-// TestTrackSlackNodeSkipped: a job cancelled by a node-level skip never
-// restarts, so it takes 0 s with no Needs (the replan may buy its product),
+// TestTrackSlackNodeSkipped: a job cancelled by a node-level skip is not
+// restarted (action replan), so it takes 0 s with no Needs,
 // is not critical, and is still listed in FinishUnknownBy: the makespan is a
 // lower bound. Its consumers stay blocked and take their Seconds.
 func TestTrackSlackNodeSkipped(t *testing.T) {
@@ -347,4 +346,39 @@ func TestTrackSlackNodeSkippedFlows(t *testing.T) {
 	out, sch = run(TrackFact{ID: "s", At: 1, Kind: "step_skipped", JobKey: "10:1:1"})
 	require.Equal(t, []bool{false, false, false, false}, out.Skipped)
 	require.EqualValues(t, 450, sch.Makespan)
+}
+
+// TestTrackNodeSkippedSchedule (E7 review 2): Track passes the node-skip
+// flags to trackSchedule. A node-level step_skipped on mini.json's only node
+// cancels its 11 jobs with action replan; each takes 0 s, so the makespan is
+// 0, the critical path is empty, no job is critical or has slack, and every
+// job is listed in FinishUnknownBy. Without the flags the jobs restart:
+// makespan 24000 and 1001:1:1 critical. A job-level skip keeps restart.
+func TestTrackNodeSkippedSchedule(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	in := trackInput()
+	in.Facts = []TrackFact{{ID: "s", At: 4_000, Kind: "step_skipped", NodeKey: "1001:1"}}
+	r, err := Track(d, in)
+	require.NoError(t, err)
+	ids := make([]string, 11)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("1001:1:%d", i+1)
+	}
+	require.EqualValues(t, 0, r.Schedule.Makespan)
+	require.Equal(t, []string{}, r.Schedule.CriticalPath)
+	require.Equal(t, ids, r.Schedule.FinishUnknownBy)
+	require.Len(t, r.Jobs, len(ids))
+	for i, s := range r.Jobs {
+		require.Equal(t, ids[i], s.ID)
+		require.Equal(t, "cancelled", s.State, s.ID)
+		require.Equal(t, "replan", s.Action, s.ID)
+		require.False(t, s.Critical, s.ID)
+		require.EqualValues(t, 0, s.Slack, s.ID)
+	}
+
+	in.Facts = []TrackFact{{ID: "s", At: 4_000, Kind: "step_skipped", JobKey: "1001:1:1"}}
+	r, err = Track(d, in)
+	require.NoError(t, err)
+	require.Equal(t, "cancelled", r.Jobs[0].State)
+	require.Equal(t, "restart", r.Jobs[0].Action, "a job-level skip restarts")
 }

@@ -132,7 +132,12 @@ func TestTrackStatesFacts(t *testing.T) {
 	require.Empty(t, got.Records, "a delivered fact asks for no record")
 
 	got = runStates(jobs, nil, folded(nil, nil, map[string]factMark{sA.ID: {State: "cancelled", At: 5, Node: true}}))
-	require.Equal(t, []TrackJobState{{ID: sA.ID, State: "cancelled", Action: "restart"}, {ID: sPI.ID}}, got.States)
+	require.Equal(t, []TrackJobState{{ID: sA.ID, State: "cancelled", Action: "replan"}, {ID: sPI.ID}}, got.States,
+		"a node skip replans")
+
+	got = runStates(jobs, nil, folded(nil, nil, map[string]factMark{sA.ID: {State: "cancelled", At: 5}}))
+	require.Equal(t, []TrackJobState{{ID: sA.ID, State: "cancelled", Action: "restart"}, {ID: sPI.ID}}, got.States,
+		"a job-level skip restarts")
 }
 
 // A job behind a cancelled producer job in its Needs prefix is blocked:
@@ -151,6 +156,7 @@ func TestTrackStatesProducerBlocked(t *testing.T) {
 		return TrackJobState{ID: id, State: "blocked", Reason: reason, Action: action}
 	}
 	cancelled := func(id string) TrackJobState { return TrackJobState{ID: id, State: "cancelled", Action: "restart"} }
+	skipped := func(id string) TrackJobState { return TrackJobState{ID: id, State: "cancelled", Action: "replan"} }
 
 	got := runStates(jobs, nil, cancel(false, sP2.ID))
 	require.Equal(t, []TrackJobState{{ID: sG.ID}, {ID: sC.ID}, {ID: sP1.ID}, cancelled(sP2.ID)}, got.States,
@@ -162,7 +168,7 @@ func TestTrackStatesProducerBlocked(t *testing.T) {
 
 	got = runStates(jobs, nil, cancel(true, sP1.ID, sP2.ID))
 	require.Equal(t, []TrackJobState{blocked(sG.ID, "producer_skipped", "replan"),
-		blocked(sC.ID, "producer_skipped", "replan"), cancelled(sP1.ID), cancelled(sP2.ID)}, got.States)
+		blocked(sC.ID, "producer_skipped", "replan"), skipped(sP1.ID), skipped(sP2.ID)}, got.States)
 
 	// A skip upstream wins over a cancel: a restart cannot bring a skipped
 	// node back.

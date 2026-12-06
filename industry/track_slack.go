@@ -8,11 +8,12 @@ package industry
 // rounded up, and starts now whatever its producers (it holds its inputs); a
 // ready or delivered job takes 0 and starts now; any other job, a cancelled
 // one included (it must restart), takes its Seconds after its producers. A
-// job a node-level skip cancelled (skipped[i], nil means none) never
-// restarts, and a replan may buy its product: it takes 0 s with no Needs and
-// no WIP floor; it is never on the critical path or critical. A blocked or cancelled job has no known start, so its id
-// goes to FinishUnknownBy (in job order), the node-skipped ones included, and
-// the makespan is then a lower bound.
+// job a node-level skip cancelled (skipped[i], nil means none) is not
+// restarted (action replan; its consumers are blocked producer_skipped): it
+// takes 0 s with no Needs and no WIP floor and is never on the critical path
+// or critical. A blocked or cancelled job has no known start, so its id goes
+// to FinishUnknownBy (in job order), the node-skipped ones included, and the
+// makespan is then a lower bound.
 //
 // wip is the carried units' seconds to go by type (carriedReady): an open job
 // that takes such a type starts no earlier, and the makespan is at least the
@@ -46,8 +47,8 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 		}
 		switch {
 		case i < len(skipped) && skipped[i]:
-			// A node skip never restarts: the replan may buy the product,
-			// so the job takes no time; its finish stays unknown.
+			// Not restarted (action replan): the node was skipped, so the
+			// job takes no time; its finish stays unknown.
 			lj.Seconds = 0
 			lj.Needs = nil
 			unknown = append(unknown, j.ID)

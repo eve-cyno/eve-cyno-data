@@ -616,7 +616,12 @@ type TrackResult struct {
 	JobsAsOf   int64         `json:"jobsAsOf"`
 }
 
-// TrackJobState is the state of one basis job.
+// TrackJobState is the state of one basis job. Action is what the user
+// should do: a cancelled job restarts, or replans when a node-level
+// step_skipped cancelled it (since 2.3.0); a blocked job takes its reason's
+// action (producer_cancelled restart, producer_skipped and node_blocked
+// replan, input_short buy, reserved_elsewhere change_priority, no_blueprint
+// buy_instead).
 type TrackJobState struct {
 	ID       string    `json:"id"`    // PlanJob.ID
 	State    string    `json:"state"` // planned | blocked | materials_ready | running | ready | delivered | cancelled
@@ -800,7 +805,8 @@ type TrackDrift struct {
 // a blocked job keeps its Seconds and a cancelled one restarts with its full
 // Seconds, but neither has a known start, so when the list is non-empty
 // Makespan is a lower bound. A job a node-level skip cancelled is listed too
-// but takes 0 s: it never restarts and the replan may buy its product.
+// but takes 0 s: it is not restarted (action replan; its consumers are
+// blocked producer_skipped).
 type TrackSchedule struct {
 	Makespan        int64    `json:"makespan"`
 	CriticalPath    []string `json:"criticalPath"`

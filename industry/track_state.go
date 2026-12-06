@@ -6,8 +6,8 @@ import "strconv"
 // list order; the delivered_seen records the caller should append (a row
 // that says delivered with no fact behind it), in list order; and the
 // linked_job_missing warnings. Skipped is internal (never on the wire): per
-// job, whether a node-level step_skipped cancelled it, so trackSchedule
-// does not restart it.
+// job, whether a node-level step_skipped cancelled it (action replan), so
+// trackSchedule does not restart it.
 type jobStateOut struct {
 	States   []TrackJobState
 	Records  []TrackRecord
@@ -39,7 +39,8 @@ var blockedAction = map[string]string{
 // of the list (the list facts and matching worked on), first match wins:
 //
 //  1. cancelled: a step_skipped fact on the job or its node, or the linked
-//     row is cancelled or reverted; the action is restart.
+//     row is cancelled or reverted; the action is replan when a node-level
+//     step_skipped cancelled it (since 2.3.0), else restart.
 //  2. delivered: a delivered_seen or step_done_manual fact (the only way a
 //     PI or manual job is delivered: it is never matched), or the linked row
 //     is delivered; a row with no fact behind it adds a delivered_seen
@@ -66,7 +67,9 @@ func jobStates(jobs []PlanJob, links map[string]trackLink, f foldedFacts, rows [
 	var out jobStateOut
 	warns := warnSet{}
 	out.States = make([]TrackJobState, len(jobs))
-	// skipped marks the jobs cancelled by a node skip, for row 5.
+	// skipped marks the jobs cancelled by a node skip, for row 1's replan
+	// action and row 5; as out.Skipped it also feeds trackSchedule (a
+	// node-skipped job takes 0 s).
 	skipped := make([]bool, len(jobs))
 	for i, j := range jobs {
 		s := TrackJobState{ID: j.ID}
@@ -86,8 +89,11 @@ func jobStates(jobs []PlanJob, links map[string]trackLink, f foldedFacts, rows [
 		}
 		switch {
 		case mark.State == "cancelled" || status == "cancelled" || status == "reverted":
-			s.State, s.Action = "cancelled", "restart"
 			skipped[i] = mark.State == "cancelled" && mark.Node
+			s.State, s.Action = "cancelled", "restart"
+			if skipped[i] { // the node was skipped: a restart cannot bring it back
+				s.Action = "replan"
+			}
 		case mark.State == "delivered":
 			s.State = "delivered"
 		case status == "delivered":

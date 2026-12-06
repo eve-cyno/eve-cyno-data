@@ -53,10 +53,12 @@
 //     (maxTrackFacts entries, each 1..maxFactString bytes). The plugin
 //     re-plans only on a replanBase.
 //   - A cancelled job is scheduled as a restart (full Seconds, after its
-//     producers); a node-skipped job (node-level step_skipped) takes 0 s
-//     (E7). schedule.finishUnknownBy lists the blocked, cancelled and
-//     node-skipped jobs in job order; when it is non-empty makespan is a
-//     lower bound.
+//     producers); a node-skipped job (node-level step_skipped) is not
+//     restarted: it takes 0 s, and its jobs[].action is now "replan" where
+//     2.2.0 said "restart" (state stays "cancelled"; a job-level skip or any
+//     other cancel keeps "restart") (E7). schedule.finishUnknownBy lists the
+//     blocked, cancelled and node-skipped jobs in job order; when it is
+//     non-empty makespan is a lower bound.
 //   - E2, E4 and E7 fix spec behaviour in a minor, as the 2.2.0 "Track
 //     netting" item did (ruling 10).
 //   - engineVersion is the only change to Plan bytes.
