@@ -3,6 +3,8 @@ package industry
 import (
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 // replanBase is TrackResult.ReplanBase (TrackReplanBase): snap is the drift
@@ -57,23 +59,40 @@ func replanBase(c *netCtx, snap Snapshots, places []int64, match trackMatch) Tra
 			}
 		}
 	}
-	out.Facts = replanFacts(c.in, c.facts)
+	out.Facts = replanFacts(c, c.facts)
 	return out
 }
 
 // replanFacts is TrackReplanBase.Facts: the step facts the fold counted
-// (foldedFacts.Counted) and the revision's taken facts the input still
-// has, whose work the base counts through the stock it was planned on (a
-// later revision must not fold them either). Sorted, each id once, never
-// nil; a subset of the input's fact ids, so within maxTrackFacts.
-func replanFacts(in *TrackInput, f foldedFacts) []string {
-	ids := make(map[string]bool, len(in.Facts))
-	for _, x := range in.Facts {
-		ids[x.ID] = true
+// (foldedFacts.Counted), plus each revision.takenFacts id the input still
+// has whose work this Track's read shows (E1 review 3, rule A). A taken
+// fact is inherited only when it is a step fact (a buy or a haul step key)
+// and its destination (place 0 for a buy, to for a haul) is not one of
+// the stock places (readPlaces, place 0 included only when listed), or the
+// stock read (StockAsOf, never a per-owner read) is at or after the fact.
+// Every other taken id is dropped, so the next revision folds it again on
+// its own step, the way the revision that took it in judged it. The rule
+// is per fact: a superseded fact of a step is at or before the decisive
+// one and has its destination. Sorted, each id once, never nil; a subset
+// of the input's fact ids, so within maxTrackFacts.
+func replanFacts(c *netCtx, f foldedFacts) []string {
+	byID := make(map[string]int, len(c.in.Facts))
+	for i, x := range c.in.Facts {
+		byID[x.ID] = i
 	}
+	asOf := c.asOfRow(nil)
 	out := slices.Clone(f.Counted)
-	for _, id := range in.Revision.TakenFacts {
-		if ids[id] {
+	for _, id := range c.in.Revision.TakenFacts {
+		i, ok := byID[id]
+		if !ok {
+			continue
+		}
+		x := &c.in.Facts[i]
+		dest, ok := stepDest(x)
+		if !ok {
+			continue
+		}
+		if !c.readPlaces()[dest] || (asOf != 0 && x.At <= asOf) {
 			out = append(out, id)
 		}
 	}
@@ -83,4 +102,32 @@ func replanFacts(in *TrackInput, f foldedFacts) []string {
 		out = []string{}
 	}
 	return out
+}
+
+// stepDest is the destination of a step fact (a step_done_manual or
+// step_skipped naming a step and no job): place 0 for a buy step key
+// (buyStepKey), to for a haul step key (haulStepKey). ok is false for any
+// other fact, and for a step key that is not exactly one of the two forms.
+func stepDest(x *TrackFact) (int64, bool) {
+	if (x.Kind != "step_done_manual" && x.Kind != "step_skipped") || x.Step == "" || x.JobKey != "" {
+		return 0, false
+	}
+	parts := strings.Split(x.Step, ":")
+	switch {
+	case parts[0] == "buy" && len(parts) == 2:
+		t, err := strconv.ParseInt(parts[1], 10, 32)
+		if err != nil || buyStepKey(int32(t)) != x.Step {
+			return 0, false
+		}
+		return 0, true
+	case parts[0] == "haul" && len(parts) == 4:
+		t, err1 := strconv.ParseInt(parts[1], 10, 32)
+		from, err2 := strconv.ParseInt(parts[2], 10, 64)
+		to, err3 := strconv.ParseInt(parts[3], 10, 64)
+		if err1 != nil || err2 != nil || err3 != nil || haulStepKey(int32(t), from, to) != x.Step {
+			return 0, false
+		}
+		return to, true
+	}
+	return 0, false
 }

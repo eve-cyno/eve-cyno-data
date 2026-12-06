@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -508,8 +509,11 @@ func partBuy(t *testing.T, d *Data) (TrackInput, *TrackResult) {
 // (l) E1 review 2: replanBase lists the facts whose done work it counted,
 // and the next revision skips them (takenFacts), so its own buy step of the
 // 80 left stays open. With the same read its replanBase has no phantom units
-// (the limit: no read shows place 0) and inherits the fact; a fresh read
-// that shows the 120 gives 120, not 120 plus a re-folded 80.
+// (the limit: no read shows place 0), and it does not inherit the fact:
+// place 0 is one of its stock places and the read at 500 does not show the
+// buy at 2000, so the revision after it folds the fact again on its own buy
+// step (E1 review 3). A fresh read that shows the 120 gives 120, not 120
+// plus a re-folded 80.
 func TestTrackReplanBaseTakenFactsBuy(t *testing.T) {
 	d := loadTestPack(t, "mini-track.json")
 	in, res := partBuy(t, d)
@@ -527,7 +531,7 @@ func TestTrackReplanBaseTakenFactsBuy(t *testing.T) {
 	require.Equal(t, int64(80), s.Quantity)
 	require.Zero(t, codeCount(res2.Warnings)["fact_ignored"], "a taken fact is skipped silently")
 	require.Equal(t, map[int64]map[int32]int64{}, res2.ReplanBase.Stock)
-	require.Equal(t, []string{"b"}, res2.ReplanBase.Facts, "revision 2 still counts the fact")
+	require.Equal(t, []string{}, res2.ReplanBase.Facts, "the stale read does not show the taken fact's work")
 
 	fresh := in2
 	fresh.StockAsOf, fresh.Snapshots.Stock = 6000, stockAt(placeA, 3001, 120)
@@ -595,13 +599,16 @@ func TestTrackReplanBaseTakenFactsHaul(t *testing.T) {
 	require.Equal(t, "done", stepOf(t, res4, key).State)
 }
 
-// (o) replanBase.facts inherits the taken facts the input still has (a
-// third revision must not fold them either) and drops an id no fact has,
-// so the list stays a subset of the input's facts.
+// (o) replanBase.facts inherits a taken fact whose work the read shows
+// (a fresh read at 6000 after the buy at 2000; place 0 is a stock place of
+// revision 2), drops an id no fact has, so the list stays a subset of the
+// input's facts, and lists a repeated id once.
 func TestTrackReplanBaseFactsInherit(t *testing.T) {
 	d := loadTestPack(t, "mini-track.json")
 	in, res := partBuy(t, d)
 	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	require.Contains(t, in2.Input.StockPlaces, int64(0))
+	in2.StockAsOf, in2.Snapshots.Stock = 6000, stockAt(placeA, 3001, 120)
 	in2.Revision.TakenFacts = []string{"gone", "b", "b"}
 	res2, err := Track(d, in2)
 	require.NoError(t, err)
@@ -701,4 +708,201 @@ func TestTrackReplanBaseHaulSourceFromPlaceZero(t *testing.T) {
 	require.Equal(t, int64(100), total, "%v", res.ReplanBase.Stock)
 	require.Equal(t, map[int64]map[int32]int64{placeA: {3001: 100}}, res.ReplanBase.Stock)
 	require.Equal(t, []string{"b", "h"}, res.ReplanBase.Facts)
+}
+
+// partHaul is revision 1 of TestTrackReplanBaseTakenFactsHaul: the read at
+// 500 holds 200 of 3001 at B (its only stock place), and 120 of the 200
+// hauled B -> A are done at 2000.
+func partHaul(t *testing.T, d *Data) (TrackInput, *TrackResult) {
+	t.Helper()
+	pin := c1Input(10)
+	pin.StockPlaces = []int64{placeB}
+	_, in := revisionOf(t, d, pin, Snapshots{Stock: stockAt(placeB, 3001, 200)})
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 500
+	in.Facts = []TrackFact{{ID: "h", At: 2000, Kind: "step_done_manual", Step: haulStepKey(3001, placeB, placeA), Quantity: ptr(int64(120))}}
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	return in, res
+}
+
+// E1 review 3, Important 1: three revisions on the stale read of partHaul.
+// Revision 2 reads A (a place of its replanBase), but the read at 500 does
+// not show the haul at 2000, so revision 2 does not inherit the fact and
+// revision 3 folds it on its own haul step: its base holds the 120 at A and
+// the 80 left at B, and the component job at A has its inputs. Inheriting
+// always would lose the 120 at A with no drift.
+func TestTrackReplanBaseTakenFactsStaleHaul3(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in, res := partHaul(t, d)
+	key := haulStepKey(3001, placeB, placeA)
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	require.Contains(t, in2.Input.StockPlaces, int64(placeA))
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, map[int64]map[int32]int64{placeB: {3001: 200}}, res2.ReplanBase.Stock)
+	require.Equal(t, []string{}, res2.ReplanBase.Facts)
+
+	rev3, in3 := nextRevision(t, d, in2, res2.ReplanBase)
+	require.Equal(t, []HaulItem{{TypeID: 3001, From: placeB, To: placeA, Quantity: 200}}, rev3.HaulList)
+	require.Empty(t, in3.Revision.TakenFacts)
+	res3, err := Track(d, in3)
+	require.NoError(t, err)
+	require.Equal(t, "done", stepOf(t, res3, key).State)
+	require.Equal(t, map[int64]map[int32]int64{placeA: {3001: 120}, placeB: {3001: 80}}, res3.ReplanBase.Stock)
+	require.Equal(t, []string{"h"}, res3.ReplanBase.Facts)
+	require.Equal(t, "materials_ready", jobStateOf(res3, "1002:1:1"))
+}
+
+// E1 review 3: the buy of partBuy over three revisions on the stale read.
+// Revision 2 does not inherit the fact (place 0 is its stock place, the read
+// at 500 is before the buy at 2000), so revision 3 buys all 200, folds the
+// fact on its own buy step and carries the 120 at place 0.
+func TestTrackReplanBaseTakenFactsStaleBuy3(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in, res := partBuy(t, d)
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, []string{}, res2.ReplanBase.Facts)
+
+	rev3, in3 := nextRevision(t, d, in2, res2.ReplanBase)
+	require.Equal(t, int64(200), buyOf(rev3.BuyList, 3001))
+	res3, err := Track(d, in3)
+	require.NoError(t, err)
+	require.Equal(t, "done", stepOf(t, res3, buyStepKey(3001)).State)
+	require.Equal(t, map[int64]map[int32]int64{0: {3001: 120}}, res3.ReplanBase.Stock)
+	require.Equal(t, []string{"b"}, res3.ReplanBase.Facts)
+}
+
+// E1 review 3: a fresh read that shows the haul (read exactly at the fact's
+// time, 2000) inherits it, so revision 3 hauls only the 80 left and its haul
+// step stays open: the fact does not close it again.
+func TestTrackReplanBaseTakenFactsFreshInherit(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in, res := partHaul(t, d)
+	key := haulStepKey(3001, placeB, placeA)
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	in2.StockAsOf = 2000
+	in2.Snapshots.Stock = map[int64]map[int32]int64{placeB: {3001: 80}, placeA: {3001: 120}}
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, []string{"h"}, res2.ReplanBase.Facts)
+
+	rev3, in3 := nextRevision(t, d, in2, res2.ReplanBase)
+	require.Equal(t, []HaulItem{{TypeID: 3001, From: placeB, To: placeA, Quantity: 80}}, rev3.HaulList)
+	require.Equal(t, []string{"h"}, in3.Revision.TakenFacts)
+	res3, err := Track(d, in3)
+	require.NoError(t, err)
+	s := stepOf(t, res3, key)
+	require.Equal(t, "planned", s.State)
+	require.Equal(t, int64(80), s.Quantity)
+	require.Equal(t, map[int64]map[int32]int64{placeB: {3001: 80}, placeA: {3001: 120}}, res3.ReplanBase.Stock)
+	require.Equal(t, []string{"h"}, res3.ReplanBase.Facts)
+}
+
+// E1 review 3: 100 of the 200 hauled B -> A at 2000, and the two component
+// jobs start at A at 2500 and consume them, so revision 1's base holds no A
+// and revision 2 has only B as a stock place. Its fresh read (6000) shows
+// B, never A: the fact's destination is a place nobody read, so revision 2
+// inherits it and revision 3's base is the read. Dropping it would fold the
+// haul again on revision 3's step and add a phantom 100 at A that no read
+// ever heals (judging each haul side with afterRead does that).
+func TestTrackReplanBaseTakenFactsConsumedUnread(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	pin := c1Input(10)
+	pin.StockPlaces = []int64{placeB}
+	rev, in := revisionOf(t, d, pin, Snapshots{Stock: stockAt(placeB, 3001, 200)})
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 500
+	c1, c2 := replanJob(t, rev.Jobs, "1002:1:1"), replanJob(t, rev.Jobs, "1002:1:2")
+	in.Jobs = []TrackJob{replanRow(701, c1, c1.Runs, "active", 2500, 200_000), replanRow(702, c2, c2.Runs, "active", 2500, 200_000)}
+	in.Facts = []TrackFact{
+		{ID: "h", At: 2000, Kind: "step_done_manual", Step: haulStepKey(3001, placeB, placeA), Quantity: ptr(int64(100))},
+		{ID: "l1", At: 2500, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 701},
+		{ID: "l2", At: 2500, Kind: "job_linked", JobKey: "1002:1:2", ESIJobID: 702},
+	}
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	require.Equal(t, map[int64]map[int32]int64{placeB: {3001: 100}}, res.ReplanBase.Stock)
+	require.Equal(t, []int64{placeB}, res.ReplanBase.StockPlaces)
+	require.Equal(t, []string{"h"}, res.ReplanBase.Facts)
+
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	in2.StockAsOf, in2.Snapshots.Stock = 6000, stockAt(placeB, 3001, 100)
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, []string{"h"}, res2.ReplanBase.Facts)
+
+	_, in3 := nextRevision(t, d, in2, res2.ReplanBase)
+	res3, err := Track(d, in3)
+	require.NoError(t, err)
+	require.Equal(t, map[int64]map[int32]int64{placeB: {3001: 100}}, res3.ReplanBase.Stock)
+	require.Equal(t, []string{"h"}, res3.ReplanBase.Facts)
+}
+
+// E1 review 3: only a step fact is inherited. A job fact and a correction
+// in takenFacts are skipped by the fold but never listed, even on a fresh
+// read that shows the buy.
+func TestTrackReplanBaseTakenNonStepDropped(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in, res := partBuy(t, d)
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	in2.StockAsOf, in2.Snapshots.Stock = 6000, stockAt(placeA, 3001, 120)
+	in2.Facts = append(slices.Clone(in.Facts),
+		TrackFact{ID: "j", At: 1500, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 901},
+		TrackFact{ID: "x", At: 2500, Kind: "correction", Ref: "j"},
+	)
+	in2.Revision.TakenFacts = []string{"b", "j", "x"}
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, []string{"b"}, res2.ReplanBase.Facts)
+}
+
+// E1 review 3: with stockAsOf 0 there is no stock read, so no read shows a
+// taken fact's work: one at time 0 whose destination (place 0) is a stock
+// place is dropped.
+func TestTrackReplanBaseTakenNoAsOfDropped(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in, res := partBuy(t, d)
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	require.Contains(t, in2.Input.StockPlaces, int64(0))
+	in2.StockAsOf = 0
+	in2.Facts = slices.Clone(in.Facts)
+	in2.Facts[0].At = 0
+	require.Equal(t, []string{"b"}, in2.Revision.TakenFacts)
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, []string{}, res2.ReplanBase.Facts)
+}
+
+// E1 review 3: the rule is per fact. On one buy step a skip at 1500, a done
+// at 1600 and the decisive done at 2000, read at 1800 with place 0 a stock
+// place of revision 2: the two facts the read shows are inherited, the
+// decisive one is not, so revision 3 folds it alone on its own buy step
+// (done, 120 at place 0) and inherits the other two again.
+func TestTrackReplanBaseFactsGroupRead(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in, _ := partBuy(t, d)
+	in.StockAsOf = 1800
+	in.Facts = []TrackFact{
+		{ID: "s1", At: 1500, Kind: "step_skipped", Step: buyStepKey(3001)},
+		{ID: "d1", At: 1600, Kind: "step_done_manual", Step: buyStepKey(3001), Quantity: ptr(int64(50))},
+		{ID: "d3", At: 2000, Kind: "step_done_manual", Step: buyStepKey(3001), Quantity: ptr(int64(120))},
+	}
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	require.Equal(t, []string{"d1", "d3", "s1"}, res.ReplanBase.Facts)
+
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	require.Contains(t, in2.Input.StockPlaces, int64(0))
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, []string{"d1", "s1"}, res2.ReplanBase.Facts)
+
+	rev3, in3 := nextRevision(t, d, in2, res2.ReplanBase)
+	require.Equal(t, int64(200), buyOf(rev3.BuyList, 3001))
+	res3, err := Track(d, in3)
+	require.NoError(t, err)
+	require.Equal(t, "done", stepOf(t, res3, buyStepKey(3001)).State)
+	require.Equal(t, map[int64]map[int32]int64{0: {3001: 120}}, res3.ReplanBase.Stock)
+	require.Equal(t, []string{"d1", "d3", "s1"}, res3.ReplanBase.Facts)
 }

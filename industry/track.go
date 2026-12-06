@@ -492,8 +492,10 @@ type TrackRevision struct {
 	// units are not counted again on top of the Stock that carries them;
 	// a correction that targets a listed fact is skipped too, and a listed
 	// correction voids nothing. An id no fact has and a repeated id are
-	// allowed and harmless. At most maxTrackFacts entries, each 1..256
-	// bytes.
+	// allowed and harmless. A listed fact this Track does not pass on in
+	// replanBase.facts (its read does not show the fact's work, E1 review
+	// 3) folds again on the next revision's own step. At most
+	// maxTrackFacts entries, each 1..256 bytes.
 	TakenFacts []string `json:"takenFacts,omitempty"`
 }
 
@@ -726,8 +728,17 @@ type TrackInside struct {
 //     whose done work Stock counts: every step fact the fold applied (not
 //     voided, ignored or taken) to a buy or haul step that ends done, a
 //     superseded done or skip fact on that step included, plus each
-//     revision.takenFacts id that a fact of the input still has (inherited,
-//     since Stock still carries that work). The plugin copies it into the
+//     revision.takenFacts id inherited (since 2.3.0, E1 review 3): a taken
+//     id is inherited only when this Track's read shows its work, or its
+//     destination is a place nobody read. The rule, per fact: the input
+//     still has a fact with the id; it is a step fact (step_done_manual
+//     or step_skipped with a buy or haul step key and no job key); and its
+//     destination (place 0 for a buy, the haul's to) is not one of the
+//     input's stock places (place 0 is one only when listed), or
+//     stockAsOf is not 0 and the fact is at or before it (stockAsOfByOwner
+//     never applies). Every other taken id is dropped, and the next
+//     revision folds that fact again on its own step, the way the
+//     revision that took it in judged it. The plugin copies it into the
 //     next revision's takenFacts, so the next Track does not count a done
 //     buy or haul twice (a partly done buy of 120 of 200 is re-planned as
 //     a buy of 80; its fact would otherwise mark that step done). It is a
@@ -752,10 +763,19 @@ type TrackInside struct {
 // stock read shows them at one of its stock places (a claim at place 0
 // draws from every stock place). Until then its jobs that need them are
 // blocked and its own replanBase lacks them, so the plugin re-reads the
-// stock before it re-plans such a revision again. A revision the plugin
-// plans on a fresh read instead of on replanBase carries no takenFacts,
-// and its Track folds every fact as before (the read must then show the
-// done work, or the fold counts it).
+// stock before it re-plans such a revision again. On a stale read the
+// states of a revision planned on replanBase miss the work of a taken
+// fact replanBase.facts dropped (its own step is open) until the next
+// read; the revision after it folds the fact again. A fact inherited at a
+// destination nobody read is missing from Stock until a read shows its
+// units. A dropped buy whose units a job has since consumed, while place
+// 0 still holds other units, counts again until a fresh read. Reads are
+// assumed monotone: stockAsOf never goes backwards. The plugin re-plans
+// only on a replanBase: to re-plan on a fresh read it first Tracks the
+// current revision on that read and plans on that call's replanBase
+// (stock, stockPlaces, wip), with its facts as takenFacts. A revision
+// planned on a raw read with no takenFacts folds every fact again on its
+// own steps, so a done fact closes a new step it did not do.
 type TrackReplanBase struct {
 	Stock       map[int64]map[int32]int64 `json:"stock"`
 	StockPlaces []int64                   `json:"stockPlaces"`
