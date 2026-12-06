@@ -306,9 +306,9 @@ func TestTrackSlackRunningIgnoresProducers(t *testing.T) {
 }
 
 // TestTrackSlackNodeSkipped: a job cancelled by a node-level skip is not
-// restarted (action replan), so it takes 0 s with no Needs,
-// is not critical, and is still listed in FinishUnknownBy: the makespan is a
-// lower bound. Its consumers stay blocked and take their Seconds.
+// restarted (action replan), so it takes 0 s with no Needs, is not critical,
+// and is still listed in FinishUnknownBy: the makespan is a lower bound. Its
+// consumers stay blocked and take their Seconds.
 func TestTrackSlackNodeSkipped(t *testing.T) {
 	jobs := slackDiamond()
 	states := slackStates(jobs, map[string]TrackJobState{"10:1:1": {State: "cancelled"}})
