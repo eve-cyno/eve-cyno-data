@@ -22,7 +22,10 @@ import (
 // open placed jobs still need there, then from those held units, both in
 // StockPlaces order (netPool.take; since 2.2.0). The open claims draw the
 // same way, in job order, the held units being what the started placed jobs
-// take (claimsOpen).
+// take (claimsLess). The drift reads the claims less every started job
+// (claimsLeft); the output claimsOpen keeps a started job's inputs while
+// its start is after the stock read of its row's owner, which still shows
+// them (ruling E4, since 2.3.0).
 //
 // An event corrects the pool only when the read cannot already show it
 // (afterRead, since 2.3.0): it came after the read time of its row's owner
@@ -707,19 +710,54 @@ func mergeClaims(l []StockClaim) []StockClaim {
 	return out
 }
 
-// claimsOpen is the basis claims less the inputs this project's started
-// jobs took (ruling C12), floor 0, sorted by (place, type); empty with no
+// claimsLeft is the basis claims less the inputs this project's started
+// jobs took (ruling C12), each (place, type) above 0 only (the 2.2.0
+// claimsOpen): the claims the drift plan reads (driftWIP), which lets
+// pool() correct the stock for a start the read lacks. Empty with no basis.
+func (c *netCtx) claimsLeft() *netPool {
+	return &netPool{stock: c.claimsLess(c.started), places: stockPlaces(c.in.Input)}
+}
+
+// claimsOpen is the reservation the project still holds, sorted by (place,
+// type): claimsLess with a started job releasing its inputs only once the
+// stock read of its row's owner (asOfRow) is at or after its start (ruling
+// E4, since 2.3.0). Until then the read still shows the units, and freeing
+// them would let another project count them. An unknown start (startedAt
+// false) releases them. The unread-place clause of afterRead does not
+// apply: nobody else can see units at a place nobody read, and holding
+// them there would never end. With no stock read (read time 0) any start
+// after 0 holds.
+func (c *netCtx) claimsOpen() []StockClaim {
+	release := func(i int) bool {
+		if !c.started(i) {
+			return false
+		}
+		at, ok := c.startedAt(i)
+		return !ok || at <= c.asOfRow(c.row(c.jobs[i].ID))
+	}
+	out := []StockClaim{}
+	for k, q := range c.claimsLess(release) {
+		out = append(out, StockClaim{TypeID: k.typ, Place: k.place, Quantity: q})
+	}
+	slices.SortFunc(out, func(a, b StockClaim) int {
+		return cmp.Or(cmp.Compare(a.Place, b.Place), cmp.Compare(a.TypeID, b.TypeID))
+	})
+	return out
+}
+
+// claimsLess is the basis claims less the inputs of each job i with
+// took(i), floor 0, with only the (place, type) keys above 0; empty with no
 // basis. A done haul first moves its done units of the claim from -> to,
 // at most what is open at from (whenever it was done: the claim follows the
-// goods, not the stock read). A started job takes its inputs (runs scaled)
-// at its place; a job with no place takes them at its row's facility id,
-// else draws them as netPool.take does: the claim at place 0, then each
-// stock place's claim above what the started jobs placed there take, then
-// the rest, in StockPlaces order. Jobs go in job order.
-func (c *netCtx) claimsOpen() []StockClaim {
+// goods, not the stock read). A job takes its inputs (runs scaled) at its
+// place; a job with no place takes them at its row's facility id, else
+// draws them as netPool.take does: the claim at place 0, then each stock
+// place's claim above what the taking jobs placed there take, then the
+// rest, in StockPlaces order. Jobs go in job order.
+func (c *netCtx) claimsLess(took func(i int) bool) map[netPT]int64 {
 	b := c.in.Revision.Basis
 	if b == nil {
-		return []StockClaim{}
+		return map[netPT]int64{}
 	}
 	open := map[netPT]int64{}
 	for _, cl := range b.Claims {
@@ -747,12 +785,12 @@ func (c *netCtx) claimsOpen() []StockClaim {
 		return place
 	}
 	// A job with no place draws the claims through netPool.take: the units the
-	// started jobs placed there still take are held and drawn last, so a job
+	// taking jobs placed there still take are held and drawn last, so a job
 	// with no place that comes first in job order does not drain a place and
 	// leave a false open claim at the next one.
 	p := &netPool{stock: open, places: stockPlaces(c.in.Input), held: map[netPT]int64{}}
 	for i := range c.jobs {
-		if j := &c.jobs[i]; c.started(i) {
+		if j := &c.jobs[i]; took(i) {
 			if pl := placeAt(j); pl != 0 {
 				for _, q := range inputs(j, rowRuns(c.row(j.ID))) {
 					k := netPT{pl, q.TypeID}
@@ -762,7 +800,7 @@ func (c *netCtx) claimsOpen() []StockClaim {
 		}
 	}
 	for i := range c.jobs {
-		if !c.started(i) {
+		if !took(i) {
 			continue
 		}
 		j := &c.jobs[i]
@@ -777,16 +815,12 @@ func (c *netCtx) claimsOpen() []StockClaim {
 			p.take(0, q.TypeID, q.Quantity)
 		}
 	}
-	out := []StockClaim{}
 	for k, q := range open {
-		if q > 0 {
-			out = append(out, StockClaim{TypeID: k.typ, Place: k.place, Quantity: q})
+		if q <= 0 {
+			delete(open, k)
 		}
 	}
-	slices.SortFunc(out, func(a, b StockClaim) int {
-		return cmp.Or(cmp.Compare(a.Place, b.Place), cmp.Compare(a.TypeID, b.TypeID))
-	})
-	return out
+	return open
 }
 
 // runsDiffer warns job_runs_differ on each linked job, not cancelled, whose

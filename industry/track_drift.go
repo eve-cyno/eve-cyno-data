@@ -187,13 +187,11 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 		}
 		return slices.Contains(p.places, place)
 	}
-	// The stock the basis still claims (claimsOpen) is not a delivered
+	// The stock the basis still claims (claimsLeft, the 2.2.0 claims: a
+	// start the read lacks is already out of the pool) is not a delivered
 	// unit: it meets the inner demand as free stock. Counted as delivered
 	// beside a build target's allowance, it would be taken twice.
-	claimed := map[netPT]int64{}
-	for _, cl := range c.claimsOpen() {
-		claimed[netPT{cl.Place, cl.TypeID}] = cl.Quantity
-	}
+	claimed := c.claimsLeft().stock
 	// held takes up to q of t at place from the live stock above the open
 	// claims (place 0: from the stock places in order) and returns what it
 	// took.

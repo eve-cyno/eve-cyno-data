@@ -85,7 +85,9 @@ func TestTrackGapStarted(t *testing.T) {
 	require.Equal(t, "input_short", p.Reason)
 	require.Equal(t, "buy", p.Action)
 	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}, {TypeID: 3001, Quantity: 50}}, p.Short)
-	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 150}}, r.ClaimsOpen)
+	// E4 (ruling 7, since 2.3.0): the read at 4000 still holds the 50 units
+	// 1002:1:1 took at 5000, so the claim keeps them: 200, not 150.
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: 200}}, r.ClaimsOpen)
 	// The live schedule (T10): the running 1002:1:1 is off the path.
 	require.Equal(t, []string{"1002:1:2", "1001:1:1"}, r.Schedule.CriticalPath)
 
@@ -95,6 +97,44 @@ func TestTrackGapStarted(t *testing.T) {
 	require.Empty(t, p.Reason)
 	require.Equal(t, []industry.PlanQty{{TypeID: 1002, Quantity: 20}}, p.Short)
 	require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+}
+
+// TestTrackClaimsHeldUntilReadPassesStart (E4, ruling 7): a started job's
+// inputs stay in claimsOpen while its start is after the stock read of its
+// row's owner, since the read still shows them and another project must not
+// see them free. An unknown start (a row with no startAt) releases the
+// claim. The drift keeps the 2.2.0 claims (claimsLeft): it is the same in
+// every case.
+func TestTrackClaimsHeldUntilReadPassesStart(t *testing.T) {
+	claim := func(q int64) []industry.StockClaim {
+		return []industry.StockClaim{{TypeID: 3001, Place: netPlace, Quantity: q}}
+	}
+	noStart := readNetInput(t, "started-gap")
+	noStart.Jobs[0].StartAt = nil
+	perOwner := readNetInput(t, "started-gap")
+	perOwner.StockAsOfByOwner = map[string]int64{"c1": 6000}
+	noRead := readNetInput(t, "started-gap")
+	noRead.StockAsOf = 0
+	for _, tc := range []struct {
+		name string
+		in   industry.TrackInput
+		want int64
+	}{
+		{"start after the read", readNetInput(t, "started-gap"), 200},
+		{"read after the start", readNetInput(t, "started-gap-newer"), 150},
+		{"owner read after the start", perOwner, 150},
+		{"row with no startAt", noStart, 150},
+		// Ruling (E4, no read): read time 0 is a missing read, so any
+		// start > 0 is after it and the claim holds (ruling 5).
+		{"no stock read", noRead, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runNet(t, tc.in)
+			require.Equal(t, "running", netState(t, r, "1002:1:1").State)
+			require.Equal(t, claim(tc.want), r.ClaimsOpen)
+			require.Equal(t, []industry.TrackDrift{}, r.Drift)
+		})
+	}
 }
 
 // TestTrackGapDelivered: both component jobs delivered at 6000 after the
@@ -246,8 +286,9 @@ func TestTrackNetClaimsInvariantTwoPlaces(t *testing.T) {
 
 // TestTrackNetHaulMovesClaim: the job runs at place B, the stock and the
 // claim are at A, the plan hauls 3001 A->B. A done haul moves the open claim
-// by its done quantity (bounded by what is open at A); a job started at B then
-// takes its inputs out of the moved claim.
+// by its done quantity (bounded by what is open at A); a job started at B
+// then takes its inputs out of the moved claim once the stock read passes
+// its start.
 func TestTrackNetHaulMovesClaim(t *testing.T) {
 	const a, b = int64(netPlace), int64(60008494)
 	in := readNetInput(t, "reservation-short-none")
@@ -267,11 +308,19 @@ func TestTrackNetHaulMovesClaim(t *testing.T) {
 		{ID: "h", At: 3500, Kind: "step_done_manual", Step: step},
 		{ID: "l", At: 3600, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 301},
 	}
-	row := netRow(301, 5000, "active")
+	// Started at 3800, before the read at 4000: the job's inputs leave the
+	// claim, though B is not a stock place (nobody else can see units
+	// there, so the claim does not wait for a read of B).
+	row := netRow(301, 3800, "active")
 	row.FacilityID = ptrI64(b)
 	in.Jobs = []industry.TrackJob{row}
 	r = runNet(t, in)
 	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: b, Quantity: 150}}, r.ClaimsOpen)
+
+	// Started at 5000, after the read (E4): the claim holds them.
+	in.Jobs[0].StartAt = ptrI64(5000)
+	r = runNet(t, in)
+	require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: b, Quantity: 200}}, r.ClaimsOpen)
 }
 
 func ptrI64(v int64) *int64 { return &v }

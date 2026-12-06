@@ -671,3 +671,40 @@ func TestNetPoolPerOwner(t *testing.T) {
 	p, _ := c.pool()
 	require.Equal(t, int64(20), p.stock[netPT{100, 1002}])
 }
+
+// TestNetClaimsLeftVersusOpen (E4, ruling 7): a job started after the read
+// (60 > 50) leaves claimsLeft, which the drift reads (the 2.2.0 claims),
+// but stays in claimsOpen until the read passes its start; a read of its
+// owner at 60 releases it there too.
+func TestNetClaimsLeftVersusOpen(t *testing.T) {
+	c := netBase(nil, netJob(1, "manufacturing", 30))
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 80}}
+	c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+	c.rows[7] = &TrackJob{JobID: 7, Status: "active", StartAt: ptr(int64(60)), OwnerKey: "c1"}
+	c.states[0].State = "running"
+	require.Equal(t, map[netPT]int64{{100, 3001}: 50}, c.claimsLeft().stock)
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 80}}, c.claimsOpen())
+	c.in.StockAsOfByOwner = map[string]int64{"c1": 60}
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 50}}, c.claimsOpen())
+
+	// A claim taken to 0 is not a key of claimsLeft (driftWIP reads a
+	// missing key as 0, never a negative claim).
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 20}}
+	require.Empty(t, c.claimsLeft().stock)
+}
+
+// TestNetDriftReadsClaimsLeft (E4, ruling 7): driftWIP caps a delivered
+// key by the live stock above claimsLeft, not above claimsOpen. The job
+// started at 60, after the read at 50, is out of the pool (100 - 30 = 70)
+// and out of claimsLeft (80 - 30 = 50), so 20 of the delivered key are in
+// stock; read against claimsOpen (80) none would be.
+func TestNetDriftReadsClaimsLeft(t *testing.T) {
+	c := netBase(map[int64]map[int32]int64{100: {3001: 100}}, netJob(1, "manufacturing", 30))
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 80}}
+	c.in.Revision.Basis.Carried = map[string]int64{"3001:1:1": 40}
+	c.facts.Jobs["3001:1:1"] = factMark{State: "delivered", At: 40}
+	c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+	c.rows[7] = &TrackJob{JobID: 7, Status: "active", StartAt: ptr(int64(60))}
+	c.states[0].State = "running"
+	require.Equal(t, WIPEntry{Done: 20, Delivered: 20}, c.driftWIP(trackMatch{})["3001:1:1"])
+}

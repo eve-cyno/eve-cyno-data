@@ -575,7 +575,11 @@ type TrackResult struct {
 	Drift      []TrackDrift    `json:"drift"`      // node-level difference to the live plan
 	// ClaimsOpen are the basis claims less the inputs this project's linked
 	// started jobs took (floor 0), sorted by place then type (ruling C12): the
-	// stock the project still reserves.
+	// stock the project still reserves. A started job's inputs stay claimed
+	// while its start is after the stock read of its row's owner
+	// (stockAsOfByOwner, else stockAsOf; 0 is no read, so any start holds),
+	// since the read still shows them; a row with no startAt releases them
+	// (since 2.3.0).
 	ClaimsOpen []StockClaim  `json:"claimsOpen"`
 	Schedule   TrackSchedule `json:"schedule"`
 	Warnings   []PlanWarning `json:"warnings"` // the basis plan's, then Track's, one sort
