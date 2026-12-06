@@ -362,3 +362,32 @@ func TestTrackPlaceZeroNoFalseShort(t *testing.T) {
 		require.NotEqual(t, "blocked", s.State, s.ID)
 	}
 }
+
+// The basis plan and the drift plan keep the live busyUntil (E8): a slot
+// busy until 5000 starts the job at 5000, as Plan does, and the caller's
+// snapshot stays the caller's (3.9).
+func TestTrackBasisKeepsBusyUntil(t *testing.T) {
+	d := loadTestPack(t, "mini.json")
+	snap := Snapshots{Slots: map[int64]SlotCount{90: {Manufacturing: 1}},
+		BusyUntil: map[int64]SlotBusy{90: {Manufacturing: []int64{5000}}}}
+	plan := slotsPlan(t, snap)
+	in := PlanInput{Targets: TargetInputs(Target{1001, 10}), PI: PIPlanned,
+		Manufacturing: Facility{Security: "high"}, Reactions: Facility{Security: "null"},
+		AssignmentUnit: map[string]AssignmentUnit{"1001:1": {Member: "m1", CharacterID: 90}}}
+	_, tin := revisionOf(t, d, in, snap)
+	tin.Now = 0
+	tr, err := Track(d, tin)
+	require.NoError(t, err)
+	require.NotEmpty(t, tr.Plan.Jobs)
+	require.Equal(t, int64(5000), tr.Plan.Jobs[0].Start, "the busy slot delays the first job")
+	require.Len(t, tr.Plan.Jobs, len(plan.Jobs))
+	for i, j := range plan.Jobs {
+		got := tr.Plan.Jobs[i]
+		require.Equal(t, j.ID, got.ID)
+		require.Equal(t, j.Start, got.Start, "job %s start", j.ID)
+		require.Equal(t, j.End, got.End, "job %s end", j.ID)
+	}
+	tr.Plan.Jobs[0].Start = -1
+	require.Equal(t, []int64{5000}, snap.BusyUntil[90].Manufacturing, "the caller's busyUntil is not touched")
+	require.Equal(t, []int64{5000}, tin.Snapshots.BusyUntil[90].Manufacturing, "the Track input's busyUntil is not touched")
+}

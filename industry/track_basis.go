@@ -202,7 +202,7 @@ func claimWarnings(warns warnSet, places []int64, claims, taken []StockClaim) {
 }
 
 // liveSnapshots is the live snapshot of a Track call with the linked WIP:
-// the blueprints, prices, indices, skills, slots and stock, each a copy,
+// the blueprints, prices, indices, skills, slots, busy slots and stock, each a copy,
 // never the caller's (3.9).
 func liveSnapshots(in TrackInput, linked map[string]WIPEntry) Snapshots {
 	s := in.Snapshots
@@ -215,6 +215,7 @@ func liveSnapshots(in TrackInput, linked map[string]WIPEntry) Snapshots {
 		Indices:        copyNested(s.Indices),
 		Skills:         copySkillsMap(s.Skills),
 		Slots:          maps.Clone(s.Slots),
+		BusyUntil:      copyBusy(s.BusyUntil),
 	}
 }
 

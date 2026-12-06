@@ -133,6 +133,20 @@ func copySkillsMap(s map[int64]Skills) map[int64]Skills {
 	return out
 }
 
+// copyBusy copies the busy slots, each family's times included; nil stays
+// nil.
+func copyBusy(b map[int64]SlotBusy) map[int64]SlotBusy {
+	if b == nil {
+		return nil
+	}
+	out := make(map[int64]SlotBusy, len(b))
+	for id, sb := range b {
+		out[id] = SlotBusy{Manufacturing: slices.Clone(sb.Manufacturing),
+			Science: slices.Clone(sb.Science), Reactions: slices.Clone(sb.Reactions)}
+	}
+	return out
+}
+
 // copyFacility keeps a nil Services nil and an empty one empty: nil is not
 // judged, empty is judged.
 func copyFacility(f Facility) Facility {
