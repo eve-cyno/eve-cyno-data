@@ -767,10 +767,10 @@ type TrackInside struct {
 // states of a revision planned on replanBase miss the work of a taken
 // fact replanBase.facts dropped (its own step is open) until the next
 // read; the revision after it folds the fact again. A fact inherited at a
-// destination nobody read leaves Stock wrong on both sides: the destination
-// is missing its units, and for a haul whose source was read, the source
-// still shows the units hauled away. Both heal on a fresh read of those
-// places. A dropped buy whose units a job has since consumed, while place
+// destination nobody read can leave Stock wrong: the destination misses any
+// units still there, and for a haul whose source read predates it, the
+// source still shows the units hauled away. Each heals once a fresh read
+// covers that place. A dropped buy whose units a job has since consumed, while place
 // 0 still holds other units, counts again until a fresh read. Reads are
 // assumed monotone: stockAsOf never goes backwards. The plugin re-plans
 // only on a replanBase: to re-plan on a fresh read it first Tracks the

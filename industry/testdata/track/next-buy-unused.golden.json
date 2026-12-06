@@ -1,8 +1,8 @@
 {
-  "engineVersion": "2.2.0",
+  "engineVersion": "2.3.0",
   "rev": 1,
   "plan": {
-    "engineVersion": "2.2.0",
+    "engineVersion": "2.3.0",
     "sdeBuild": "mini-track",
     "packSha256": "d0dbf2178e567f00573a689bf67de74959aa72ecb5b05a0e48f154cca2964367",
     "rules": {

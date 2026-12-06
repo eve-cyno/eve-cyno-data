@@ -9,9 +9,9 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze (engine 2.2.0)
+// # Version and freeze (engine 2.3.0)
 //
-// EngineVersion is "2.2.0". It is in every PlanResult and InfoResult. The
+// EngineVersion is "2.3.0". It is in every PlanResult and InfoResult. The
 // names below are frozen: removing or renaming one, changing a JSON name or
 // tag or its meaning, or changing a warning's severity bumps the major
 // version. A new field, op, enum value or warning code bumps the minor
@@ -20,6 +20,46 @@
 // supported. The shape goldens in testdata/goldens/shapes pin the names
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
+//
+// Changes in 2.3.0 (additive, minor; the engine23 lane, spec 18 C19). The
+// Track field docs are on the types in track.go; only the list is here.
+//   - Track keeps snapshots.busyUntil in the live snapshots it plans on (E8).
+//   - ActivityFromESI accepts 11 as well as 9 for reactions (E6; see "ESI
+//     activity ids"). Plan bytes do not change: slotFamily already calls with
+//     the engine id 11.
+//   - revision.jobFloors (E5): a floor per job key that replaces createdAt in
+//     match rule 4 for that job (a row matches only if startAt >= floor). The
+//     keys are checked like job keys, at most maxTrackJobs entries, values
+//     >= 0.
+//   - A delivered producer's output at a place nobody read reaches its
+//     consumer (E2). stockAsOf 0 means no read: every event counts, and a
+//     done buy is a placeless unit at place 0, which acts as a wildcard. This
+//     changes input_short and planned in the cases it fixes (ruling 10),
+//     among them the narrow-pool haul take: with no read a done buy goes to
+//     place 0, so a haul source that took those units is blocked where 2.2.0
+//     said planned.
+//   - stockAsOfByOwner (E3): the read time per TrackJob.ownerKey, at most
+//     maxTrackOwners = 1_000 keys, values >= 0; 0 means that owner has no
+//     read.
+//   - claimsOpen keeps a started job's inputs while its start is after its
+//     owner's read (E4).
+//   - TrackResult.replanBase {stock, stockPlaces, wip, rows, facts} (E1): the
+//     stock and wip the drift plan used, plus guard entries; stockPlaces is
+//     always present and place 0 means arrived. facts lists the taken step
+//     facts under rule A: a buy or haul step fact is kept iff its destination
+//     (buy: place 0, haul: to) is not a read place, or stockAsOf != 0 and
+//     at <= stockAsOf. The plugin stores them as revision.takenFacts, and the
+//     Track fold skips those facts; takenFacts is bounded like facts
+//     (maxTrackFacts entries, each 1..maxFactString bytes). The plugin
+//     re-plans only on a replanBase.
+//   - A cancelled job is scheduled as a restart (full Seconds, after its
+//     producers); a node-skipped job (node-level step_skipped) takes 0 s
+//     (E7). schedule.finishUnknownBy lists the blocked, cancelled and
+//     node-skipped jobs in job order; when it is non-empty makespan is a
+//     lower bound.
+//   - E2, E4 and E7 fix spec behaviour in a minor, as the 2.2.0 "Track
+//     netting" item did (ruling 10).
+//   - engineVersion is the only change to Plan bytes.
 //
 // Changes in 2.2.0 (additive, minor; the Assist lane, spec 18 C17):
 //   - New op Assist (AssistInput in, AssistResult out; Go function Assist):
@@ -82,6 +122,8 @@
 // the live snapshots only detects drift (drift[] and replan_suggested);
 // nothing is applied silently. A null basis falls back to the live plan (the
 // option A of C1) and raises basis_missing.
+// Since 2.3.0 Track also returns replanBase, the stock and WIP that second
+// plan used, for the plugin's re-plan (see TrackReplanBase).
 //
 // Changes from 1.0.0, in one list:
 //   - PlanInput: "facilities" and "assign" are read (1.0.0 carried

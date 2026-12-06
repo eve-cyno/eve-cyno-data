@@ -385,6 +385,37 @@ func TestHandlerTrack(t *testing.T) {
 		require.NoError(t, err)
 		return line(string(b))
 	}
+	// The 2.3.0 fields decode under strict params and the call answers ok.
+	newFields := with(func(m map[string]json.RawMessage) {
+		m["stockAsOfByOwner"] = json.RawMessage(`{"c1":4000}`)
+		m["revision"] = json.RawMessage(`{"rev":3,"createdAt":1000,"basis":{"claims":[]},` +
+			`"jobFloors":{"1001:1:1":500},"takenFacts":["f1"]}`)
+	})
+	r = call(t, h, newFields)
+	require.True(t, r.OK, string(r.Result))
+	var nf struct {
+		ReplanBase *json.RawMessage
+		Schedule   struct{ FinishUnknownBy *json.RawMessage }
+	}
+	require.NoError(t, json.Unmarshal(r.Result, &nf))
+	require.NotNil(t, nf.ReplanBase)
+	require.NotNil(t, nf.Schedule.FinishUnknownBy)
+
+	// A nested unknown field next to the new ones is named only when safe.
+	r = call(t, h, with(func(m map[string]json.RawMessage) {
+		m["revision"] = json.RawMessage(`{"rev":1,"createdAt":1,"jobFloors":{"1001:1:1":5},"bogus":1}`)
+	}))
+	require.False(t, r.OK)
+	require.Equal(t, "bad_request", r.Error.Code)
+	require.Contains(t, r.Error.Message, "bogus")
+	r = call(t, h, with(func(m map[string]json.RawMessage) {
+		m["revision"] = json.RawMessage(`{"rev":1,"createdAt":1,"jobFloors":{},"bo gus":1}`)
+	}))
+	require.False(t, r.OK)
+	require.Equal(t, "bad_request", r.Error.Code)
+	require.Contains(t, r.Error.Message, "unknown field")
+	require.NotContains(t, r.Error.Message, "bo gus")
+
 	for _, c := range []struct {
 		name string
 		line []byte
@@ -393,6 +424,9 @@ func TestHandlerTrack(t *testing.T) {
 		{"unknown-field", with(func(m map[string]json.RawMessage) { m["bogus"] = json.RawMessage("1") }), "bad_request"},
 		{"unknown-nested", with(func(m map[string]json.RawMessage) {
 			m["revision"] = json.RawMessage(`{"rev":1,"createdAt":1,"bogus":1}`)
+		}), "bad_request"},
+		{"unknown-nested-job-floors", with(func(m map[string]json.RawMessage) {
+			m["revision"] = json.RawMessage(`{"rev":1,"createdAt":1,"jobFloors":{"1001:1:1":5},"bogus":1}`)
 		}), "bad_request"},
 		{"no-params", []byte(`{"id":"t","op":"Track"}`), "bad_request"},
 		{"null-params", line("null"), "bad_request"},
