@@ -46,7 +46,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		}
 	}
 	// The live schedule and each job's slack (T10).
-	sch, slack, crit, start := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now)
+	sch, slack, crit, start := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now, states.Skipped)
 	for i := range states.States {
 		states.States[i].Slack = slack[states.States[i].ID]
 		states.States[i].Critical = crit[states.States[i].ID]
@@ -799,7 +799,8 @@ type TrackDrift struct {
 // cancelled jobs, in job order (always present, [] when empty; since 2.3.0):
 // a blocked job keeps its Seconds and a cancelled one restarts with its full
 // Seconds, but neither has a known start, so when the list is non-empty
-// Makespan is a lower bound.
+// Makespan is a lower bound. A job a node-level skip cancelled is listed too
+// but takes 0 s: it never restarts and the replan may buy its product.
 type TrackSchedule struct {
 	Makespan        int64    `json:"makespan"`
 	CriticalPath    []string `json:"criticalPath"`

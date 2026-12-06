@@ -8,8 +8,11 @@ package industry
 // rounded up, and starts now whatever its producers (it holds its inputs); a
 // ready or delivered job takes 0 and starts now; any other job, a cancelled
 // one included (it must restart), takes its Seconds after its producers. A
-// blocked or cancelled job has no known start, so its id goes to
-// FinishUnknownBy (in job order) and the makespan is then a lower bound.
+// job a node-level skip cancelled (skipped[i], nil means none) never
+// restarts, and a replan may buy its product: it takes 0 s with no Needs and
+// no WIP floor; it is never on the critical path or critical. A blocked or cancelled job has no known start, so its id
+// goes to FinishUnknownBy (in job order), the node-skipped ones included, and
+// the makespan is then a lower bound.
 //
 // wip is the carried units' seconds to go by type (carriedReady): an open job
 // that takes such a type starts no earlier, and the makespan is at least the
@@ -30,7 +33,7 @@ package industry
 // critical path (runSchedule's, over the jobs) is non-empty but no job is
 // critical: every job then has the WIP's lead as slack. This matches Plan,
 // whose wipReady also floors the makespan without making a job critical.
-func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, now int64) (TrackSchedule, map[string]int64, map[string]bool, map[string]int64) {
+func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, now int64, skipped []bool) (TrackSchedule, map[string]int64, map[string]bool, map[string]int64) {
 	n := len(jobs)
 	live := make([]PlanJob, n)
 	floor := make([]int64, n)
@@ -41,11 +44,17 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 		if i < len(states) {
 			st = states[i].State
 		}
-		switch st {
-		case "running":
+		switch {
+		case i < len(skipped) && skipped[i]:
+			// A node skip never restarts: the replan may buy the product,
+			// so the job takes no time; its finish stays unknown.
+			lj.Seconds = 0
+			lj.Needs = nil
+			unknown = append(unknown, j.ID)
+		case st == "running":
 			lj.Seconds = ceilDiv64(max(0, states[i].EndAt-now), 1000)
 			lj.Needs = nil
-		case "ready", "delivered":
+		case st == "ready" || st == "delivered":
 			lj.Seconds = 0
 			lj.Needs = nil
 		default:
@@ -66,6 +75,9 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 	sch := TrackSchedule{Makespan: makespan, CriticalPath: make([]string, 0, len(s.critical)), FinishUnknownBy: unknown}
 	onPath := make(map[int]bool, len(s.critical))
 	for _, i := range s.critical {
+		if i < len(skipped) && skipped[i] { // takes no time: not a step to watch
+			continue
+		}
 		sch.CriticalPath = append(sch.CriticalPath, jobs[i].ID)
 		onPath[i] = true
 	}

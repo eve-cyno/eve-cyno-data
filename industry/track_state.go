@@ -5,11 +5,14 @@ import "strconv"
 // jobStateOut is what jobStates decided: one state per job of the list, in
 // list order; the delivered_seen records the caller should append (a row
 // that says delivered with no fact behind it), in list order; and the
-// linked_job_missing warnings.
+// linked_job_missing warnings. Skipped is internal (never on the wire): per
+// job, whether a node-level step_skipped cancelled it, so trackSchedule
+// does not restart it.
 type jobStateOut struct {
 	States   []TrackJobState
 	Records  []TrackRecord
 	Warnings []PlanWarning
+	Skipped  []bool
 }
 
 // The blocked reasons (plan 3.3 row 5) and their actions: jobStates sets
@@ -101,6 +104,7 @@ func jobStates(jobs []PlanJob, links map[string]trackLink, f foldedFacts, rows [
 		out.States[i] = s
 	}
 	blockByProducers(jobs, out.States, skipped)
+	out.Skipped = skipped
 	out.Warnings = warns.sorted()
 	return out
 }

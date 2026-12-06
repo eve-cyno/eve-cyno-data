@@ -357,6 +357,6 @@ func TestTrackNextMaterialsAt(t *testing.T) {
 // start, in seconds from now.
 func TestTrackNextScheduleStarts(t *testing.T) {
 	jobs := slackDiamond()
-	_, _, _, start := trackSchedule(jobs, slackStates(jobs, nil), nil, 0)
+	_, _, _, start := trackSchedule(jobs, slackStates(jobs, nil), nil, 0, nil)
 	require.Equal(t, map[string]int64{"10:1:1": 0, "20:1:1": 100, "30:1:1": 100, "40:1:1": 400}, start)
 }
