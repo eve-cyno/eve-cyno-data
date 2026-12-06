@@ -804,3 +804,38 @@ func TestNetNoStockPlaces(t *testing.T) {
 	require.Equal(t, map[netPT]int64{{0, 3002}: 30, {0, 1002}: 10}, nonZero(p.stock))
 	require.Equal(t, map[int32]int64{3002: 20}, p.pending)
 }
+
+// TestTrackNarrowPoolHaulSourceTake (E1 review 3): with no stock read, the
+// read holds 0 at B, the plan buys 100 and hauls 100 B -> A, and both are
+// done: the 100 bought units are the 100 hauled. The narrow pool takes the
+// haul's source (B's own units, then place 0) as the wide pool does, so
+// the 100 count once, at A: the parent job is short of the other 100 of
+// 3001 it needs there (and of the 20 of 1002 its unstarted producers
+// owe), the same Short as 2.2.0. The buy is done in full, so nothing is
+// pending for 3001 and the job is blocked. A plain subtraction at B would
+// leave the 100 at place 0 too and count them twice: planned, with only
+// 1002 short.
+func TestTrackNarrowPoolHaulSourceTake(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	pin := c1Input(10)
+	pin.StockPlaces = []int64{placeB}
+	rev, in := revisionOf(t, d, pin, Snapshots{Stock: stockAt(placeB, 3001, 100)})
+	require.Equal(t, int64(100), buyOf(rev.BuyList, 3001))
+	require.Equal(t, []HaulItem{{TypeID: 3001, From: placeB, To: placeA, Quantity: 100}}, rev.HaulList)
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 0
+	in.Snapshots.Stock = stockAt(placeB, 3001, 0)
+	in.Facts = []TrackFact{
+		{ID: "b", At: 2000, Kind: "step_done_manual", Step: buyStepKey(3001)},
+		{ID: "h", At: 3000, Kind: "step_done_manual", Step: haulStepKey(3001, placeB, placeA)},
+	}
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	var p TrackJobState
+	for _, s := range res.Jobs {
+		if s.ID == "1001:1:1" {
+			p = s
+		}
+	}
+	require.Equal(t, "blocked", p.State, "%+v", res.Jobs)
+	require.Equal(t, []PlanQty{{TypeID: 1002, Quantity: 20}, {TypeID: 3001, Quantity: 100}}, p.Short)
+}

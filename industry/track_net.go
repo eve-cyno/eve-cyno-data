@@ -388,8 +388,9 @@ func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
 // sides of the done hauls, the delivered gap, the basis WIP keys), then
 // the started takes in job order. A take draws place 0 from what is there
 // (netPool.take), so it runs after every add whatever the job order; a
-// haul's source side is a plain subtraction, so its place shows what is
-// left when a take there comes (E2 review, since 2.3.0).
+// done haul's source side is a take after every add and before the
+// started takes, so its place shows what is left when a take there comes
+// (E2 review, since 2.3.0; a take since E1 review 3).
 //
 // With at least one stock place, every read time (asOfRow) at or after
 // every start, delivery and fact it judges, and every event at a stock
@@ -406,8 +407,10 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 // 2.3.0). A done haul's source side is then a take, after every add and
 // before the started takes: the place's own units, then place 0 (a bought
 // unit hauled before any read shows it), then the rest at the place, which
-// driftStock clamps; the narrow pool keeps the plain subtraction (E1
-// review 2, since 2.3.0).
+// driftStock clamps (E1 review 2, since 2.3.0). The narrow pool takes a
+// done haul's source the same way (E1 review 3), so it differs from the
+// wide pool only for a buy done after the stock read: pending there,
+// place 0 here.
 func (c *netCtx) poolOf(wide bool) (*netPool, []carriedLive) {
 	p := &netPool{stock: map[netPT]int64{}, places: stockPlaces(c.in.Input), pending: map[int32]int64{}}
 	asOf := c.asOfRow(nil)
@@ -449,7 +452,7 @@ func (c *netCtx) poolOf(wide bool) (*netPool, []carriedLive) {
 		case done:
 			switch {
 			case !c.afterRead(m.At, s.from, nil):
-			case wide && s.from != 0:
+			case s.from != 0:
 				sources = append(sources, haulSource{s.from, s.typ, m.Quantity})
 			default:
 				p.add(s.from, s.typ, -m.Quantity)
@@ -462,8 +465,8 @@ func (c *netCtx) poolOf(wide bool) (*netPool, []carriedLive) {
 			pend(s.typ, s.qty)
 		}
 	}
-	// Every add (and each haul's plain subtraction at its source) comes
-	// before the started takes: take draws place 0 from what is there, so
+	// Every add (and each done haul's source take) comes before the
+	// started takes: take draws place 0 from what is there, so
 	// a take that ran before the add of a producer later in job order would
 	// leave the units both below zero at the place and at place 0, where
 	// every placed consumer sees them.
