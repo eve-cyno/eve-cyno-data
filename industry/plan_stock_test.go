@@ -902,3 +902,37 @@ func TestPlanCarriedNotCovered(t *testing.T) {
 	require.Equal(t, "3001:1:2", jobsOf(r2, 3001)[0].ID, "the covered list loses an ordinal")
 	require.Equal(t, "3001:1:3", jobsOf(r, 3001)[0].ID)
 }
+
+// Place 0 as a stock place (Track's replanBase, E1 review, since 2.3.0):
+// Plan accepts it, nets it in StockPlaces order like any place, claims it
+// in StockTaken and never hauls from it (hauler.take), since units at 0
+// have no known place. 158 of 3001 for one 1001 at place A: 100 at 0, 100
+// at B; [A, 0, B] takes the 100 at 0 and hauls 58 from B, [B, 0] hauls
+// 100 from B and takes 58 at 0. Units only at 0 meet the whole demand with
+// no haul line.
+func TestNettingStockPlaceZero(t *testing.T) {
+	in := miniInput(Target{1001, 1})
+	in.ME = 9
+	in.Manufacturing.PlaceID = placeA
+	in.StockPlaces = []int64{placeA, 0}
+	r := planSnap(t, in, Snapshots{Stock: stockAt(0, 3001, 500)})
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 3001))
+	require.Equal(t, int64(158), nodeOf(t, r, 3001).Stock)
+	require.Empty(t, r.HaulList, "no haul from place 0")
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 158}}, r.StockTaken)
+
+	snap := Snapshots{Stock: map[int64]map[int32]int64{0: {3001: 100}, placeB: {3001: 100}}}
+	in.StockPlaces = []int64{placeA, 0, placeB}
+	r = planSnap(t, in, snap)
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 3001))
+	require.Equal(t, []HaulItem{{TypeID: 3001, From: placeB, To: placeA, Quantity: 58}}, r.HaulList)
+	in.StockPlaces = []int64{placeB, 0}
+	r = planSnap(t, in, snap)
+	require.Equal(t, []HaulItem{{TypeID: 3001, From: placeB, To: placeA, Quantity: 100}}, r.HaulList)
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 58}, {TypeID: 3001, Place: placeB, Quantity: 100}}, r.StockTaken)
+
+	// Place 0 unlisted is not netted.
+	in.StockPlaces = []int64{placeA}
+	r = planSnap(t, in, Snapshots{Stock: stockAt(0, 3001, 500)})
+	require.Equal(t, int64(158), buyOf(r.BuyList, 3001))
+}

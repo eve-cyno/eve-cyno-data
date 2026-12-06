@@ -395,6 +395,16 @@ func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
 // every start, delivery and fact it judges, and every event at a stock
 // place or place 0, the pool is the stock read.
 func (c *netCtx) pool() (*netPool, []carriedLive) {
+	return c.poolOf(false)
+}
+
+// poolOf is pool, and with wide the drift's pool (driftStock, driftWIP):
+// a buy done after the stock read has arrived, at place 0 (no place), so
+// the drift plan and replanBase read it as stock and the started takes
+// draw it like any unit at place 0. The netting keeps it pending: it is
+// not where a job runs until a stock read places it (E1 review, since
+// 2.3.0).
+func (c *netCtx) poolOf(wide bool) (*netPool, []carriedLive) {
 	p := &netPool{stock: map[netPT]int64{}, places: stockPlaces(c.in.Input), pending: map[int32]int64{}}
 	asOf := c.asOfRow(nil)
 	for _, pl := range p.places {
@@ -410,6 +420,9 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 		case c.facts.Steps[s.key].State == "skipped":
 		case done && c.noRead(nil):
 			p.add(0, s.typ, m.Quantity) // no stock read: arrived, place unknown
+			pend(s.typ, s.qty-m.Quantity)
+		case done && m.At > asOf && wide:
+			p.add(0, s.typ, m.Quantity) // the drift's pool: arrived, place unknown
 			pend(s.typ, s.qty-m.Quantity)
 		case done && m.At > asOf:
 			pend(s.typ, s.qty) // bought, not in the stock read, place unknown

@@ -51,14 +51,18 @@ func replanJob(t *testing.T, jobs []PlanJob, id string) PlanJob {
 	return PlanJob{}
 }
 
-// replanOn is the plugin's re-plan: Plan on the revision's input with no
-// frozen decisions, on the live snapshots with replanBase's stock and WIP.
+// replanOn is the plugin's re-plan as the TrackReplanBase doc says: Plan
+// on the revision's input with no frozen decisions and stockPlaces set to
+// replanBase.stockPlaces, on the live snapshots with replanBase's stock
+// and WIP and the blueprints at the input's own stock places.
 func replanOn(t *testing.T, d *Data, in TrackInput, rb TrackReplanBase) *PlanResult {
 	t.Helper()
 	lin := copyPlanInput(in.Input)
 	lin.Frozen = nil
+	lin.StockPlaces = rb.StockPlaces
 	snap := liveSnapshots(in, nil)
 	snap.Stock, snap.WIP = rb.Stock, rb.WIP
+	snap.Blueprints = blueprintsAt(snap.Blueprints, in.Input.StockPlaces)
 	r, err := Plan(d, lin, snap)
 	require.NoError(t, err)
 	return r
@@ -87,6 +91,8 @@ func TestTrackReplanBaseMatchesDriftPlan(t *testing.T) {
 				wantStock = map[int64]map[int32]int64{}
 			}
 			require.Equal(t, wantStock, rb.Stock)
+			require.Equal(t, r.places, rb.StockPlaces)
+			require.NotNil(t, rb.StockPlaces)
 			for k, e := range r.snap.WIP {
 				require.Equal(t, e, rb.WIP[k], "drift WIP key %s", k)
 			}
@@ -98,7 +104,7 @@ func TestTrackReplanBaseMatchesDriftPlan(t *testing.T) {
 
 			snap := liveSnapshots(in, nil)
 			snap.Stock, snap.WIP = rb.Stock, rb.WIP
-			again, err := livePlanOn(d, in, snap, r.info.Jobs)
+			again, err := livePlanOn(d, in, snap, r.places, r.info.Jobs)
 			require.NoError(t, err)
 			require.Equal(t, runsByNode(r.live.Jobs), runsByNode(again.Jobs))
 			// The plugin's call (the input with no frozen decisions, its own
@@ -108,7 +114,7 @@ func TestTrackReplanBaseMatchesDriftPlan(t *testing.T) {
 
 			// Copies: changing the result changes neither the drift plan's
 			// snapshot nor the caller's input.
-			got := replanBase(&r.nc, r.snap, r.match)
+			got := replanBase(&r.nc, r.snap, r.places, r.match)
 			before := copyNested(r.snap.Stock)
 			beforeWIP := maps.Clone(r.snap.WIP)
 			for p := range got.Stock {
@@ -275,14 +281,195 @@ func TestTrackReplanBaseRows(t *testing.T) {
 }
 
 // (f) With no stock, no link and no basis WIP the three maps are {} on the
-// wire, never null.
+// wire, never null; stockPlaces is the input's, and [] with none.
 func TestTrackReplanBaseEmptyOnWire(t *testing.T) {
 	d := loadTestPack(t, "mini-track.json")
-	_, in := revisionOf(t, d, c1Input(10), Snapshots{})
-	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 10_000, 600
+	for _, places := range [][]int64{{placeA}, nil} {
+		pin := c1Input(10)
+		pin.StockPlaces = places
+		_, in := revisionOf(t, d, pin, Snapshots{})
+		in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 10_000, 600
+		res, err := Track(d, in)
+		require.NoError(t, err)
+		raw, err := json.Marshal(res)
+		require.NoError(t, err)
+		want := `"stockPlaces":[]`
+		if places != nil {
+			want = `"stockPlaces":[60003760]`
+		}
+		require.True(t, strings.Contains(string(raw), `"replanBase":{"stock":{},`+want+`,"wip":{},"rows":{}}`), string(raw))
+	}
+}
+
+// (g) E1 review (a): a buy done after the stock read is not in the read,
+// so the netting keeps it pending (no place); replanBase carries its units
+// at place 0 (arrived, place unknown), so the re-plan buys none of them.
+func TestTrackReplanBaseDoneBuyAfterRead(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	rev, in := revisionOf(t, d, c1Input(10), Snapshots{})
+	require.Equal(t, int64(200), buyOf(rev.BuyList, 3001))
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 500
+	in.Facts = []TrackFact{{ID: "b", At: 2000, Kind: "step_done_manual", Step: buyStepKey(3001)}}
 	res, err := Track(d, in)
 	require.NoError(t, err)
-	raw, err := json.Marshal(res)
+	rb := res.ReplanBase
+	require.Equal(t, map[int64]map[int32]int64{0: {3001: 200}}, rb.Stock)
+	require.Equal(t, []int64{placeA, 0}, rb.StockPlaces)
+	re := replanOn(t, d, in, rb)
+	require.Equal(t, int64(-1), buyOf(re.BuyList, 3001), "the done buy is not bought again")
+	requireNoDrift(t, res, "the done buy is stock to the drift plan")
+}
+
+// (h) E1 review (b): a haul from the stock place B into the factory A,
+// which nobody reads, done after the read: Track counts it at A
+// (materials_ready), and replanBase carries it there, so the re-plan buys
+// none of it and the drift plan builds what the basis does.
+func TestTrackReplanBaseHaulIntoUnreadPlace(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	pin := c1Input(10)
+	pin.StockPlaces = []int64{placeB}
+	rev, in := revisionOf(t, d, pin, Snapshots{Stock: stockAt(placeB, 3001, 200)})
+	require.Equal(t, int64(-1), buyOf(rev.BuyList, 3001), "nothing bought")
+	require.NotEmpty(t, rev.HaulList)
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 500
+	in.Facts = []TrackFact{{ID: "h", At: 2000, Kind: "step_done_manual", Step: haulStepKey(3001, placeB, placeA)}}
+	res, err := Track(d, in)
 	require.NoError(t, err)
-	require.True(t, strings.Contains(string(raw), `"replanBase":{"stock":{},"wip":{},"rows":{}}`), string(raw))
+	for _, s := range res.Jobs {
+		if s.ID == "1002:1:1" {
+			require.Equal(t, "materials_ready", s.State)
+		}
+	}
+	rb := res.ReplanBase
+	require.Equal(t, map[int64]map[int32]int64{placeA: {3001: 200}}, rb.Stock)
+	require.Equal(t, []int64{placeB, placeA}, rb.StockPlaces)
+	re := replanOn(t, d, in, rb)
+	require.Equal(t, int64(-1), buyOf(re.BuyList, 3001), "the hauled units are not bought again")
+	require.Empty(t, re.HaulList, "the units are where the jobs run")
+	requireNoDrift(t, res, "the hauled units are stock to the drift plan")
+}
+
+// (i) E1 review (c): an unlinked PI job a fact delivers after the read puts
+// its output at place 0 (a PI job has no place). The drift plan and the
+// re-plan read it as stock, so neither builds it again and nothing drifts.
+func TestTrackReplanBasePlacelessDelivery(t *testing.T) {
+	d := patchedPack(t, func(tree map[string]any) {
+		s := tree["Schematics"].([]any)[0].(map[string]any)
+		s["Out"].(map[string]any)["Type"] = float64(3001)
+	})
+	pin := miniInput(Target{1001, 10})
+	pin.Manufacturing.PlaceID = placeA
+	pin.StockPlaces = []int64{placeA}
+	pin.Decisions = map[NodeKey]NodeDecision{{Type: 3001, Activity: 0}: {Choice: ChoiceBuild}}
+	rev, in := revisionOf(t, d, pin, Snapshots{})
+	pi := jobsOf(rev, 3001)
+	require.Len(t, pi, 1)
+	require.Empty(t, pi[0].Facility)
+	made := pi[0].Outputs[0].Quantity
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 500
+	in.Facts = []TrackFact{{ID: "p", At: 2000, Kind: "step_done_manual", JobKey: pi[0].ID}}
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	require.Equal(t, "delivered", jobStateOf(res, pi[0].ID))
+	rb := res.ReplanBase
+	require.Equal(t, map[int64]map[int32]int64{0: {3001: made}}, rb.Stock)
+	require.Equal(t, []int64{placeA, 0}, rb.StockPlaces)
+	re := replanOn(t, d, in, rb)
+	require.Empty(t, jobsOf(re, 3001), "the delivered PI output is not built again")
+	requireNoDrift(t, res, "the delivered PI output is stock to the drift plan")
+}
+
+func jobStateOf(r *TrackResult, id string) string {
+	for _, s := range r.Jobs {
+		if s.ID == id {
+			return s.State
+		}
+	}
+	return ""
+}
+
+// (j) The round trip (Review Focus 2): Plan on replanBase as the plugin
+// does gives revision 2; Track on it with the same rows and read has no
+// drift and no ask, and no new job reuses an ordinal of replanBase.
+func TestTrackReplanBaseRoundTrip(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	pin := c1Input(10)
+	pin.Splits = map[NodeKey]SplitPolicy{{Type: 1001, Activity: 1}: {MaxRuns: 5}}
+	rev, in := revisionOf(t, d, pin, Snapshots{Stock: stockAt(placeA, 3001, 200)})
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 4500
+	c1, h1 := replanJob(t, rev.Jobs, "1002:1:1"), replanJob(t, rev.Jobs, "1001:1:1")
+	in.Jobs = []TrackJob{replanRow(501, c1, 10, "delivered", 2000, 3000), replanRow(503, h1, 5, "active", 4000, 200_000)}
+	in.Facts = []TrackFact{
+		{ID: "f1", At: 2000, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 501},
+		{ID: "f2", At: 4000, Kind: "job_linked", JobKey: "1001:1:1", ESIJobID: 503},
+	}
+	in.Snapshots.Stock = stockAt(placeA, 3001, 100)
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	rb := res.ReplanBase
+
+	pin2 := copyPlanInput(in.Input)
+	pin2.StockPlaces = rb.StockPlaces
+	_, in2 := revisionOf(t, d, pin2, Snapshots{Stock: rb.Stock, WIP: rb.WIP})
+	re := replanOn(t, d, in, rb)
+	for _, j := range re.Jobs {
+		require.NotContains(t, rb.WIP, j.ID, "ordinal reused")
+	}
+	in2.Revision.Rev, in2.Revision.CreatedAt = 2, 5000
+	in2.Now, in2.StockAsOf = in.Now, in.StockAsOf
+	in2.Snapshots.Stock = in.Snapshots.Stock
+	in2.Jobs = in.Jobs
+	in2.Facts = in.Facts
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	requireNoDrift(t, res2, "revision 2 on replanBase")
+	require.Empty(t, res2.Ask)
+	for _, j := range res2.Plan.Jobs {
+		require.NotContains(t, rb.WIP, j.ID, "revision 2 reuses an ordinal")
+	}
+}
+
+// (k) The round trip through place 0: a buy done after the read is stock at
+// place 0, so revision 2 buys none of it and claims it at place 0. Track on
+// revision 2 with the same read and facts has no drift and no ask, but no
+// read shows place 0, so the units are missing until a stock read places
+// them (the documented limit); once a fresh read shows them at a stock
+// place, revision 2 has them ready and its replanBase carries them there.
+func TestTrackReplanBaseRoundTripPlaceZero(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	_, in := revisionOf(t, d, c1Input(10), Snapshots{})
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 500
+	in.Facts = []TrackFact{{ID: "b", At: 2000, Kind: "step_done_manual", Step: buyStepKey(3001)}}
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	rb := res.ReplanBase
+
+	pin2 := copyPlanInput(in.Input)
+	pin2.StockPlaces = rb.StockPlaces
+	rev2, in2 := revisionOf(t, d, pin2, Snapshots{Stock: rb.Stock, WIP: rb.WIP})
+	require.Equal(t, int64(-1), buyOf(rev2.BuyList, 3001), "revision 2 buys none again")
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 0, Quantity: 200}}, in2.Revision.Basis.Claims)
+	in2.Revision.Rev, in2.Revision.CreatedAt = 2, 5000
+	in2.Now, in2.Facts = in.Now, in.Facts
+	for _, fresh := range []bool{false, true} {
+		x := in2
+		x.StockAsOf, x.Snapshots.Stock = in.StockAsOf, in.Snapshots.Stock
+		if fresh {
+			x.StockAsOf, x.Snapshots.Stock = 6000, stockAt(placeA, 3001, 200)
+		}
+		res2, err := Track(d, x)
+		require.NoError(t, err)
+		requireNoDrift(t, res2, "revision 2 on replanBase")
+		require.Empty(t, res2.Ask)
+		for _, j := range res2.Plan.Jobs {
+			require.NotContains(t, rb.WIP, j.ID, "revision 2 reuses an ordinal")
+		}
+		if fresh {
+			require.Equal(t, "materials_ready", jobStateOf(res2, "1002:1:1"))
+			require.Equal(t, map[int64]map[int32]int64{placeA: {3001: 200}}, res2.ReplanBase.Stock)
+		} else {
+			require.Equal(t, "blocked", jobStateOf(res2, "1002:1:1"), "the limit: no read shows place 0")
+			require.Equal(t, map[int64]map[int32]int64{}, res2.ReplanBase.Stock)
+		}
+	}
 }

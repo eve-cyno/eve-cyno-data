@@ -1,12 +1,18 @@
 package industry
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 // replanBase is TrackResult.ReplanBase (TrackReplanBase): snap is the drift
 // plan's snapshots (trackCore), copied, with the 0-unit guard keys added to
 // the WIP copy only, and the ESI job id of each WIP key a row backs.
-func replanBase(c *netCtx, snap Snapshots, match trackMatch) TrackReplanBase {
-	out := TrackReplanBase{Stock: copyNested(snap.Stock), WIP: maps.Clone(snap.WIP), Rows: map[string]int64{}}
+func replanBase(c *netCtx, snap Snapshots, places []int64, match trackMatch) TrackReplanBase {
+	out := TrackReplanBase{Stock: copyNested(snap.Stock), StockPlaces: slices.Clone(places), WIP: maps.Clone(snap.WIP), Rows: map[string]int64{}}
+	if out.StockPlaces == nil {
+		out.StockPlaces = []int64{}
+	}
 	if out.Stock == nil {
 		out.Stock = map[int64]map[int32]int64{}
 	}

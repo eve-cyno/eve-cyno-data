@@ -37,7 +37,7 @@
 //   - The pack carries the required skills of each activity (ReqSkills);
 //     Assist reads them, and a pack without them raises
 //     assist_req_skills_unavailable.
-//   - Track: the drift plan's live stock (liveStock) is clamped at both
+//   - Track: the drift plan's live stock (driftStock) is clamped at both
 //     ends: a place below zero reads as empty, one above maxDemand reads as
 //     maxDemand, so no valid Track input makes the drift plan bad_request.
 //   - Track netting: a job with no place (PI, or a facility profile with no

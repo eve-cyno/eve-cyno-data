@@ -600,16 +600,23 @@ func TestTrackDriftWIPEdges(t *testing.T) {
 	r := core(mk(301, "cancelled", 550), stockAt(placeA, 3001, 200))
 	require.NotContains(t, r.nc.driftWIP(r.match), "1002:1:1")
 
-	// Delivered after the read at no place: coming, all of it.
+	// Delivered after the read at no place: the drift's pool holds it at
+	// place 0 (arrived, place unknown), so it is delivered, all of it (E1
+	// review; it was coming before 2.3.0).
 	r = core(mk(301, "delivered", 2000), stockAt(placeA, 3001, 200))
-	require.Equal(t, WIPEntry{Done: 10}, r.nc.driftWIP(r.match)["1002:1:1"])
+	require.Equal(t, WIPEntry{Done: 10, Delivered: 10}, r.nc.driftWIP(r.match)["1002:1:1"])
+	places, stock := r.nc.driftStock()
+	require.Equal(t, []int64{placeA, 0}, places)
+	require.Equal(t, map[int64]map[int32]int64{placeA: {3001: 200}, 0: {1002: 10}}, stock)
 	// Delivered before the read at no place: as far as the stock holds it.
 	r = core(mk(301, "delivered", 550), map[int64]map[int32]int64{placeA: {3001: 200, 1002: 6}})
 	require.Equal(t, WIPEntry{Done: 6, Delivered: 6}, r.nc.driftWIP(r.match)["1002:1:1"])
 
 	// Started after the read with less stock than it takes: no entry below 0.
 	r = core(func() TrackJob { j := mk(301, "active", 50_000); s := int64(700); j.StartAt = &s; return j }(), stockAt(placeA, 3001, 1))
-	require.Equal(t, map[int64]map[int32]int64{}, r.nc.liveStock())
+	places, stock = r.nc.driftStock()
+	require.Equal(t, []int64{placeA}, places)
+	require.Equal(t, map[int64]map[int32]int64{}, stock)
 }
 
 // A choice: a node built in the basis and bought live carries the live

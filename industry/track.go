@@ -65,7 +65,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		Ask:           nonNil(match.Asks),
 		InsideJobs:    inside,
 		Drift:         drifts,
-		ReplanBase:    replanBase(&r.nc, r.snap, match),
+		ReplanBase:    replanBase(&r.nc, r.snap, r.places, match),
 		ClaimsOpen:    net.ClaimsOpen,
 		Schedule:      sch,
 		Warnings:      warns.sorted(),
@@ -670,14 +670,30 @@ type TrackInside struct {
 }
 
 // TrackReplanBase is what the plugin re-plans on (spec C10, C19): Plan on
-// the revision's input with Stock as snapshots.stock and WIP as
-// snapshots.wip continues where the project stands, with the stock the
-// drift plan read (the stock read corrected by the gaps) and its WIP (each
-// delivered unit only as far as the stock still holds it, each linked job
-// scaled to its row's runs, a carried key delivered or cancelled in game by
-// its row's status). Every map is a copy and on the wire ({} when empty).
+// the revision's input with stockPlaces set to StockPlaces, Stock as
+// snapshots.stock and WIP as snapshots.wip continues where the project
+// stands, with the stock the drift plan read (the stock read corrected by
+// the gaps) and its WIP (each delivered unit only as far as the stock
+// still holds it, each linked job scaled to its row's runs, a carried key
+// delivered or cancelled in game by its row's status). Every map and the
+// list are copies and on the wire ({} and [] when empty).
 //
-//   - Stock is the drift plan's snapshots.stock: the stock places only.
+//   - StockPlaces (since 2.3.0, E1 review) is the drift plan's stock
+//     places: the input's stockPlaces in their order, then every other
+//     place with units in Stock in ascending id order, then 0 when Stock
+//     has units with no place. Place 0 means "arrived, place unknown":
+//     Plan nets it like any stock place and never hauls from it.
+//   - Stock is the drift plan's snapshots.stock: at each StockPlaces place
+//     the positive units the pool holds, each at most maxDemand. It
+//     carries the read at the stock places, a done haul's units at its
+//     destination (a place nobody read included), a delivered output at
+//     its place (place 0 when it has none and was delivered after the
+//     read), and a done buy's units at place 0 when the buy came after the
+//     read or there was no read (a buy names no place). It does not carry
+//     what a started job of the project took, a haul's units at its source
+//     (that side only subtracts), nor a place the gaps took below zero
+//     (it reads as empty, never negative). A unit the read shows stays at
+//     its read place, never also at place 0.
 //   - WIP is the drift plan's snapshots.wip plus a 0-unit entry for each
 //     key whose ordinal a re-plan must not reuse (C10): a cancelled linked
 //     job, every basis carried key, and an unlinked job a fact marks
@@ -688,14 +704,25 @@ type TrackInside struct {
 //     the keys of the unmatched running rows, which the plugin records as
 //     job_linked facts so the next revision links them.
 //
-// Limit: with no stock read (stockAsOf 0, or no stock place) a done buy
-// is a unit at no place in the netting, and Plan reads the stock places
-// only, so it is in neither Stock nor WIP; a re-plan in that mode must not
-// buy a done buy step again (the plugin keeps it out of the buy list).
+// The plugin must pass StockPlaces as stockPlaces (the input's own list
+// misses the added places, so their units would be bought again) and keep
+// snapshots.blueprints to the blueprints at the input's own stock places,
+// as the drift plan does: a blueprint at an added place was never read.
+// Plan accepts place 0 as a stock place: it nets it in StockPlaces order,
+// claims it in stockTaken (place 0) and never emits a haul line from it,
+// so a unit at place 0 gives no haul step the plugin could show.
+//
+// Limit: no stock read shows place 0. A revision planned on a Stock with
+// place 0 claims those units at place 0; its Track sees them only once a
+// stock read shows them at one of its stock places (a claim at place 0
+// draws from every stock place). Until then its jobs that need them are
+// blocked and its own replanBase lacks them, so the plugin re-reads the
+// stock before it re-plans such a revision again.
 type TrackReplanBase struct {
-	Stock map[int64]map[int32]int64 `json:"stock"`
-	WIP   map[string]WIPEntry       `json:"wip"`
-	Rows  map[string]int64          `json:"rows"`
+	Stock       map[int64]map[int32]int64 `json:"stock"`
+	StockPlaces []int64                   `json:"stockPlaces"`
+	WIP         map[string]WIPEntry       `json:"wip"`
+	Rows        map[string]int64          `json:"rows"`
 }
 
 // TrackDrift is a node whose remaining runs or choice differ in the live plan.

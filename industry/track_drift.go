@@ -10,9 +10,10 @@ import (
 
 // Drift and "looks done" (plan 3.5, ruling C1). The drift plan is Plan on
 // the revision's input with the frozen decisions and the defaults' decisions
-// dropped, on the live stock corrected by the gaps (the netting's pool) and
-// the project's own WIP: the linked jobs and the basis WIP, plus the
-// unmatched running rows when Options.OtherWIP is set. Track only detects
+// dropped, on the live stock corrected by the gaps (the netting's pool, at
+// every place it holds units: driftStock) and the project's own WIP: the
+// linked jobs and the basis WIP, plus the unmatched running rows when
+// Options.OtherWIP is set. Track only detects
 // drift: it compares the drift plan's runs per node with the runs the basis
 // still has open and never applies the drift plan.
 
@@ -28,6 +29,7 @@ type trackRun struct {
 	nc     netCtx
 	net    netOut
 	snap   Snapshots // the drift plan's snapshots
+	places []int64   // the drift plan's stock places (driftStock)
 	live   *PlanResult
 }
 
@@ -51,22 +53,28 @@ func trackCore(d *Data, in TrackInput) (*trackRun, error) {
 	}
 	net := netJobs(nc)
 	snap := liveSnapshots(in, nc.driftWIP(match))
-	snap.Stock = nc.liveStock()
-	live, err := livePlanOn(d, in, snap, info.Jobs)
+	places, stock := nc.driftStock()
+	snap.Stock = stock
+	live, err := livePlanOn(d, in, snap, places, info.Jobs)
 	if err != nil {
 		return nil, err
 	}
 	info.Live = live
-	return &trackRun{plan: plan, info: info, folded: folded, match: match, states: states, nc: nc, net: net, snap: snap, live: live}, nil
+	return &trackRun{plan: plan, info: info, folded: folded, match: match, states: states, nc: nc, net: net, snap: snap, places: places, live: live}, nil
 }
 
 // livePlanOn is the drift plan on snap: the revision's input with no frozen
 // decisions and without the decisions the defaults took, so a node the user
 // never chose follows the live data. Each manufacturing or reaction node
-// with basis jobs is cut as the basis cut it (driftSplits).
-func livePlanOn(d *Data, in TrackInput, snap Snapshots, basisJobs []PlanJob) (*PlanResult, error) {
+// with basis jobs is cut as the basis cut it (driftSplits). Its stock
+// places are places (driftStock); only the blueprints at the input's own
+// stock places count, as in the basis, so a blueprint at a place the stock
+// read never covered changes no choice (snap is not changed).
+func livePlanOn(d *Data, in TrackInput, snap Snapshots, places []int64, basisJobs []PlanJob) (*PlanResult, error) {
 	lin := copyPlanInput(in.Input)
 	lin.Frozen = nil
+	lin.StockPlaces = slices.Clone(places)
+	snap.Blueprints = blueprintsAt(snap.Blueprints, stockPlaces(in.Input))
 	for k, dc := range lin.Decisions {
 		if dc.DecidedBy == "default" {
 			delete(lin.Decisions, k)
@@ -114,16 +122,35 @@ func driftSplits(in PlanInput, jobs []PlanJob) map[NodeKey]SplitPolicy {
 	return out
 }
 
-// liveStock is the drift plan's stock: the netting's pool (the stock read
-// corrected by the gaps) at the stock places, positive entries only. A
-// place below zero (a gap took more than the read showed) reads as empty;
-// one above maxDemand (a read at the bound plus a done haul or a delivery
-// after it) reads as maxDemand, the most Plan accepts.
-func (c *netCtx) liveStock() map[int64]map[int32]int64 {
-	p, _ := c.pool()
+// blueprintsAt is the blueprints of bs at one of places, in bs order.
+func blueprintsAt(bs []BlueprintSnap, places []int64) []BlueprintSnap {
+	var out []BlueprintSnap
+	for _, b := range bs {
+		if slices.Contains(places, b.Place) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// driftStock is the drift plan's stock places and stock (E1 review, since
+// 2.3.0): the drift's pool (poolOf wide: the stock read corrected by the
+// gaps, and the buys done after the read at place 0), positive entries
+// only, at every place where it holds units. The places are the input's
+// stockPlaces in their order, then each other place other than 0 with
+// units in ascending id order (a haul or a delivery into a place nobody
+// read), then 0 when units with no place are left (a done buy after the
+// read or with no read, an output delivered with no place after the read).
+// A place below zero (a gap took more than the read showed, or a haul's
+// source nobody read) reads as empty; one above maxDemand (a read at the
+// bound plus a done haul or a delivery after it) reads as maxDemand, the
+// most Plan accepts. Plan takes place 0 like any listed place and never
+// hauls from it.
+func (c *netCtx) driftStock() ([]int64, map[int64]map[int32]int64) {
+	p, _ := c.poolOf(true)
 	out := map[int64]map[int32]int64{}
 	for k, q := range p.stock {
-		if q <= 0 || !slices.Contains(p.places, k.place) {
+		if q <= 0 {
 			continue
 		}
 		if out[k.place] == nil {
@@ -131,7 +158,19 @@ func (c *netCtx) liveStock() map[int64]map[int32]int64 {
 		}
 		out[k.place][k.typ] = min(q, maxDemand)
 	}
-	return out
+	places := slices.Clone(p.places)
+	if places == nil {
+		places = []int64{}
+	}
+	for _, pl := range sortedMapKeys(out) {
+		if pl != 0 && !slices.Contains(places, pl) {
+			places = append(places, pl)
+		}
+	}
+	if _, ok := out[0]; ok && !slices.Contains(places, 0) {
+		places = append(places, 0)
+	}
+	return places, out
 }
 
 // readyIn is the seconds from now to a row's end, 0 for an ended row or one
@@ -167,43 +206,37 @@ func rowPlace(r *TrackJob, def int64) int64 {
 //     node, after every ordinal of the node: its runs times the node's
 //     units per run, at the row's place.
 //
-// A delivered job's or key's units are delivered (in stock, so Plan does
-// not count them twice) only as far as the live stock still holds them: at
-// a stock place, or at no place when delivered before the stock read of
-// its row's owner (asOfRow); with no stock read (read time 0, or no stock
-// place) a unit at no place is never in stock. What a later job of the
-// project took from the stock is gone, so it is no WIP; the same cap makes
-// an intermediate used outside the project drift. A build target is the
+// A delivered job's or key's units are delivered (in the drift plan's
+// stock, so Plan does not count them twice) only as far as the drift's
+// pool (driftStock) still holds them: at their place, or with no place,
+// when delivered before the stock read of its row's owner (asOfRow), at
+// the stock places in order, else (after the read, or with no read) at
+// place 0, where the pool put them. What a later job of the project took
+// from the stock is gone, so it is no WIP; the same cap makes an
+// intermediate used outside the project drift. A build target is the
 // exception up to its quantity: Plan never takes one from the stock, so
 // that many of its missing units stay done, and only those the stock still
-// holds are delivered. A delivered unit the stock does not show (a place
-// outside stockPlaces, or no place and delivered after the read or with no
-// read) is coming at its place.
+// holds are delivered. Since the E1 review (2.3.0) the drift plan reads
+// every place the pool holds units, so no delivered unit is coming.
 func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
-	p, _ := c.pool()
-	// At no place, the stock shows a unit delivered by the read of its row's
-	// owner (afterRead false, asOfRow); with no stock read (read time 0, or
-	// no stock place) it never does.
-	inStock := func(place int64, at int64, r *TrackJob) bool {
-		if place == 0 {
-			return !c.afterRead(at, 0, r)
-		}
-		return slices.Contains(p.places, place)
-	}
+	p, _ := c.poolOf(true)
 	// The stock the basis still claims (claimsLeft, the 2.2.0 claims: a
 	// start the read lacks is already out of the pool) is not a delivered
 	// unit: it meets the inner demand as free stock. Counted as delivered
 	// beside a build target's allowance, it would be taken twice.
 	claimed := c.claimsLeft().stock
 	// held takes up to q of t at place from the live stock above the open
-	// claims (place 0: from the stock places in order) and returns what it
-	// took.
-	held := func(place int64, t int32, q int64) int64 {
+	// claims and returns what it took. A unit with no place delivered by
+	// the read of its row's owner (afterRead false) is in the read, so it
+	// comes from the stock places in order; one delivered after it, or with
+	// no read, from place 0.
+	held := func(place int64, at int64, r *TrackJob, t int32, q int64) int64 {
+		from := []int64{place}
+		if place == 0 && !c.afterRead(at, 0, r) {
+			from = slices.DeleteFunc(slices.Clone(p.places), func(pl int64) bool { return pl == 0 })
+		}
 		var n int64
-		for _, pl := range p.places {
-			if place != 0 && pl != place || pl == 0 {
-				continue
-			}
+		for _, pl := range from {
 			k := netPT{pl, t}
 			got := min(q-n, max(0, sadd(p.stock[k], -claimed[k])))
 			p.stock[k] -= got
@@ -223,7 +256,7 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 	put := func(key string, t int32, units int64, r *TrackJob, place int64, delivered bool, at int64) {
 		e := WIPEntry{Done: min(max(0, units), maxDemand), Place: place}
 		switch {
-		case delivered && inStock(place, at, r):
+		case delivered:
 			// The units count as far as the stock still holds them: what is
 			// gone was used by a later job of the project (its own WIP) or
 			// outside the project, which the drift plan must build again.
@@ -235,7 +268,7 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 			// the same type is also an input of other jobs (one node for both
 			// uses). Delivered is what the stock still shows above the open
 			// claims, so free stock is not counted twice.
-			e.Delivered = held(place, t, e.Done)
+			e.Delivered = held(place, at, r, t, e.Done)
 			extra := min(e.Done-e.Delivered, allow[t])
 			allow[t] -= extra
 			e.Done = e.Delivered + extra
