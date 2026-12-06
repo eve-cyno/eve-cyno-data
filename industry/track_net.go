@@ -766,9 +766,9 @@ func (c *netCtx) claimsLeft() *netPool {
 // E4, since 2.3.0). Until then the read still shows the units, and freeing
 // them would let another project count them. An unknown start (startedAt
 // false) releases them. The unread-place clause of afterRead does not
-// apply: nobody else can see units at a place nobody read, and holding
-// them there would never end. With no stock read (read time 0) any start
-// after 0 holds.
+// apply: the claim follows the read time of its owner, which is what other
+// projects net against, and holding it at a place nobody read would never
+// end. With no stock read (read time 0) any start after 0 holds.
 func (c *netCtx) claimsOpen() []StockClaim {
 	release := func(i int) bool {
 		if !c.started(i) {
@@ -794,8 +794,8 @@ func (c *netCtx) claimsOpen() []StockClaim {
 // goods, not the stock read). A job takes its inputs (runs scaled) at its
 // place; a job with no place takes them at its row's facility id, else
 // draws them as netPool.take does: the claim at place 0, then each stock
-// place's claim above what the taking jobs placed there take, then the
-// rest, in StockPlaces order. Jobs go in job order.
+// place's claim above what the started jobs placed there take or keep, then
+// the rest, in StockPlaces order. Jobs go in job order.
 func (c *netCtx) claimsLess(took func(i int) bool) map[netPT]int64 {
 	b := c.in.Revision.Basis
 	if b == nil {
@@ -827,12 +827,14 @@ func (c *netCtx) claimsLess(took func(i int) bool) map[netPT]int64 {
 		return place
 	}
 	// A job with no place draws the claims through netPool.take: the units the
-	// taking jobs placed there still take are held and drawn last, so a job
-	// with no place that comes first in job order does not drain a place and
-	// leave a false open claim at the next one.
+	// started jobs placed there still take, or keep (started but not took, as
+	// claimsOpen keeps a start after the read), are held and drawn last, so a
+	// job with no place that comes first in job order does not drain a place
+	// and leave a false open claim at the next one, nor draw the claim a kept
+	// job still holds.
 	p := &netPool{stock: open, places: stockPlaces(c.in.Input), held: map[netPT]int64{}}
 	for i := range c.jobs {
-		if j := &c.jobs[i]; took(i) {
+		if j := &c.jobs[i]; c.started(i) {
 			if pl := placeAt(j); pl != 0 {
 				for _, q := range inputs(j, rowRuns(c.row(j.ID))) {
 					k := netPT{pl, q.TypeID}

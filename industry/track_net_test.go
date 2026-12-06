@@ -309,8 +309,9 @@ func TestTrackNetHaulMovesClaim(t *testing.T) {
 		{ID: "l", At: 3600, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 301},
 	}
 	// Started at 3800, before the read at 4000: the job's inputs leave the
-	// claim, though B is not a stock place (nobody else can see units
-	// there, so the claim does not wait for a read of B).
+	// claim, though B is not a stock place (the claim follows the owner's
+	// read time, which other projects net against, so it does not wait for
+	// a read of B).
 	row := netRow(301, 3800, "active")
 	row.FacilityID = ptrI64(b)
 	in.Jobs = []industry.TrackJob{row}

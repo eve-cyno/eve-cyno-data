@@ -469,6 +469,21 @@ func TestNetClaimsOpenFacilityFallback(t *testing.T) {
 	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 10}}, c.claimsOpen())
 }
 
+// TestNetClaimsOpenHeldKeptJob (E4 review): a placed job claimsOpen keeps
+// (started at 60, after the read at 50) still holds its claim at its place,
+// so a released job with no place draws the other place first. Job 1 at 100
+// needs 50; job 2 with no place, delivered at 40, takes 50. The read at 100
+// still shows job 1's 50 units, so the claim left open is at 100, not 200.
+func TestNetClaimsOpenHeldKeptJob(t *testing.T) {
+	c := netBase(nil, netJob(1, "manufacturing", 50), netJob(2, "", 50))
+	c.in.Revision.Basis.Claims = []StockClaim{{TypeID: 3001, Place: 100, Quantity: 50}, {TypeID: 3001, Place: 200, Quantity: 50}}
+	c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+	c.rows[7] = &TrackJob{JobID: 7, Status: "active", StartAt: ptr(int64(60))}
+	c.states[0].State, c.states[1].State = "running", "delivered"
+	c.facts.Jobs["1002:1:2"] = factMark{State: "delivered", At: 40}
+	require.Equal(t, []StockClaim{{TypeID: 3001, Place: 100, Quantity: 50}}, c.claimsOpen())
+}
+
 // TestNetRunsDifferSkipsCancelled: a cancelled job's row runs warn nothing.
 func TestNetRunsDifferSkipsCancelled(t *testing.T) {
 	c := netBase(nil, netJob(1, "manufacturing", 10))
