@@ -361,6 +361,13 @@ func (c *netCtx) afterRead(at int64, place int64, r *TrackJob) bool {
 //     job may draw them (avail, take). With a read, a done buy is in the
 //     read or, done after it, pending.
 //
+// The order is: the stock read, then every plain add (done buys, both
+// sides of the done hauls, the delivered gap, the basis WIP keys), then
+// the started takes in job order. A take draws place 0 from what is there
+// (netPool.take), so it runs after every add whatever the job order; a
+// haul's source side is a plain subtraction, so its place shows what is
+// left when a take there comes (E2 review, since 2.3.0).
+//
 // With every read time (asOfRow) at or after every start, delivery and fact
 // it judges, and every event at a stock place or place 0, the pool is the
 // stock read.
@@ -405,11 +412,38 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 			pend(s.typ, s.qty)
 		}
 	}
+	// Every add (and each haul's plain subtraction at its source) comes
+	// before the started takes: take draws place 0 from what is there, so
+	// a take that ran before the add of a producer later in job order would
+	// leave the units both below zero at the place and at place 0, where
+	// every placed consumer sees them.
+	var takes []int
 	for i := range c.jobs {
 		j := &c.jobs[i]
 		if !c.started(i) {
 			continue
 		}
+		takes = append(takes, i)
+		r := c.row(j.ID)
+		if c.states[i].State != "delivered" {
+			for _, q := range j.Outputs {
+				pend(q.TypeID, scaleOut(q.Quantity, j.Runs, rowRuns(r)))
+			}
+			continue
+		}
+		place := c.placeOf(j)
+		if r != nil && r.PlaceID != nil {
+			place = *r.PlaceID
+		}
+		if c.afterRead(c.deliveredAt(j.ID), place, r) {
+			for _, q := range j.Outputs {
+				p.add(place, q.TypeID, scaleOut(q.Quantity, j.Runs, rowRuns(r)))
+			}
+		}
+	}
+	carried := c.carried(p)
+	for _, i := range takes {
+		j := &c.jobs[i]
 		r := c.row(j.ID)
 		place := c.placeOf(j)
 		if place == 0 && r != nil && r.FacilityID != nil {
@@ -420,23 +454,8 @@ func (c *netCtx) pool() (*netPool, []carriedLive) {
 				p.take(place, q.TypeID, q.Quantity)
 			}
 		}
-		if c.states[i].State != "delivered" {
-			for _, q := range j.Outputs {
-				pend(q.TypeID, scaleOut(q.Quantity, j.Runs, rowRuns(r)))
-			}
-			continue
-		}
-		place = c.placeOf(j)
-		if r != nil && r.PlaceID != nil {
-			place = *r.PlaceID
-		}
-		if c.afterRead(c.deliveredAt(j.ID), place, r) {
-			for _, q := range j.Outputs {
-				p.add(place, q.TypeID, scaleOut(q.Quantity, j.Runs, rowRuns(r)))
-			}
-		}
 	}
-	return p, c.carried(p)
+	return p, carried
 }
 
 // carried lays the live rows over the basis WIP (basis.Carried, units > 0):

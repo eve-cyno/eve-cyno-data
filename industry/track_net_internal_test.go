@@ -708,3 +708,34 @@ func TestNetDriftReadsClaimsLeft(t *testing.T) {
 	c.states[0].State = "running"
 	require.Equal(t, WIPEntry{Done: 20, Delivered: 20}, c.driftWIP(trackMatch{})["3001:1:1"])
 }
+
+// TestNetAddsBeforeTakes (E2 review): the pool applies every add before the
+// started takes, whatever the job order. C, placed at 100, started at 60
+// and takes 100 of 2001; its producer P, with no place, delivered 100 of
+// 2001 by a fact at 55, comes after it in job order. Taking first left
+// {100}: -100 and {0}: +100, and the place-0 wildcard showed P's units to
+// C2 a second time; added first, C draws them from place 0 and C2 is short.
+func TestNetAddsBeforeTakes(t *testing.T) {
+	mk := func(ord int, fac string, in, out []PlanQty) PlanJob {
+		return PlanJob{ID: fmt.Sprintf("1002:1:%d", ord), TypeID: 1002, Activity: 1, BlueprintTypeID: 2002, Runs: 1, Facility: fac,
+			Start: int64(ord), Inputs: in, Outputs: out}
+	}
+	need := []PlanQty{{TypeID: 2001, Quantity: 100}}
+	for _, asOf := range []int64{50, 0} {
+		c := netBase(nil,
+			mk(1, "manufacturing", need, []PlanQty{{TypeID: 1002, Quantity: 1}}),
+			mk(2, "manufacturing", need, []PlanQty{{TypeID: 1002, Quantity: 1}}),
+			mk(3, "", nil, []PlanQty{{TypeID: 2001, Quantity: 100}}))
+		c.in.StockAsOf = asOf
+		c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+		c.rows[7] = &TrackJob{JobID: 7, Status: "active", StartAt: ptr(int64(60))}
+		c.facts.Jobs["1002:1:3"] = factMark{State: "delivered", At: 55}
+		c.states[0].State, c.states[2].State = "running", "delivered"
+		p, _ := c.pool()
+		require.Empty(t, nonZero(p.stock), "asOf %d", asOf)
+		netJobs(c)
+		require.Equal(t, "blocked", c.states[1].State, "asOf %d", asOf)
+		require.Equal(t, reasonInputShort, c.states[1].Reason, "asOf %d", asOf)
+		require.Equal(t, []PlanQty{{TypeID: 2001, Quantity: 100}}, c.states[1].Short, "asOf %d", asOf)
+	}
+}
