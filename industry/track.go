@@ -775,10 +775,10 @@ type TrackInside struct {
 // destination nobody read can leave Stock wrong: the destination misses any
 // units still there, and for a haul whose source read predates it, the
 // source still shows the units hauled away. Each heals once a fresh read
-// covers that place. A dropped buy whose units a job has since consumed, while place
-// 0 still holds other units, counts again until a fresh read. Reads are
-// assumed monotone: stockAsOf never goes backwards. The plugin re-plans
-// only on a replanBase: to re-plan on a fresh read it first Tracks the
+// covers that place. A dropped buy whose units a job has since consumed,
+// while place 0 still holds other units, counts again until a fresh read.
+// Reads are assumed monotone: stockAsOf never goes backwards. The plugin
+// re-plans only on a replanBase: to re-plan on a fresh read it first Tracks the
 // current revision on that read and plans on that call's replanBase
 // (stock, stockPlaces, wip), with its facts as takenFacts. A revision
 // planned on a raw read with no takenFacts folds every fact again on its

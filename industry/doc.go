@@ -32,12 +32,13 @@
 //     keys are checked like job keys, at most maxTrackJobs entries, values
 //     >= 0.
 //   - A delivered producer's output at a place nobody read reaches its
-//     consumer (E2). stockAsOf 0 means no read: every event counts, and a
-//     done buy is a placeless unit at place 0, which acts as a wildcard. This
-//     changes input_short and planned in the cases it fixes (ruling 10),
+//     consumer (E2). stockAsOf 0 (or no stock place) means no read: every
+//     event counts, and a done buy is a placeless unit at place 0, which
+//     acts as a wildcard. This changes input_short and planned in the cases
+//     it fixes (ruling 10),
 //     among them the narrow-pool haul take: with no read a done buy goes to
-//     place 0, so a haul source that took those units is blocked where 2.2.0
-//     said planned.
+//     place 0, so a consumer whose short units the done haul drew from
+//     place 0 has nothing pending and is blocked, where 2.2.0 said planned.
 //   - stockAsOfByOwner (E3): the read time per TrackJob.ownerKey, at most
 //     maxTrackOwners = 1_000 keys, values >= 0; 0 means that owner has no
 //     read.
@@ -45,10 +46,10 @@
 //     owner's read (E4).
 //   - TrackResult.replanBase {stock, stockPlaces, wip, rows, facts} (E1): the
 //     stock and wip the drift plan used, plus guard entries; stockPlaces is
-//     always present and place 0 means arrived. facts lists the taken step
-//     facts under rule A: a buy or haul step fact is kept iff its destination
-//     (buy: place 0, haul: to) is not a read place, or stockAsOf != 0 and
-//     at <= stockAsOf. The plugin stores them as revision.takenFacts, and the
+//     always present and place 0 means arrived. facts lists the step facts this
+//     Track counted, plus each inherited takenFacts id that passes rule A: a
+//     buy or haul step fact is kept iff its destination (buy: place 0, haul:
+//     to) is not a read place, or stockAsOf != 0 and at <= stockAsOf. The plugin stores them as revision.takenFacts, and the
 //     Track fold skips those facts; takenFacts is bounded like facts
 //     (maxTrackFacts entries, each 1..maxFactString bytes). The plugin
 //     re-plans only on a replanBase.
@@ -614,7 +615,9 @@
 //     read from the blueprint snapshots;
 //   - whether a cancelled job's materials come back: none are counted either
 //     way;
-//   - that ESI always sends a startAt: a linked row with none counts no gap;
+//   - that ESI always sends a startAt: a linked row with none counts no gap and, since
+//     2.3.0, releases its claimsOpen;
+//   - the live ESI reaction activity id (9 or 11; see "ESI activity ids");
 //   - that a facility id is the stock place the sync reports, for a started
 //     job with no place;
 //   - the units per run of an unmatched running row (otherWip), for a node
