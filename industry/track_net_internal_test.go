@@ -739,3 +739,37 @@ func TestNetAddsBeforeTakes(t *testing.T) {
 		require.Equal(t, []PlanQty{{TypeID: 2001, Quantity: 100}}, c.states[1].Short, "asOf %d", asOf)
 	}
 }
+
+// TestNetCarriedPerOwner (E3 review): a carried delivered key is judged
+// against its row owner's read. Both keys deliver at 5000 at the stock
+// place 100; c1 read at 4000 (the read lacks its 7), c2 at 7000 (the read
+// shows its 5). Whatever stockAsOf says, the pool adds exactly c1's 7.
+func TestNetCarriedPerOwner(t *testing.T) {
+	for _, global := range []int64{4000, 7000} {
+		c := netBase(nil)
+		c.in.StockAsOf = global
+		c.in.StockAsOfByOwner = map[string]int64{"c1": 4000, "c2": 7000}
+		c.in.Revision.Basis.Carried = map[string]int64{"1003:1:1": 7, "1003:1:2": 5}
+		for i, owner := range []string{"c1", "c2"} {
+			id := int64(7 + i)
+			c.links[fmt.Sprintf("1003:1:%d", i+1)] = trackLink{ESIJobID: id, By: "fact"}
+			c.rows[id] = &TrackJob{JobID: id, Status: "delivered", StartAt: ptr(int64(10)), CompletedAt: ptr(int64(5000)),
+				PlaceID: ptr(int64(100)), OwnerKey: owner}
+		}
+		p, _ := c.pool()
+		require.Equal(t, map[netPT]int64{{100, 1003}: 7}, nonZero(p.stock), "global %d", global)
+	}
+}
+
+// TestNetDriftPlaceZeroPerOwner (E3 review): driftWIP's place-0 inStock
+// reads the row owner's read. The job has no place and delivered 10 of
+// 1002 at 60, after stockAsOf (50) but before its owner c1's read (70), so
+// the stock read shows them at the stock place 100: they are delivered.
+func TestNetDriftPlaceZeroPerOwner(t *testing.T) {
+	c := netBase(map[int64]map[int32]int64{100: {1002: 10}}, netJob(1, "", 0))
+	c.in.StockAsOfByOwner = map[string]int64{"c1": 70}
+	c.links["1002:1:1"] = trackLink{ESIJobID: 7, By: "fact"}
+	c.rows[7] = &TrackJob{JobID: 7, Status: "delivered", StartAt: ptr(int64(10)), CompletedAt: ptr(int64(60)), OwnerKey: "c1"}
+	c.states[0].State = "delivered"
+	require.Equal(t, WIPEntry{Done: 10, Delivered: 10}, c.driftWIP(trackMatch{})["1002:1:1"])
+}

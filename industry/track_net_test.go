@@ -443,16 +443,16 @@ func TestTrackGapPerOwner(t *testing.T) {
 	t.Run("d: two owners at one station", func(t *testing.T) {
 		// c1 read at 4000, c2 at 7000; both deliver 10 at 6000. The read
 		// shows c2's 10 only, so only c1's delivery is added: 20, enough.
-		// With either global time the parent would be short or over-counted.
-		for _, global := range []int64{4000, 7000} {
-			in := readNetInput(t, "delivered-gap-newer")
-			in.StockAsOf = global
-			in.Jobs[1].OwnerKey = "c2"
-			in.StockAsOfByOwner = map[string]int64{"c1": 4000, "c2": 7000}
-			p := netState(t, runNet(t, in), "1001:1:1")
-			require.Equal(t, "materials_ready", p.State, "global %d", global)
-			require.Empty(t, p.Short, "global %d", global)
-		}
+		// With the global read 7000 alone the parent would be short. (With
+		// 4000 alone it would be over-counted, 30, yet still draw 20: the
+		// exact count is TestNetPoolPerOwner's.)
+		in := readNetInput(t, "delivered-gap-newer")
+		in.StockAsOf = 7000
+		in.Jobs[1].OwnerKey = "c2"
+		in.StockAsOfByOwner = map[string]int64{"c1": 4000, "c2": 7000}
+		p := netState(t, runNet(t, in), "1001:1:1")
+		require.Equal(t, "materials_ready", p.State)
+		require.Empty(t, p.Short)
 	})
 	t.Run("e: no read, done buy, consumer at an unread place", func(t *testing.T) {
 		const unread = int64(60008494)
