@@ -168,10 +168,11 @@ func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
 	exactOf := map[int64][]string{} // row -> the jobs it is an exact candidate of
 	for _, j := range open {
 		p := profileOf(&in.Input, j.Facility)
+		floor := jobFloor(in.Revision, j.ID)
 		for i := range rows {
 			r := &rows[i]
 			if r.Runs == nil || r.StartAt == nil || r.FacilityID == nil || // rule 8
-				*r.StartAt < in.Revision.CreatedAt || // rule 4
+				*r.StartAt < floor || // rule 4
 				r.Status == "cancelled" || r.Status == "reverted" || // rule 5
 				taken[r.JobID] || // rule 6
 				!fits(j, r) {
@@ -190,18 +191,20 @@ func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
 		}
 	}
 
-	// Identical jobs decide together.
+	// Identical jobs decide together; jobs with different floors are not
+	// identical, so a row exact for both is shared and both ask.
 	type ident struct {
-		typ  int32
-		act  int8
-		bp   int32
-		runs int64
-		fac  string
+		typ   int32
+		act   int8
+		bp    int32
+		runs  int64
+		fac   string
+		floor int64
 	}
 	groups := map[ident][]*PlanJob{}
 	var order []ident
 	for _, j := range open {
-		k := ident{j.TypeID, j.Activity, j.BlueprintTypeID, j.Runs, j.Facility}
+		k := ident{j.TypeID, j.Activity, j.BlueprintTypeID, j.Runs, j.Facility, jobFloor(in.Revision, j.ID)}
 		if _, ok := groups[k]; !ok {
 			order = append(order, k)
 		}
@@ -295,4 +298,13 @@ func matchJobs(jobs []PlanJob, f foldedFacts, in TrackInput) trackMatch {
 		out.Warnings = warns.sorted()
 	}
 	return out
+}
+
+// jobFloor is the job's matching floor for rule 4: its jobFloors entry when
+// present, else the revision's createdAt.
+func jobFloor(rev TrackRevision, key string) int64 {
+	if f, ok := rev.JobFloors[key]; ok {
+		return f
+	}
+	return rev.CreatedAt
 }

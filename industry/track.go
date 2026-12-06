@@ -273,6 +273,17 @@ func validateRevision(r TrackRevision) error {
 	if r.CreatedAt < 0 {
 		return badf("revision.createdAt must be >= 0")
 	}
+	if len(r.JobFloors) > maxTrackJobs {
+		return badf("revision.jobFloors has more than %d jobs", maxTrackJobs)
+	}
+	for _, k := range sortedMapKeys(r.JobFloors) {
+		if !validJobKey(k) {
+			return badf("revision.jobFloors: a key is not a job key <typeId>:<activity>:<ordinal>")
+		}
+		if r.JobFloors[k] < 0 {
+			return badf("revision.jobFloors: a floor must be >= 0")
+		}
+	}
 	if r.Basis == nil {
 		return nil
 	}
@@ -413,11 +424,17 @@ type TrackInput struct {
 }
 
 // TrackRevision is the stored revision's frame. CreatedAt (ms) is the
-// matching floor. Basis nil is a revision written before 2.1.0.
+// matching floor of every job JobFloors does not name. Basis nil is a
+// revision written before 2.1.0.
 type TrackRevision struct {
 	Rev       int64       `json:"rev"`
 	CreatedAt int64       `json:"createdAt"`
 	Basis     *TrackBasis `json:"basis,omitempty"`
+	// JobFloors maps a job key to its own matching floor (ms): the creation
+	// time of the revision that introduced the key, which may be earlier
+	// than CreatedAt. Rule 4 links a row to the job only if the row started
+	// at or after the floor. A key the plan does not have is ignored.
+	JobFloors map[string]int64 `json:"jobFloors,omitempty"`
 }
 
 // TrackBasis is the plan data that fixed the revision's job list: the stock

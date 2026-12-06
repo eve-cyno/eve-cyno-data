@@ -131,6 +131,62 @@ func TestTrackMatchStartedBefore(t *testing.T) {
 	require.Equal(t, map[string]trackLink{mA.ID: byMatch(501)}, m.Links)
 }
 
+// E5: a job's match floor is revision.jobFloors[key] when present, else
+// revision.createdAt. Rule 4 compares a row's start with the job's own floor,
+// and jobs with different floors decide in separate groups.
+func TestTrackMatchPerJobFloor(t *testing.T) {
+	floors := func(in TrackInput, fl map[string]int64) TrackInput {
+		in.Revision.JobFloors = fl
+		return in
+	}
+	late := map[string]int64{mB.ID: 3_000} // mB came with a later revision
+	done := mfg(501, 40)
+	done.Status = "delivered"
+
+	// The row started at 2000: before mB's floor, after mA's (createdAt).
+	m := runMatch([]PlanJob{mA, mB}, noFacts(), floors(matchIn(done), late))
+	require.Equal(t, map[string]trackLink{mA.ID: byMatch(501)}, m.Links)
+	require.Equal(t, []TrackRecord{rec(mA.ID, 501)}, m.Records)
+	require.Empty(t, m.Asks)
+
+	// mA already linked elsewhere by a fact: the row is no candidate of mB.
+	f := folded(map[string]int64{mA.ID: 999}, nil, nil)
+	m = runMatch([]PlanJob{mA, mB}, f, floors(matchIn(done), late))
+	require.Equal(t, map[string]trackLink{mA.ID: byFact(999)}, m.Links)
+	require.Empty(t, m.Records)
+	require.Empty(t, m.Asks)
+
+	// The same with the row still running (a row of an earlier revision
+	// under a re-used key): no link, no ask, an unmatched running row.
+	m = runMatch([]PlanJob{mA, mB}, f, floors(matchIn(mfg(501, 40)), late))
+	require.Equal(t, map[string]trackLink{mA.ID: byFact(999)}, m.Links)
+	require.Empty(t, m.Records)
+	require.Empty(t, m.Asks)
+	require.Equal(t, []int64{501}, m.Unmatched)
+
+	// The floor itself counts.
+	m = runMatch([]PlanJob{mB}, noFacts(), floors(matchIn(mrow(501, 1, 2001, 1001, 40, 3_000, placeA)), late))
+	require.Equal(t, map[string]trackLink{mB.ID: byMatch(501)}, m.Links)
+
+	// A floor may be earlier than createdAt.
+	early := mrow(501, 1, 2001, 1001, 40, 500, placeA)
+	m = runMatch([]PlanJob{mA}, noFacts(), floors(matchIn(early), map[string]int64{mA.ID: 400}))
+	require.Equal(t, map[string]trackLink{mA.ID: byMatch(501)}, m.Links)
+
+	// Different floors, one row exact for both: the row is shared, so both
+	// jobs ask instead of the identical group linking it to mA.
+	m = runMatch([]PlanJob{mA, mB}, noFacts(), floors(matchIn(done), map[string]int64{mB.ID: 1_500}))
+	require.Empty(t, m.Links)
+	require.Equal(t, []TrackAsk{
+		{JobKey: mA.ID, Reason: "several", Candidates: []int64{501}},
+		{JobKey: mB.ID, Reason: "several", Candidates: []int64{501}},
+	}, m.Asks)
+
+	// A floor for a key not in the plan is ignored.
+	m = runMatch([]PlanJob{mA}, noFacts(), floors(matchIn(done), map[string]int64{"1001:1:9": 9_000}))
+	require.Equal(t, map[string]trackLink{mA.ID: byMatch(501)}, m.Links)
+}
+
 // Rule 5: a cancelled or reverted row is no candidate; a finished one is,
 // and only a running one is an unmatched running job.
 func TestTrackMatchStatus(t *testing.T) {

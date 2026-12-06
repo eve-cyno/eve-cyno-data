@@ -72,6 +72,16 @@ func TestTrackValidate(t *testing.T) {
 		{"carried bad key", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:01": 5} }},
 		{"carried zero ordinal", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:0": 5} }},
 		{"carried negative", func(in *TrackInput) { in.Revision.Basis.Carried = map[string]int64{"1001:1:1": -5} }},
+		{"too many jobFloors", func(in *TrackInput) {
+			fl := make(map[string]int64, maxTrackJobs+1)
+			for i := range maxTrackJobs + 1 {
+				fl["1001:1:"+strconv.Itoa(i+1)] = 1
+			}
+			in.Revision.JobFloors = fl
+		}},
+		{"jobFloors bad key", func(in *TrackInput) { in.Revision.JobFloors = map[string]int64{"x": 5} }},
+		{"jobFloors zero ordinal", func(in *TrackInput) { in.Revision.JobFloors = map[string]int64{"1001:1:0": 5} }},
+		{"jobFloors negative", func(in *TrackInput) { in.Revision.JobFloors = map[string]int64{"1001:1:1": -1} }},
 		{"frozen attempts not invention", func(in *TrackInput) {
 			in.Revision.Basis.Frozen = &PlanFrozen{Attempts: map[NodeKey]int64{{Type: 1001, Activity: 1}: 3}}
 		}},
@@ -152,6 +162,7 @@ func TestTrackValidate(t *testing.T) {
 		"too many facts":                   "facts has more than 10000 entries",
 		"too many jobs":                    "jobs has more than 5000 rows",
 		"too many carried":                 "revision.basis.carried has more than 5000 jobs",
+		"too many jobFloors":               "revision.jobFloors has more than 5000 jobs",
 		"too many linkedElsewhere":         "linkedElsewhere has more than 100000 job ids",
 		"too many reservedElsewhere lines": "reservedElsewhere has more than 200000 lines",
 		"too many places":                  "places has more than 10000 entries",
@@ -213,6 +224,10 @@ func TestTrackListCapsAtBound(t *testing.T) {
 	for i := range maxTrackPlaces {
 		in.Places[int64(i)] = TrackPlace{}
 	}
+	in.Revision.JobFloors = make(map[string]int64, maxTrackJobs)
+	for i := range maxTrackJobs {
+		in.Revision.JobFloors["1001:1:"+strconv.Itoa(i+1)] = int64(i)
+	}
 	_, err := Track(d, in)
 	require.NoError(t, err)
 }
@@ -273,6 +288,11 @@ func TestTrackValidateNoEcho(t *testing.T) {
 	require.NotContains(t, err.Error(), "SECRET")
 	in = trackInput()
 	in.Facts[0].Kind = "SECRET-kind"
+	_, err = Track(d, in)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "SECRET")
+	in = trackInput()
+	in.Revision.JobFloors = map[string]int64{"SECRET-key": 1}
 	_, err = Track(d, in)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "SECRET")
