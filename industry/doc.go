@@ -464,9 +464,10 @@
 //
 // # ESI activity ids
 //
-// ESI reports reactions as activity 9; the engine and the SDE use 11.
-// ActivityFromESI maps an ESI id to the engine id (9 to 11; 1, 3, 4, 5, 7 and
-// 8 to themselves; any other is not known) and is the only place that knows 9.
+// ESI reports reactions as activity 9 or 11 (the live value is UNVERIFIED, so
+// both are accepted); the engine and the SDE use 11. ActivityFromESI maps an
+// ESI id to the engine id (9 and 11 to 11; 1, 3, 4, 5, 7 and 8 to themselves;
+// any other is not known) and is the only place that knows 9.
 //
 // int64 fields may exceed 2^53 (haul or line quantities are capped at MaxInt64
 // with int64_overflow): a JS or TS client must parse them as bigint or string.

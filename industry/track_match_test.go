@@ -198,7 +198,7 @@ func TestTrackMatchCorporation(t *testing.T) {
 	require.Empty(t, m.Warnings)
 }
 
-// Rule 1: ESI 9 is a reaction (11); an unknown activity is info.
+// Rule 1: ESI 9 and 11 are a reaction (11); an unknown activity is info.
 func TestTrackMatchActivity(t *testing.T) {
 	r := mrow(501, 9, 2101, 1101, 2, 2_000, placeC)
 	m := runMatch([]PlanJob{mR}, noFacts(), matchIn(r))
@@ -206,12 +206,24 @@ func TestTrackMatchActivity(t *testing.T) {
 
 	r11 := mrow(502, 11, 2101, 1101, 2, 2_000, placeC)
 	m = runMatch([]PlanJob{mR}, noFacts(), matchIn(r11))
-	require.Empty(t, m.Links, "11 is not an ESI activity id")
-	require.Equal(t, []PlanWarning{{Code: "job_activity_unknown", Severity: SeverityInfo, Detail: "job 502"}}, m.Warnings)
+	require.Equal(t, map[string]trackLink{mR.ID: byMatch(502)}, m.Links, "11 is accepted like 9")
+
+	rBad := mrow(504, 10, 2101, 1101, 2, 2_000, placeC)
+	m = runMatch([]PlanJob{mR}, noFacts(), matchIn(rBad))
+	require.Empty(t, m.Links)
+	require.Equal(t, []PlanWarning{{Code: "job_activity_unknown", Severity: SeverityInfo, Detail: "job 504"}}, m.Warnings)
 
 	// A manufacturing row never fits the reaction job.
 	m = runMatch([]PlanJob{mR}, noFacts(), matchIn(mrow(503, 1, 2101, 1101, 2, 2_000, placeC)))
 	require.Empty(t, m.Links)
+}
+
+// E6: an ESI row with activity 11 for a reaction job links and raises no
+// job_activity_unknown.
+func TestTrackMatchReactionActivity11(t *testing.T) {
+	m := runMatch([]PlanJob{mR}, noFacts(), matchIn(mrow(502, 11, 2101, 1101, 2, 2_000, placeC)))
+	require.Equal(t, []TrackRecord{rec(mR.ID, 502)}, m.Records)
+	require.Empty(t, m.Warnings)
 }
 
 // Rule 2 per activity: the row's product is the plan job's type (for copy,
