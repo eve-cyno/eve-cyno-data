@@ -65,6 +65,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		Ask:           nonNil(match.Asks),
 		InsideJobs:    inside,
 		Drift:         drifts,
+		ReplanBase:    replanBase(&r.nc, r.snap, match),
 		ClaimsOpen:    net.ClaimsOpen,
 		Schedule:      sch,
 		Warnings:      warns.sorted(),
@@ -578,6 +579,9 @@ type TrackResult struct {
 	Ask        []TrackAsk      `json:"ask"`        // "Is this your job?"
 	InsideJobs []TrackInside   `json:"insideJobs"` // unmatched running jobs, input estimate
 	Drift      []TrackDrift    `json:"drift"`      // node-level difference to the live plan
+	// ReplanBase is the stock and WIP the drift plan used, for the
+	// plugin's re-plan (since 2.3.0).
+	ReplanBase TrackReplanBase `json:"replanBase"`
 	// ClaimsOpen are the basis claims less the inputs this project's linked
 	// started jobs took (floor 0), sorted by place then type (ruling C12): the
 	// stock the project still reserves. A started job's inputs stay claimed
@@ -663,6 +667,35 @@ type TrackInside struct {
 	ESIJobID int64     `json:"esiJobId"`
 	Inputs   []PlanQty `json:"inputs"`
 	Estimate bool      `json:"estimate"`
+}
+
+// TrackReplanBase is what the plugin re-plans on (spec C10, C19): Plan on
+// the revision's input with Stock as snapshots.stock and WIP as
+// snapshots.wip continues where the project stands, with the stock the
+// drift plan read (the stock read corrected by the gaps) and its WIP (each
+// delivered unit only as far as the stock still holds it, each linked job
+// scaled to its row's runs, a carried key delivered or cancelled in game by
+// its row's status). Every map is a copy and on the wire ({} when empty).
+//
+//   - Stock is the drift plan's snapshots.stock: the stock places only.
+//   - WIP is the drift plan's snapshots.wip plus a 0-unit entry for each
+//     key whose ordinal a re-plan must not reuse (C10): a cancelled linked
+//     job, every basis carried key, and an unlinked job a fact marks
+//     delivered or cancelled. The 0-unit entries are not in the drift plan;
+//     they change no runs, only the ordinals of new jobs.
+//   - Rows maps each WIP key backed by an ESI row to the row's job id: the
+//     linked keys (by a fact or the matching) and, with Options.OtherWIP,
+//     the keys of the unmatched running rows, which the plugin records as
+//     job_linked facts so the next revision links them.
+//
+// Limit: with no stock read (stockAsOf 0, or no stock place) a done buy
+// is a unit at no place in the netting, and Plan reads the stock places
+// only, so it is in neither Stock nor WIP; a re-plan in that mode must not
+// buy a done buy step again (the plugin keeps it out of the buy list).
+type TrackReplanBase struct {
+	Stock map[int64]map[int32]int64 `json:"stock"`
+	WIP   map[string]WIPEntry       `json:"wip"`
+	Rows  map[string]int64          `json:"rows"`
 }
 
 // TrackDrift is a node whose remaining runs or choice differ in the live plan.

@@ -792,6 +792,24 @@
           "choice": "s"
         }
       ],
+      "replanBase": {
+        "stock": {
+          "-1099511627776": {
+            "-268435456": -1099511627776
+          }
+        },
+        "wip": {
+          "s": {
+            "done": -1099511627776,
+            "delivered": -1099511627776,
+            "place": -1099511627776,
+            "readyAt": -1099511627776
+          }
+        },
+        "rows": {
+          "s": -1099511627776
+        }
+      },
       "claimsOpen": [
         {
           "typeId": -268435456,
@@ -860,6 +878,11 @@
       "ask": null,
       "insideJobs": null,
       "drift": null,
+      "replanBase": {
+        "stock": null,
+        "wip": null,
+        "rows": null
+      },
       "claimsOpen": null,
       "schedule": {
         "makespan": 0,

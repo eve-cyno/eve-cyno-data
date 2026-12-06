@@ -304,6 +304,15 @@
       "liveRuns": 20
     }
   ],
+  "replanBase": {
+    "stock": {
+      "60003760": {
+        "3001": 150
+      }
+    },
+    "wip": {},
+    "rows": {}
+  },
   "claimsOpen": [
     {
       "typeId": 1002,

@@ -352,6 +352,15 @@
   "ask": [],
   "insideJobs": [],
   "drift": [],
+  "replanBase": {
+    "stock": {
+      "60003760": {
+        "3001": 160
+      }
+    },
+    "wip": {},
+    "rows": {}
+  },
   "claimsOpen": [
     {
       "typeId": 3001,

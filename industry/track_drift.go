@@ -27,6 +27,7 @@ type trackRun struct {
 	states jobStateOut
 	nc     netCtx
 	net    netOut
+	snap   Snapshots // the drift plan's snapshots
 	live   *PlanResult
 }
 
@@ -56,7 +57,7 @@ func trackCore(d *Data, in TrackInput) (*trackRun, error) {
 		return nil, err
 	}
 	info.Live = live
-	return &trackRun{plan: plan, info: info, folded: folded, match: match, states: states, nc: nc, net: net, live: live}, nil
+	return &trackRun{plan: plan, info: info, folded: folded, match: match, states: states, nc: nc, net: net, snap: snap, live: live}, nil
 }
 
 // livePlanOn is the drift plan on snap: the revision's input with no frozen
@@ -291,12 +292,14 @@ func (c *netCtx) driftWIP(m trackMatch) map[string]WIPEntry {
 	return out
 }
 
-// otherWIP adds the unmatched running rows to w (driftWIP). A row's key is
-// its node with the next ordinal after the node's jobs, basis WIP keys and
-// the rows before it (ascending job id); the units per run are the node's
-// first job's product units over its runs (UNVERIFIED for a node whose
-// output per run is not a whole number: rounded down).
-func (c *netCtx) otherWIP(m trackMatch, w map[string]WIPEntry) {
+// otherWIP adds the unmatched running rows to w (driftWIP) and returns each
+// added key's ESI job id. A row's key is its node with the next ordinal
+// after the node's jobs, basis WIP keys and the rows before it (ascending
+// job id); the units per run are the node's first job's product units over
+// its runs (UNVERIFIED for a node whose output per run is not a whole
+// number: rounded down).
+func (c *netCtx) otherWIP(m trackMatch, w map[string]WIPEntry) map[string]int64 {
+	rows := map[string]int64{}
 	next := map[string]int64{}
 	perRun := map[string]int64{}
 	for i := range c.jobs {
@@ -329,10 +332,13 @@ func (c *netCtx) otherWIP(m trackMatch, w map[string]WIPEntry) {
 		if !ok {
 			units = maxDemand
 		}
-		w[n+":"+strconv.FormatInt(next[n], 10)] = WIPEntry{
+		key := n + ":" + strconv.FormatInt(next[n], 10)
+		w[key] = WIPEntry{
 			Done: min(units, maxDemand), Place: rowPlace(r, 0), ReadyAt: c.readyIn(r),
 		}
+		rows[key] = id
 	}
+	return rows
 }
 
 func derefOr(p *int64, def int64) int64 {

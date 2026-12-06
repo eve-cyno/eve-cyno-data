@@ -228,6 +228,11 @@
   "ask": [],
   "insideJobs": [],
   "drift": [],
+  "replanBase": {
+    "stock": {},
+    "wip": {},
+    "rows": {}
+  },
   "claimsOpen": [],
   "schedule": {
     "makespan": 6000,

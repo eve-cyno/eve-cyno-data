@@ -354,6 +354,24 @@
   "ask": [],
   "insideJobs": [],
   "drift": [],
+  "replanBase": {
+    "stock": {
+      "60003760": {
+        "3001": 100
+      }
+    },
+    "wip": {
+      "1002:1:1": {
+        "done": 10,
+        "delivered": 0,
+        "place": 60003760,
+        "readyAt": 10
+      }
+    },
+    "rows": {
+      "1002:1:1": 301
+    }
+  },
   "claimsOpen": [
     {
       "typeId": 3001,

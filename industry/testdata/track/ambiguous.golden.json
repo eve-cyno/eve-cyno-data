@@ -627,6 +627,29 @@
   ],
   "insideJobs": [],
   "drift": [],
+  "replanBase": {
+    "stock": {
+      "60003760": {
+        "3001": 5000
+      }
+    },
+    "wip": {
+      "1001:1:1": {
+        "done": 40,
+        "delivered": 0,
+        "place": 60003760
+      },
+      "1001:1:2": {
+        "done": 40,
+        "delivered": 0,
+        "place": 60003760
+      }
+    },
+    "rows": {
+      "1001:1:1": 201,
+      "1001:1:2": 202
+    }
+  },
   "claimsOpen": [],
   "schedule": {
     "makespan": 30000,

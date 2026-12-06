@@ -734,6 +734,27 @@
       "liveRuns": 417
     }
   ],
+  "replanBase": {
+    "stock": {
+      "60003760": {
+        "3001": 5000
+      }
+    },
+    "wip": {
+      "1001:1:11": {
+        "done": 0,
+        "delivered": 0
+      },
+      "1001:1:3": {
+        "done": 10,
+        "delivered": 0,
+        "place": 60003760
+      }
+    },
+    "rows": {
+      "1001:1:3": 77
+    }
+  },
   "claimsOpen": [],
   "schedule": {
     "makespan": 24000,
