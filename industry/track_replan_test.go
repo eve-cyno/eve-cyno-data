@@ -803,10 +803,13 @@ func TestTrackReplanBaseTakenFactsFreshInherit(t *testing.T) {
 // E1 review 3: 100 of the 200 hauled B -> A at 2000, and the two component
 // jobs start at A at 2500 and consume them, so revision 1's base holds no A
 // and revision 2 has only B as a stock place. Its fresh read (6000) shows
-// B, never A: the fact's destination is a place nobody read, so revision 2
-// inherits it and revision 3's base is the read. Dropping it would fold the
-// haul again on revision 3's step and add a phantom 100 at A that no read
-// ever heals (judging each haul side with afterRead does that).
+// B, never A. Revision 2 inherits the fact here because that read is after
+// it (StockAsOf 6000 >= At 2000), and revision 3's base is the read. The
+// fact's destination A is also a place nobody read, which alone inherits
+// it on a stale read (TestTrackReplanBaseTakenFactsStaleUnreadDest).
+// Dropping it would fold the haul again on revision 3's step and add a
+// phantom 100 at A that no read ever heals (judging each haul side with
+// afterRead does that).
 func TestTrackReplanBaseTakenFactsConsumedUnread(t *testing.T) {
 	d := loadTestPack(t, "mini-track.json")
 	pin := c1Input(10)
@@ -836,6 +839,47 @@ func TestTrackReplanBaseTakenFactsConsumedUnread(t *testing.T) {
 	res3, err := Track(d, in3)
 	require.NoError(t, err)
 	require.Equal(t, map[int64]map[int32]int64{placeB: {3001: 100}}, res3.ReplanBase.Stock)
+	require.Equal(t, []string{"h"}, res3.ReplanBase.Facts)
+}
+
+// E1 review 4: TestTrackReplanBaseTakenFactsConsumedUnread on the stale read
+// (StockAsOf 500, before the haul at 2000), so only the unread-destination
+// clause can inherit the fact: its destination A is not a stock place of
+// revision 2. Revision 2 inherits it, and revision 3's base is the stale
+// read of B with no A. Judging the haul by its source B (read, and the read
+// is before the fact) or ignoring the destination would drop it, and
+// revision 3 would fold the haul again on its own step: a phantom 100 at A
+// that the jobs consumed. Until a fresh read of B, the base still shows the
+// 100 hauled away at B (the Limit on TrackReplanBase).
+func TestTrackReplanBaseTakenFactsStaleUnreadDest(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	pin := c1Input(10)
+	pin.StockPlaces = []int64{placeB}
+	rev, in := revisionOf(t, d, pin, Snapshots{Stock: stockAt(placeB, 3001, 200)})
+	in.Revision.CreatedAt, in.Now, in.StockAsOf = 1000, 100_000, 500
+	c1, c2 := replanJob(t, rev.Jobs, "1002:1:1"), replanJob(t, rev.Jobs, "1002:1:2")
+	in.Jobs = []TrackJob{replanRow(701, c1, c1.Runs, "active", 2500, 200_000), replanRow(702, c2, c2.Runs, "active", 2500, 200_000)}
+	in.Facts = []TrackFact{
+		{ID: "h", At: 2000, Kind: "step_done_manual", Step: haulStepKey(3001, placeB, placeA), Quantity: ptr(int64(100))},
+		{ID: "l1", At: 2500, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 701},
+		{ID: "l2", At: 2500, Kind: "job_linked", JobKey: "1002:1:2", ESIJobID: 702},
+	}
+	res, err := Track(d, in)
+	require.NoError(t, err)
+	require.Equal(t, []string{"h"}, res.ReplanBase.Facts)
+
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	require.Equal(t, int64(500), in2.StockAsOf)
+	require.Equal(t, []int64{placeB}, in2.Input.StockPlaces)
+	res2, err := Track(d, in2)
+	require.NoError(t, err)
+	require.Equal(t, []string{"h"}, res2.ReplanBase.Facts)
+
+	_, in3 := nextRevision(t, d, in2, res2.ReplanBase)
+	res3, err := Track(d, in3)
+	require.NoError(t, err)
+	require.Equal(t, map[int64]map[int32]int64{placeB: {3001: 200}}, res3.ReplanBase.Stock)
+	require.NotContains(t, res3.ReplanBase.Stock, placeA)
 	require.Equal(t, []string{"h"}, res3.ReplanBase.Facts)
 }
 
