@@ -9401,14 +9401,104 @@
     "ask": [],
     "claimsOpen": [
       {
+        "typeId": 34,
+        "place": 1040000000001,
+        "quantity": 5346000
+      },
+      {
+        "typeId": 35,
+        "place": 1040000000001,
+        "quantity": 1782000
+      },
+      {
+        "typeId": 36,
+        "place": 1040000000001,
+        "quantity": 356400
+      },
+      {
+        "typeId": 37,
+        "place": 1040000000001,
+        "quantity": 99000
+      },
+      {
+        "typeId": 38,
+        "place": 1040000000001,
+        "quantity": 14850
+      },
+      {
+        "typeId": 39,
+        "place": 1040000000001,
+        "quantity": 3465
+      },
+      {
+        "typeId": 40,
+        "place": 1040000000001,
+        "quantity": 1386
+      },
+      {
+        "typeId": 44,
+        "place": 1040000000001,
+        "quantity": 580
+      },
+      {
+        "typeId": 3683,
+        "place": 1040000000001,
+        "quantity": 3181
+      },
+      {
+        "typeId": 3689,
+        "place": 1040000000001,
+        "quantity": 580
+      },
+      {
         "typeId": 3828,
         "place": 1040000000001,
         "quantity": 730
       },
       {
+        "typeId": 9832,
+        "place": 1040000000001,
+        "quantity": 1303
+      },
+      {
+        "typeId": 9848,
+        "place": 1040000000001,
+        "quantity": 146
+      },
+      {
         "typeId": 11399,
         "place": 1040000000001,
         "quantity": 730
+      },
+      {
+        "typeId": 16272,
+        "place": 1040000000001,
+        "quantity": 24573
+      },
+      {
+        "typeId": 16273,
+        "place": 1040000000001,
+        "quantity": 50589
+      },
+      {
+        "typeId": 16274,
+        "place": 1040000000001,
+        "quantity": 43659
+      },
+      {
+        "typeId": 16275,
+        "place": 1040000000001,
+        "quantity": 2892
+      },
+      {
+        "typeId": 17887,
+        "place": 1040000000001,
+        "quantity": 12474
+      },
+      {
+        "typeId": 17889,
+        "place": 1040000000001,
+        "quantity": 8910
       },
       {
         "typeId": 20410,

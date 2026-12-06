@@ -1715,6 +1715,51 @@
     "ask": [],
     "claimsOpen": [
       {
+        "typeId": 44,
+        "place": 1040000000001,
+        "quantity": 76
+      },
+      {
+        "typeId": 3683,
+        "place": 1040000000001,
+        "quantity": 414
+      },
+      {
+        "typeId": 3689,
+        "place": 1040000000001,
+        "quantity": 76
+      },
+      {
+        "typeId": 9832,
+        "place": 1040000000001,
+        "quantity": 170
+      },
+      {
+        "typeId": 9848,
+        "place": 1040000000001,
+        "quantity": 19
+      },
+      {
+        "typeId": 16272,
+        "place": 1040000000001,
+        "quantity": 3198
+      },
+      {
+        "typeId": 16273,
+        "place": 1040000000001,
+        "quantity": 6584
+      },
+      {
+        "typeId": 16275,
+        "place": 1040000000001,
+        "quantity": 377
+      },
+      {
+        "typeId": 17887,
+        "place": 1040000000001,
+        "quantity": 8465
+      },
+      {
         "typeId": 16646,
         "place": 1040000000002,
         "quantity": 5000

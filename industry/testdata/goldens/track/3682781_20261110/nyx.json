@@ -12676,14 +12676,144 @@
     "ask": [],
     "claimsOpen": [
       {
+        "typeId": 34,
+        "place": 1040000000001,
+        "quantity": 18887715
+      },
+      {
+        "typeId": 35,
+        "place": 1040000000001,
+        "quantity": 68168925
+      },
+      {
+        "typeId": 36,
+        "place": 1040000000001,
+        "quantity": 18887715
+      },
+      {
+        "typeId": 37,
+        "place": 1040000000001,
+        "quantity": 5309618
+      },
+      {
+        "typeId": 38,
+        "place": 1040000000001,
+        "quantity": 523538
+      },
+      {
+        "typeId": 39,
+        "place": 1040000000001,
+        "quantity": 262066
+      },
+      {
+        "typeId": 40,
+        "place": 1040000000001,
+        "quantity": 132828
+      },
+      {
+        "typeId": 44,
+        "place": 1040000000001,
+        "quantity": 919
+      },
+      {
+        "typeId": 2319,
+        "place": 1040000000001,
+        "quantity": 2888
+      },
+      {
         "typeId": 2346,
         "place": 1040000000001,
         "quantity": 2970
       },
       {
+        "typeId": 2348,
+        "place": 1040000000001,
+        "quantity": 2970
+      },
+      {
+        "typeId": 2361,
+        "place": 1040000000001,
+        "quantity": 990
+      },
+      {
+        "typeId": 2401,
+        "place": 1040000000001,
+        "quantity": 34353
+      },
+      {
+        "typeId": 2867,
+        "place": 1040000000001,
+        "quantity": 258
+      },
+      {
+        "typeId": 2871,
+        "place": 1040000000001,
+        "quantity": 99
+      },
+      {
+        "typeId": 2872,
+        "place": 1040000000001,
+        "quantity": 99
+      },
+      {
+        "typeId": 3645,
+        "place": 1040000000001,
+        "quantity": 34353
+      },
+      {
+        "typeId": 3683,
+        "place": 1040000000001,
+        "quantity": 5053
+      },
+      {
+        "typeId": 3689,
+        "place": 1040000000001,
+        "quantity": 919
+      },
+      {
+        "typeId": 3775,
+        "place": 1040000000001,
+        "quantity": 1046
+      },
+      {
+        "typeId": 9832,
+        "place": 1040000000001,
+        "quantity": 2068
+      },
+      {
         "typeId": 9842,
         "place": 1040000000001,
         "quantity": 14850
+      },
+      {
+        "typeId": 9848,
+        "place": 1040000000001,
+        "quantity": 232
+      },
+      {
+        "typeId": 11399,
+        "place": 1040000000001,
+        "quantity": 14850
+      },
+      {
+        "typeId": 16272,
+        "place": 1040000000001,
+        "quantity": 39046
+      },
+      {
+        "typeId": 16273,
+        "place": 1040000000001,
+        "quantity": 80388
+      },
+      {
+        "typeId": 16275,
+        "place": 1040000000001,
+        "quantity": 4594
+      },
+      {
+        "typeId": 17888,
+        "place": 1040000000001,
+        "quantity": 103356
       },
       {
         "typeId": 57442,
