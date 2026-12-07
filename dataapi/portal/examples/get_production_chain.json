@@ -4,13 +4,13 @@
     "item_name": "Rifter"
   },
   "prompt": "What does it take to build a Rifter?",
-  "recorded": "2026-12-05",
+  "recorded": "2026-12-07",
   "trimmed": false,
   "response": {
     "tool": "get_production_chain",
-    "version": "sha-62e5f46",
+    "version": "0.10.0",
     "result": {
-      "text": "Production chain for **Rifter** (1 run, 1 unit; ME 10, TE 20):\nManufacturing: NPC station; reactions bought; planetary bought.\n\nBuy list:\nMaterial                                        Quantity\n--------------------------------------------------------\nTritanium                                         28,800\nPyerite                                            5,400\nMexallon                                           2,250\nIsogen                                               450\n\nReaction products bought: none.\n\nPlanetary commodities bought: none.\n\nJobs: 1 (manufacturing 1).\n\nNotes:\n- Some game rules are modelled but unverified; see the JSON warnings.\n\nEngine 2.2.0, SDE build 3772124_20261202.\n",
+      "text": "Production chain for **Rifter** (1 run, 1 unit; ME 10, TE 20):\nManufacturing: NPC station; reactions bought; planetary bought.\n\nBuy list:\nMaterial                                        Quantity\n--------------------------------------------------------\nTritanium                                         28,800\nPyerite                                            5,400\nMexallon                                           2,250\nIsogen                                               450\n\nReaction products bought: none.\n\nPlanetary commodities bought: none.\n\nJobs: 1 (manufacturing 1).\n\nNotes:\n- Some game rules are modelled but unverified; see the JSON warnings.\n\nEngine 2.3.0, SDE build 3682781_20261110.\n",
       "data": {
         "item": "Rifter",
         "type_id": 587,
@@ -111,9 +111,9 @@
           }
         ],
         "engine": {
-          "version": "2.2.0",
-          "sde_build": "3772124_20261202",
-          "pack_sha256": "77e724ecaa5c31abb40e0ac797a635fe54a02767cc29375da1490442db78b2ac"
+          "version": "2.3.0",
+          "sde_build": "3682781_20261110",
+          "pack_sha256": "fdeccb1b8142ff3128db51312728694663b2cc4184084569c42269131caec3ed"
         }
       }
     },
