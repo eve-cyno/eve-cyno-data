@@ -49,8 +49,9 @@
 //     every place the pool holds units, the unread places and place 0
 //     included; it uses the wide pool, so a buy done after the read sits at
 //     place 0; it keeps only the blueprints at the input's own stock places;
-//     and it treats every delivered unit as held, none as coming. For a
-//     2.2.0 caller this can change drift[] and replan_suggested (ruling 10).
+//     and it judges every delivered unit against the drift's pool, so none
+//     is coming any more. For a 2.2.0 caller this can change drift[] and
+//     replan_suggested (ruling 10).
 //   - stockAsOfByOwner (E3): the read time per TrackJob.ownerKey, at most
 //     maxTrackOwners = 1_000 keys, values >= 0; 0 means that owner has no
 //     read.
