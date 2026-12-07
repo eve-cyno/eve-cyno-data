@@ -39,6 +39,18 @@
 //     done buy goes to place 0, so a consumer whose short units the done haul
 //     drew from place 0 has nothing pending and is blocked, where 2.2.0 said
 //     planned.
+//     A placed consumer draws units at place 0 in every case, with a read
+//     too (netPool.avail, netPool.take). So a 2.2.0 caller can see
+//     input_short or planned become materials_ready even with a stock read,
+//     in two cases: an output with no place delivered after the read (a PI
+//     job, for example), which sits at place 0, and stock read at a listed
+//     place 0.
+//   - The drift plan reads more places (E1 review). It takes the stock at
+//     every place the pool holds units, the unread places and place 0
+//     included; it uses the wide pool, so a buy done after the read sits at
+//     place 0; it keeps only the blueprints at the input's own stock places;
+//     and it treats every delivered unit as held, none as coming. For a
+//     2.2.0 caller this can change drift[] and replan_suggested (ruling 10).
 //   - stockAsOfByOwner (E3): the read time per TrackJob.ownerKey, at most
 //     maxTrackOwners = 1_000 keys, values >= 0; 0 means that owner has no
 //     read.
@@ -60,8 +72,11 @@
 //     other cancel keeps "restart") (E7). schedule.finishUnknownBy lists the
 //     blocked, cancelled and node-skipped jobs in job order; when it is
 //     non-empty makespan is a lower bound.
-//   - E2, E4 and E7 fix spec behaviour in a minor, as the 2.2.0 "Track
-//     netting" item did (ruling 10).
+//   - E2, E4 and E7, the drift plan change above, E6 (activity 11 rows now
+//     link to reaction jobs, which 2.2.0 left unmatched) and E8 (busyUntil
+//     now delays the drift and basis plans) fix spec behaviour in a minor and
+//     can change values a 2.2.0 caller reads, as the 2.2.0 "Track netting"
+//     item did (ruling 10).
 //   - engineVersion is the only change to Plan bytes.
 //
 // Changes in 2.2.0 (additive, minor; the Assist lane, spec 18 C17):
