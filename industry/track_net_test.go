@@ -468,4 +468,22 @@ func TestTrackGapPerOwner(t *testing.T) {
 		require.Equal(t, "materials_ready", netState(t, r, "1002:1:1").State)
 		require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
 	})
+	t.Run("f: no read, started job and a consumer at an unread place", func(t *testing.T) {
+		// Review Focus 3 in one Track: stockAsOf 0, a done buy covering the
+		// consumer's input, the consumer placed where no stock was read, and a
+		// started job (start > 0) whose inputs stay in claimsOpen: the claim
+		// of 150 stays 150 (released it would be 100).
+		const unread = int64(60008494)
+		in := readNetInput(t, "started-gap")
+		in.Input.Manufacturing.PlaceID = unread
+		in.Snapshots.Stock = nil
+		in.Revision.Basis.Claims = []industry.StockClaim{{TypeID: 3001, Place: unread, Quantity: 150}}
+		in.StockAsOf = 0
+		in.StockAsOfByOwner = nil
+		in.Facts = append(in.Facts, industry.TrackFact{ID: "b", At: 3500, Kind: "step_done_manual", Step: "buy:3001"})
+		r := runNet(t, in)
+		require.Equal(t, "running", netState(t, r, "1002:1:1").State)
+		require.Equal(t, "materials_ready", netState(t, r, "1002:1:2").State)
+		require.Equal(t, []industry.StockClaim{{TypeID: 3001, Place: unread, Quantity: 150}}, r.ClaimsOpen)
+	})
 }
