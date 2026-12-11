@@ -9,9 +9,9 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze (engine 2.3.0)
+// # Version and freeze (engine 2.4.0)
 //
-// EngineVersion is "2.3.0". It is in every PlanResult and InfoResult. The
+// EngineVersion is "2.4.0". It is in every PlanResult and InfoResult. The
 // names below are frozen: removing or renaming one, changing a JSON name or
 // tag or its meaning, or changing a warning's severity bumps the major
 // version. A new field, op, enum value or warning code bumps the minor
@@ -20,6 +20,27 @@
 // supported. The shape goldens in testdata/goldens/shapes pin the names
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
+//
+// Changes in 2.4.0 (additive, minor; the Industry UX lane, plan 2026-12-11 E1
+// to E3):
+//   - NodeDecision.buyQuantity splits a built node: of the units the stock and
+//     WIP leave, that many are bought and the rest is produced
+//     (ceil((left-buyQuantity)/unitsPerRun) runs, the children demanded for
+//     those runs). 0 is no split; a value at or above what is left buys the
+//     whole node (jobs none, runs 0). It is allowed with choice build or none,
+//     on a manufacturing (1) or reaction (11) key of a type with such a
+//     producer; it is refused (bad_request) with choice buy or stock, below 0
+//     or above maxQuantity, and on any other key. A node the policy or a pin
+//     buys is bought whole and the split is ignored.
+//   - PlanNode.bought is the units a split bought (omitted at 0).
+//   - PriceEntry.rest prices the shortfall of a short ladder (a second
+//     market) instead of the dearest order; it needs a non-empty ladder and
+//     does not nest (bad_request otherwise). The info warning price_rest_used
+//     names the quantity the rest priced; a rest that is itself short warns
+//     price_depth_short. An entry without rest, or a ladder that covers the
+//     quantity, prices exactly as before.
+//   - engineVersion is the only change to the bytes of a plan or track that
+//     sets neither buyQuantity nor rest.
 //
 // Changes in 2.3.0 (additive, minor; the engine23 lane, spec 18 C19). The
 // Track field docs are on the types in track.go; only the list is here.

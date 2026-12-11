@@ -40,6 +40,12 @@ These are the values of the first published module, rebuilt on 2026-12-07 with g
 | `packSha256` | `fdeccb1b8142ff3128db51312728694663b2cc4184084569c42269131caec3ed` |
 | `moduleSha256` | `73c13b6baa7e50bcf160082e1c96b1524c8dd7de0ef47870614ed93b0f9cc7cb` (7,829,513 bytes) |
 
+Engine 2.4.0 (`buyQuantity`, `rest`) is source only until a module is rebuilt from it; the desktop re-pin adds its `dataCommitFull`, `packSha256` and `moduleSha256` here.
+
+| Engine in source | Module built from it |
+|---|---|
+| 2.4.0 | not yet |
+
 `wasm_exec.js` in the archive is the Go toolchain's `lib/wasm/wasm_exec.js` of the same Go version. MANIFEST.json gives its sha256 as `wasmExecSha256`.
 
 EVE Online and all related materials are the property of Fenris Creations. EVE-Cyno is not affiliated with Fenris Creations.

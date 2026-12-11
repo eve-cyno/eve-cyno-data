@@ -1,9 +1,9 @@
 {
   "zeroProgress": {
-    "engineVersion": "2.3.0",
+    "engineVersion": "2.4.0",
     "rev": 1,
     "plan": {
-      "engineVersion": "2.3.0",
+      "engineVersion": "2.4.0",
       "sdeBuild": "3682781_20261110",
       "packSha256": "fdeccb1b8142ff3128db51312728694663b2cc4184084569c42269131caec3ed",
       "rules": {
@@ -13193,7 +13193,7 @@
         "liveRuns": 0
       }
     ],
-    "engineVersion": "2.3.0",
+    "engineVersion": "2.4.0",
     "insideJobs": [],
     "jobs": [
       {
