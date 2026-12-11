@@ -191,11 +191,16 @@ func TestSplitIgnoredWhenTheNodeIsBought(t *testing.T) {
 // A parent's BuildCost counts the b units: 1002 takes 1001 at its chosen
 // cost, and the split node's BuildCost carries the bought units.
 func TestSplitParentBuildCostCountsTheBoughtUnits(t *testing.T) {
+	whole := splitPrice(t, 110_000, 0)
 	split := splitPrice(t, 110_000, 1)
-	n := nodeOf(t, split, 1001)
-	parent := nodeOf(t, split, 1002)
-	require.NotNil(t, parent.BuildCost)
-	require.Greater(t, *parent.BuildCost, *n.BuildCost, "the parent takes the node's build cost, b units included")
+	n0, n1 := nodeOf(t, whole, 1001), nodeOf(t, split, 1001)
+	p0, p1 := nodeOf(t, whole, 1002), nodeOf(t, split, 1002)
+	require.NotNil(t, p0.BuildCost)
+	require.NotNil(t, p1.BuildCost)
+	require.Equal(t, ptr(int64(205_001)), n0.BuildCost)
+	require.Equal(t, ptr(int64(212_500)), n1.BuildCost, "110,000 for the bought unit + 102,500 for the built one")
+	require.Equal(t, int64(7_499), *n1.BuildCost-*n0.BuildCost)
+	require.Equal(t, *n1.BuildCost-*n0.BuildCost, *p1.BuildCost-*p0.BuildCost, "the parent takes the b units through its child")
 }
 
 // A blocked split node keeps no buy: the rollback restores nothing of the
