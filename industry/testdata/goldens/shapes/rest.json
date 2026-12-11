@@ -1,0 +1,193 @@
+{
+  "engineVersion": "2.3.0",
+  "sdeBuild": "mini",
+  "packSha256": "a65ca2f3b8e39e54acd630fd79886c5f167d5842d8e0832c581e2bd4bf24df62",
+  "rules": {
+    "tie": "HalfUp",
+    "timeRounding": "ceil",
+    "thirtyDay": "oneRunMoreThanFits",
+    "maxJobsPerNode": 100000,
+    "maxDemand": 1000000000000000
+  },
+  "targets": [
+    {
+      "typeId": 1001,
+      "quantity": 100
+    }
+  ],
+  "nodes": [
+    {
+      "key": "1001:1",
+      "activity": 1,
+      "typeId": 1001,
+      "name": "Mini Product",
+      "groupId": 100,
+      "categoryId": 10,
+      "kind": "manufacturing",
+      "stage": "hull-assembly",
+      "depth": 0,
+      "demand": 100,
+      "runs": 100,
+      "unitsPerRun": 1,
+      "produced": 100,
+      "surplus": 0,
+      "jobIds": [
+        "1001:1:1"
+      ],
+      "me": 0,
+      "te": 0
+    },
+    {
+      "key": "3001:0",
+      "activity": 0,
+      "typeId": 3001,
+      "name": "Material A",
+      "groupId": 200,
+      "categoryId": 4,
+      "kind": "leaf",
+      "depth": 1,
+      "demand": 10000,
+      "runs": 0,
+      "unitsPerRun": 0,
+      "produced": 0,
+      "surplus": 0,
+      "jobIds": [],
+      "buyCost": 1065000
+    }
+  ],
+  "jobs": [
+    {
+      "id": "1001:1:1",
+      "typeId": 1001,
+      "activity": 1,
+      "blueprintTypeId": 2001,
+      "runs": 100,
+      "me": 0,
+      "te": 0,
+      "inputs": [
+        {
+          "typeId": 3001,
+          "quantity": 10000
+        }
+      ],
+      "outputs": [
+        {
+          "typeId": 1001,
+          "quantity": 100
+        }
+      ],
+      "material": {
+        "me": 0,
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "time": {
+        "te": 0,
+        "skillsE4": [
+          10000
+        ],
+        "structureE4": 10000,
+        "securityE4": 10000,
+        "rigs": [],
+        "rigOverlap": "multiply",
+        "rigFactorsE10": []
+      },
+      "seconds": 60000,
+      "facility": "manufacturing",
+      "needs": [],
+      "start": 0,
+      "end": 60000
+    }
+  ],
+  "buyList": [
+    {
+      "typeId": 3001,
+      "quantity": 10000,
+      "cost": 1065000
+    }
+  ],
+  "surplus": [],
+  "haulList": [],
+  "totals": {
+    "jobs": 1,
+    "manufacturingRuns": 100,
+    "reactionRuns": 0,
+    "schematicCycles": 0,
+    "inventionAttempts": 0,
+    "incomplete": false,
+    "cost": {
+      "buy": 1065000,
+      "fees": 0,
+      "total": 1065000,
+      "perUnit": [
+        {
+          "typeId": 1001,
+          "quantity": 100,
+          "cost": 10650
+        }
+      ]
+    }
+  },
+  "warnings": [
+    {
+      "code": "price_rest_used",
+      "typeId": 3001,
+      "detail": "the order depth holds 7500 of 10000; the other 2500 are priced by the rest price",
+      "severity": "info"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "material_tie: round(x, 2) in the material rule uses HalfUp",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "research_table: research time is base time x (table[to] - table[from]) / table[1], table [105 250 595]; source: UNVERIFIED test",
+      "severity": "warn"
+    },
+    {
+      "code": "rule_unverified",
+      "detail": "time_rounding: job seconds round ceil",
+      "severity": "warn"
+    }
+  ],
+  "suggestions": [
+    {
+      "kind": "me_research",
+      "blueprintTypeId": 2001,
+      "activity": 4,
+      "source": "assumed",
+      "fromLevel": 0,
+      "toLevel": 3,
+      "seconds": 23800,
+      "materialSaved": [
+        {
+          "typeId": 3001,
+          "quantity": 300
+        }
+      ]
+    }
+  ],
+  "makespan": 60000,
+  "criticalPath": [
+    "1001:1:1"
+  ],
+  "slotLoad": {
+    "manufacturing": [
+      {
+        "time": 0,
+        "running": 1
+      },
+      {
+        "time": 60000,
+        "running": 0
+      }
+    ]
+  },
+  "slotPeak": {
+    "manufacturing": 1
+  }
+}

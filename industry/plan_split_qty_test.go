@@ -3,6 +3,9 @@ package industry
 import (
 	"encoding/json"
 	"errors"
+	"flag"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -277,4 +280,40 @@ func TestRestIsCopiedDeep(t *testing.T) {
 	out[3001].Rest.Unit = 77
 	require.Equal(t, int64(2), in[3001].Rest.Ladder[0].Qty)
 	require.Equal(t, int64(2), in[3001].Rest.Unit)
+}
+
+// goldenPlan compares the JSON of a plan with testdata/goldens/shapes/<name>;
+// -update rewrites it.
+func goldenPlan(t *testing.T, name string, r *PlanResult) {
+	t.Helper()
+	got, err := json.MarshalIndent(r, "", "  ")
+	require.NoError(t, err)
+	got = append(got, '\n')
+	path := filepath.Join("testdata/goldens/shapes", name)
+	// The -update flag belongs to the external shapes test.
+	if f := flag.Lookup("update"); f != nil && f.Value.String() == "true" {
+		require.NoError(t, os.WriteFile(path, got, 0o644))
+		return
+	}
+	want, err := os.ReadFile(path)
+	require.NoError(t, err, "missing %s: run with -update", path)
+	require.Equal(t, string(want), string(got), "%s changed", name)
+}
+
+// The reaction split of TestSplitReaction as a frozen plan: 100 of the 300
+// reaction units bought, one run built.
+func TestSplitReactionGolden(t *testing.T) {
+	r := splitReactPlan(t, map[NodeKey]NodeDecision{{1101, 11}: {Choice: ChoiceBuild, BuyQuantity: 100}})
+	goldenPlan(t, "split_reaction.json", r)
+}
+
+// The rest case of TestRestPricesTheShortfall as a frozen plan.
+func TestRestGolden(t *testing.T) {
+	d := costPack(t, 100)
+	hub := &PriceEntry{Unit: 120, Ladder: []PriceStep{{Price: 120, Qty: 1000, OrderID: 1}, {Price: 130, Qty: 5000, OrderID: 2}}}
+	snap := Snapshots{Prices: map[int32]PriceEntry{
+		3001: {Unit: 100, Ladder: []PriceStep{{Price: 100, Qty: 7500, OrderID: 9}}, Rest: hub}}}
+	r, err := Plan(d, miniInput(Target{1001, 100}), snap)
+	require.NoError(t, err)
+	goldenPlan(t, "rest.json", r)
 }
