@@ -112,6 +112,11 @@ func copyPrices(s map[int32]PriceEntry) map[int32]PriceEntry {
 	for _, typ := range sortedMapKeys(s) {
 		e := s[typ]
 		e.Ladder = slices.Clone(e.Ladder)
+		if e.Rest != nil {
+			r := *e.Rest
+			r.Ladder = slices.Clone(r.Ladder)
+			e.Rest = &r
+		}
 		out[typ] = e
 	}
 	return out

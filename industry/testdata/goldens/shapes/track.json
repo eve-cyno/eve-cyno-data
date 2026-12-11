@@ -15,7 +15,8 @@
           "1:1": {
             "choice": "s",
             "decidedBy": "s",
-            "pinned": true
+            "pinned": true,
+            "buyQuantity": -1099511627776
           }
         },
         "me": -1099511627776,
@@ -214,7 +215,42 @@
                 "orderId": -1099511627776
               }
             ],
-            "source": "s"
+            "source": "s",
+            "rest": {
+              "unit": -1099511627776,
+              "ladder": [
+                {
+                  "price": -1099511627776,
+                  "qty": -1099511627776,
+                  "orderId": -1099511627776
+                }
+              ],
+              "source": "s",
+              "rest": {
+                "unit": -1099511627776,
+                "ladder": [
+                  {
+                    "price": -1099511627776,
+                    "qty": -1099511627776,
+                    "orderId": -1099511627776
+                  }
+                ],
+                "source": "s",
+                "rest": {
+                  "unit": -1099511627776,
+                  "ladder": [
+                    {
+                      "price": 0,
+                      "qty": 0
+                    }
+                  ],
+                  "source": "s",
+                  "rest": {
+                    "unit": 0
+                  }
+                }
+              }
+            }
           }
         },
         "adjustedPrices": {
@@ -449,6 +485,7 @@
             "stock": -1099511627776,
             "wip": -1099511627776,
             "runs": -1099511627776,
+            "bought": -1099511627776,
             "unitsPerRun": -1099511627776,
             "produced": -1099511627776,
             "surplus": -1099511627776,

@@ -65,12 +65,15 @@ type PlanNode struct {
 	Kind       NodeKind `json:"kind"`
 	// Stage is the node's C8 stage (stageNames); "" when it has none
 	// (new in 2.2.0). The engine is the only source of stages (stageOf).
-	Stage       string   `json:"stage,omitempty"`
-	Depth       int      `json:"depth"`
-	Demand      int64    `json:"demand"`
-	Stock       int64    `json:"stock,omitempty"`
-	WIP         int64    `json:"wip,omitempty"`
-	Runs        int64    `json:"runs"`
+	Stage  string `json:"stage,omitempty"`
+	Depth  int    `json:"depth"`
+	Demand int64  `json:"demand"`
+	Stock  int64  `json:"stock,omitempty"`
+	WIP    int64  `json:"wip,omitempty"`
+	Runs   int64  `json:"runs"`
+	// Bought is the units of a built node the plan buys under a split
+	// (NodeDecision.BuyQuantity, new in 2.4.0); 0 and omitted otherwise.
+	Bought      int64    `json:"bought,omitempty"`
 	UnitsPerRun int64    `json:"unitsPerRun"`
 	Produced    int64    `json:"produced"`
 	Surplus     int64    `json:"surplus"`
@@ -556,6 +559,7 @@ var warningSeverity = map[string]string{
 	"rig_filter_excludes": SeverityWarn,
 	"price_top_of_book":   SeverityWarn,
 	"price_depth_short":   SeverityWarn,
+	"price_rest_used":     SeverityInfo,
 	"fee_rule_unverified": SeverityWarn,
 	"tax_capped":          SeverityWarn,
 	"cheapest_unstable":   SeverityWarn,

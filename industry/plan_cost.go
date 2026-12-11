@@ -109,13 +109,17 @@ func (p *planner) buyCosts() int64 {
 			p.res.Totals.Incomplete = true
 			continue
 		}
-		v, short, ok := pricedCost(e, it.Quantity)
+		v, short, rest, ok := pricedCostRest(e, it.Quantity)
 		if !ok {
 			p.warns.add("int64_overflow", it.TypeID, "", "the cost of the item does not fit int64; it is left out of the cost")
 			p.res.Totals.Incomplete = true
 			continue
 		}
 		p.priceWarns(it.TypeID, e, short)
+		if rest > 0 {
+			p.warns.add("price_rest_used", it.TypeID, "", fmt.Sprintf("the order depth holds %d of %d; the other %d are priced by the rest price",
+				it.Quantity-rest, it.Quantity, rest))
+		}
 		s, ok := addChecked(sum, v)
 		if !ok {
 			p.warns.add("int64_overflow", it.TypeID, "", "the buy total does not fit int64; the item is left out of the cost")
@@ -150,6 +154,40 @@ func (p *planner) priceWarns(typeID int32, e PriceEntry, short bool) {
 // last (dearest) order's price and short is true. Without a ladder every
 // unit costs Unit. ok is false on int64 overflow.
 func pricedCost(e PriceEntry, qty int64) (cost int64, short, ok bool) {
+	cost, short, _, ok = pricedCostRest(e, qty)
+	return cost, short, ok
+}
+
+// pricedCostRest is pricedCost that also reports rest, the units the ladder
+// lacked that e.Rest priced. With a Rest, a short ladder prices its shortfall
+// by the rest (itself walked like a ladder, short when it too runs out)
+// instead of at the dearest order. Without a Rest, or with a ladder that
+// covers qty, it is exactly pricedCost.
+func pricedCostRest(e PriceEntry, qty int64) (cost int64, short bool, rest int64, ok bool) {
+	if e.Rest != nil && len(e.Ladder) > 0 {
+		var have int64
+		for _, s := range e.Ladder {
+			if have += s.Qty; have >= qty {
+				break
+			}
+		}
+		if have < qty {
+			own := e
+			own.Rest = nil
+			c1, _, ok1 := pricedCost(own, have)
+			c2, short2, ok2 := pricedCost(*e.Rest, qty-have)
+			if !ok1 || !ok2 {
+				return 0, false, 0, false
+			}
+			c, ok := addChecked(c1, c2)
+			return c, short2, qty - have, ok
+		}
+	}
+	cost, short, ok = pricedCostOne(e, qty)
+	return cost, short, 0, ok
+}
+
+func pricedCostOne(e PriceEntry, qty int64) (cost int64, short, ok bool) {
 	if len(e.Ladder) == 0 {
 		v, ok := mulChecked(e.Unit, qty)
 		return v, false, ok

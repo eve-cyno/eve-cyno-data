@@ -1,6 +1,7 @@
 package industry
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -62,6 +63,12 @@ type PriceEntry struct {
 	Unit   int64       `json:"unit"`
 	Ladder []PriceStep `json:"ladder,omitempty"`
 	Source string      `json:"source,omitempty"`
+	// Rest prices what the Ladder lacks: when the ladder holds fewer units
+	// than are bought, the shortfall is priced by Rest (a second market, say
+	// the hub) instead of at the dearest order, and the plan warns
+	// price_rest_used. Allowed only with a non-empty Ladder and not nested;
+	// absent, the pricing is unchanged (new in 2.4.0).
+	Rest *PriceEntry `json:"rest,omitempty"`
 }
 
 // PriceStep is one sell order: Qty units at Price (hundredths of ISK).
@@ -226,26 +233,46 @@ func validateSnap(snap Snapshots) error {
 	return validatePrices(snap)
 }
 
+// validatePriceEntry checks the unit, source and ladder of one price entry
+// (not its Rest).
+func validatePriceEntry(path string, e PriceEntry) error {
+	if e.Unit < 0 || e.Unit > maxISK {
+		return badf("%s.unit out of range 0..%d", path, int64(maxISK))
+	}
+	switch e.Source {
+	case "", "depth", "top", "own":
+	default:
+		return badf("%s.source is none of depth, top, own", path)
+	}
+	if len(e.Ladder) > maxLadderSteps {
+		return badf("%s.ladder: %d steps, at most %d", path, len(e.Ladder), maxLadderSteps)
+	}
+	for i, s := range e.Ladder {
+		if s.Price < 1 || s.Price > maxISK || s.Qty < 1 || s.Qty > maxDemand {
+			return badf("%s.ladder[%d] price or qty out of range 1..%d, 1..%d",
+				path, i, int64(maxISK), int64(maxDemand))
+		}
+	}
+	return nil
+}
+
 // validatePrices checks the shape of the price, adjusted price and index
 // snapshots.
 func validatePrices(snap Snapshots) error {
 	for _, typ := range sortedMapKeys(snap.Prices) {
 		e := snap.Prices[typ]
-		if e.Unit < 0 || e.Unit > maxISK {
-			return badf("snapshots.prices[%d].unit out of range 0..%d", typ, int64(maxISK))
+		if err := validatePriceEntry(fmt.Sprintf("snapshots.prices[%d]", typ), e); err != nil {
+			return err
 		}
-		switch e.Source {
-		case "", "depth", "top", "own":
-		default:
-			return badf("snapshots.prices[%d].source is none of depth, top, own", typ)
-		}
-		if len(e.Ladder) > maxLadderSteps {
-			return badf("snapshots.prices[%d].ladder: %d steps, at most %d", typ, len(e.Ladder), maxLadderSteps)
-		}
-		for i, s := range e.Ladder {
-			if s.Price < 1 || s.Price > maxISK || s.Qty < 1 || s.Qty > maxDemand {
-				return badf("snapshots.prices[%d].ladder[%d] price or qty out of range 1..%d, 1..%d",
-					typ, i, int64(maxISK), int64(maxDemand))
+		if e.Rest != nil {
+			if len(e.Ladder) == 0 {
+				return badf("snapshots.prices[%d].rest needs a ladder to be short of", typ)
+			}
+			if e.Rest.Rest != nil {
+				return badf("snapshots.prices[%d].rest.rest: a rest does not nest", typ)
+			}
+			if err := validatePriceEntry(fmt.Sprintf("snapshots.prices[%d].rest", typ), *e.Rest); err != nil {
+				return err
 			}
 		}
 	}

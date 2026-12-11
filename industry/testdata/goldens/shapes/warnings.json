@@ -46,6 +46,7 @@
   "pin_target_unknown": "warn",
   "price_depth_short": "warn",
   "price_missing": "blocking",
+  "price_rest_used": "info",
   "price_top_of_book": "warn",
   "product_pick_default": "warn",
   "product_type_unknown": "warn",

@@ -121,6 +121,13 @@ type NodeDecision struct {
 	Choice    Choice `json:"choice,omitempty"`
 	DecidedBy string `json:"decidedBy,omitempty"`
 	Pinned    bool   `json:"pinned,omitempty"`
+	// BuyQuantity splits a node that is built: that many units of what the
+	// stock and WIP leave are bought, and only the rest is produced
+	// (ceil((left-BuyQuantity)/unitsPerRun) runs). 0 is no split; a value at
+	// or above what is left buys the whole node. Allowed with choice build or
+	// none, on a manufacturing (1) or reaction (11) key of a producible type
+	// (new in 2.4.0).
+	BuyQuantity int64 `json:"buyQuantity,omitempty"`
 }
 
 // BlueprintInput is the ME and TE the plan uses for a blueprint: the assumed
@@ -294,6 +301,17 @@ func validate(in PlanInput) error {
 		default:
 			return badf("decisions[%d:%d].decidedBy is none of user, default, assist", k.Type, k.Activity)
 		}
+		if dc.BuyQuantity < 0 || dc.BuyQuantity > maxQuantity {
+			return badf("decisions[%d:%d].buyQuantity out of range 0..%d", k.Type, k.Activity, int64(maxQuantity))
+		}
+		if dc.BuyQuantity > 0 {
+			if dc.Choice == ChoiceBuy || dc.Choice == ChoiceStock {
+				return badf("decisions[%d:%d].buyQuantity needs choice build or none", k.Type, k.Activity)
+			}
+			if k.Activity != 1 && k.Activity != 11 {
+				return badf("decisions[%d:%d].buyQuantity needs a manufacturing (1) or reaction (11) key", k.Type, k.Activity)
+			}
+		}
 	}
 	if err := validateFrozen(in.Frozen); err != nil {
 		return err
@@ -419,6 +437,11 @@ func validateData(d *Data, in PlanInput) error {
 			return fmt.Errorf("%w: %w: targets[%d].typeId", ErrBadInput, ErrUnknownType, i)
 		}
 	}
+	for _, k := range sortedNodeKeys(in.Decisions) {
+		if in.Decisions[k].BuyQuantity > 0 && !producibleAs(d, k) {
+			return badf("decisions[%d:%d].buyQuantity: the type has no such producer", k.Type, k.Activity)
+		}
+	}
 	id := in.Invention.DecryptorTypeID
 	if id == 0 || !in.Invention.Enabled {
 		return nil
@@ -429,6 +452,21 @@ func validateData(d *Data, in PlanInput) error {
 		}
 	}
 	return badf("invention.decryptorTypeId is not an invention decryptor")
+}
+
+// producibleAs reports whether the pack has a manufacturing (activity 1) or
+// reaction (activity 11) producer for the type of key k.
+func producibleAs(d *Data, k NodeKey) bool {
+	want := ProducerManufacturing
+	if k.Activity == 11 {
+		want = ProducerReaction
+	}
+	for _, pr := range d.Producers(k.Type) {
+		if pr.Kind == want {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeTargets merges duplicate targets and sorts them by type id.

@@ -275,6 +275,13 @@ func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem, left int64) *block
 			p.buyAdd(PlanQty{gn.TypeID, left})
 		}
 	case KindManufacturing, KindReaction:
+		// A split (NodeDecision.BuyQuantity) buys part of what is left and
+		// produces the rest.
+		if b := min(p.in.Decisions[gn.Key()].BuyQuantity, left); b > 0 {
+			p.buyAdd(PlanQty{gn.TypeID, b})
+			pn.Bought = b
+			left -= b
+		}
 		return p.produce(gn, pn, left)
 	case KindSchematic:
 		return p.schematic(gn, pn, left)
