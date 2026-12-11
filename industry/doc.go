@@ -30,14 +30,24 @@
 //     whole node (jobs none, runs 0). It is allowed with choice build or none,
 //     on a manufacturing (1) or reaction (11) key of a type with such a
 //     producer; it is refused (bad_request) with choice buy or stock, below 0
-//     or above maxQuantity, and on any other key. A node the policy or a pin
-//     buys is bought whole and the split is ignored.
+//     or above maxQuantity, and on any other key. A buy decision lands only
+//     when the node's production succeeds: a blocked node (job_limit) keeps
+//     no buy and bought 0.
+//   - Costs of a split node: its BuildCost is the market price of the bought
+//     units plus the build of the rest (fees and inputs), so it compares with
+//     its BuyCost, the price of everything left. The cheapest policy
+//     compares those two. A node the policy or a pin buys is bought whole and
+//     the split is ignored for every reported cost: nothing of it reaches
+//     BuildCost, BuyCost, a parent's cost or cheapest_unstable. Under
+//     cheapest, a bought leaf reports the BuildCost of the split alternative
+//     cheapest compared.
 //   - PlanNode.bought is the units a split bought (omitted at 0).
 //   - PriceEntry.rest prices the shortfall of a short ladder (a second
 //     market) instead of the dearest order; it needs a non-empty ladder and
 //     does not nest (bad_request otherwise). The info warning price_rest_used
 //     names the quantity the rest priced; a rest that is itself short warns
-//     price_depth_short. An entry without rest, or a ladder that covers the
+//     price_depth_short, a rest without a ladder price_top_of_book. A rest
+//     must price something (a ladder or a unit above 0). An entry without rest, or a ladder that covers the
 //     quantity, prices exactly as before.
 //   - engineVersion is the only change to the bytes of a plan or track that
 //     sets neither buyQuantity nor rest.

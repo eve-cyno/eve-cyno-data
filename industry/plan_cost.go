@@ -117,6 +117,9 @@ func (p *planner) buyCosts() int64 {
 		}
 		p.priceWarns(it.TypeID, e, short)
 		if rest > 0 {
+			if e.Rest != nil && len(e.Rest.Ladder) == 0 {
+				p.warns.add("price_top_of_book", it.TypeID, "", "no order depth for the rest price; its units are priced at the best price")
+			}
 			p.warns.add("price_rest_used", it.TypeID, "", fmt.Sprintf("the order depth holds %d of %d; the other %d are priced by the rest price",
 				it.Quantity-rest, it.Quantity, rest))
 		}

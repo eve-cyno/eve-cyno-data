@@ -196,6 +196,22 @@ func (p *planner) nodeBuildCost(i int, jobAt map[string]int) *int64 {
 	if !ok {
 		return nil
 	}
+	if n.Bought > 0 {
+		// A split node's build cost is comparable to its BuyCost: the units
+		// it buys at their market price plus the build of the rest.
+		e, has := p.snap.Prices[n.TypeID]
+		if !has || !hasPrice(e) {
+			return nil
+		}
+		v, _, ok := pricedCost(e, n.Bought)
+		if ok {
+			sum, ok = addChecked(sum, v)
+		}
+		if !ok {
+			p.nodeOverflow(n, "the units a split node buys")
+			return nil
+		}
+	}
 	// One share per input node: the takes of the node summed by input, in
 	// node order.
 	by := map[int]int64{}

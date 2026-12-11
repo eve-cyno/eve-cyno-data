@@ -120,34 +120,98 @@ func TestSplitReaction(t *testing.T) {
 	require.Equal(t, int64(0), n.Surplus, "200 made for the 200 left")
 }
 
-// A node a pin, an assist or the policy buys is bought whole: the split only
-// divides a build, and nothing warns.
-func TestSplitIgnoredWhenTheNodeIsBought(t *testing.T) {
-	buy := splitChainPlan(t, 5, map[NodeKey]NodeDecision{key1001: {Pinned: true, DecidedBy: "assist"}}, Snapshots{})
-	in := miniInput(Target{1002, 5})
-	in.DefaultPolicy = PolicyBuy
-	in.Decisions = map[NodeKey]NodeDecision{key1001: {Pinned: true, DecidedBy: "assist", BuyQuantity: 4}}
-	r, err := Plan(chainPack(t), in, Snapshots{})
-	require.NoError(t, err)
-	in.Decisions = map[NodeKey]NodeDecision{key1001: {Pinned: true, DecidedBy: "assist"}}
-	want, err := Plan(chainPack(t), in, Snapshots{})
-	require.NoError(t, err)
-	require.Equal(t, asJSON(t, want), asJSON(t, r))
-	require.Equal(t, int64(10), buyOf(r.BuyList, 1001))
-	require.Empty(t, warnCodes(r, "input_not_used"))
-	_ = buy
+// splitPrice plans the cheapest hand tree (1002 takes 2 x 1001) with 1001 at a
+// flat unit price and a split of b units on 1001.
+func splitPrice(t *testing.T, unit int64, b int64, mod ...func(*Snapshots, *PlanInput)) *PlanResult {
+	t.Helper()
+	return cheapPlan(t, PriceEntry{Unit: unit}, append([]func(*Snapshots, *PlanInput){func(_ *Snapshots, in *PlanInput) {
+		if b > 0 {
+			in.Decisions = map[NodeKey]NodeDecision{key1001: {BuyQuantity: b}}
+		}
+	}}, mod...)...)
 }
 
-// The cheapest policy plans in two passes; a split node keeps its split.
-func TestSplitUnderCheapestPolicy(t *testing.T) {
-	in := miniInput(Target{1002, 5})
-	in.DefaultPolicy = PolicyCheapest
-	in.Decisions = map[NodeKey]NodeDecision{key1001: {Choice: ChoiceBuild, BuyQuantity: 4}}
+// A split node's BuildCost is the priced b units plus the build of the rest,
+// so it compares with BuyCost over the full left. At 80,000 a unit buying both
+// (160,000) beats 80,000 + one built unit (about 182,500): cheapest buys the
+// node whole. At 110,000 the split (about 212,500) beats buying both (220,000)
+// and the node keeps its split.
+func TestSplitUnderCheapestPicksTheCheaperPlan(t *testing.T) {
+	cheap := splitPrice(t, 80_000, 1)
+	require.Empty(t, jobsOf(cheap, 1001), "buying both is cheaper than the split")
+	require.Equal(t, int64(2), buyOf(cheap.BuyList, 1001))
+	require.Equal(t, int64(0), nodeOf(t, cheap, 1001).Bought)
+	whole := splitPrice(t, 80_000, 0)
+	require.Equal(t, asJSON(t, whole.BuyList), asJSON(t, cheap.BuyList), "the same plan as buying without a split")
+	require.Equal(t, asJSON(t, whole.Jobs), asJSON(t, cheap.Jobs))
+	// The bought leaf reports the build cost of the alternative cheapest
+	// compared: 80,000 for the bought unit plus one built unit.
+	require.Equal(t, ptr(int64(182_500)), nodeOf(t, cheap, 1001).BuildCost)
+	require.Equal(t, ptr(int64(160_000)), nodeOf(t, cheap, 1001).BuyCost)
+
+	dear := splitPrice(t, 110_000, 1)
+	n := nodeOf(t, dear, 1001)
+	require.Equal(t, int64(1), n.Bought)
+	require.Equal(t, int64(1), n.Runs)
+	require.Equal(t, int64(1), buyOf(dear.BuyList, 1001))
+	require.Len(t, jobsOf(dear, 1001), 1)
+	require.NotNil(t, n.BuildCost)
+	require.NotNil(t, n.BuyCost)
+	require.Equal(t, int64(220_000), *n.BuyCost)
+	require.Less(t, *n.BuildCost, *n.BuyCost)
+	require.Greater(t, *n.BuildCost, int64(110_000), "the b units are in BuildCost")
+}
+
+// Under the buy policy the node is bought whole, so the split changes no
+// reported cost: not the node's, not the parent's, not the totals.
+func TestSplitPolicyBuyCostsUnchanged(t *testing.T) {
+	buy := func(_ *Snapshots, in *PlanInput) { in.DefaultPolicy = PolicyBuy }
+	with := splitPrice(t, 80_000, 1, buy)
+	without := splitPrice(t, 80_000, 0, buy)
+	require.Equal(t, asJSON(t, without), asJSON(t, with))
+	require.Equal(t, int64(2), buyOf(with.BuyList, 1001))
+	require.Empty(t, warnCodes(with, "cheapest_unstable"))
+}
+
+// A pin or an assist buys the node whole and ignores the split, silently.
+func TestSplitIgnoredWhenTheNodeIsBought(t *testing.T) {
+	pin := func(b int64) func(*Snapshots, *PlanInput) {
+		return func(_ *Snapshots, in *PlanInput) {
+			in.DefaultPolicy = PolicyBuy
+			in.Decisions = map[NodeKey]NodeDecision{key1001: {Pinned: true, DecidedBy: "assist", BuyQuantity: b}}
+		}
+	}
+	r := splitPrice(t, 80_000, 0, pin(1))
+	want := splitPrice(t, 80_000, 0, pin(0))
+	require.Equal(t, asJSON(t, want), asJSON(t, r))
+	require.Equal(t, int64(2), buyOf(r.BuyList, 1001))
+	require.Empty(t, warnCodes(r, "input_not_used"))
+}
+
+// A parent's BuildCost counts the b units: 1002 takes 1001 at its chosen
+// cost, and the split node's BuildCost carries the bought units.
+func TestSplitParentBuildCostCountsTheBoughtUnits(t *testing.T) {
+	split := splitPrice(t, 110_000, 1)
+	n := nodeOf(t, split, 1001)
+	parent := nodeOf(t, split, 1002)
+	require.NotNil(t, parent.BuildCost)
+	require.Greater(t, *parent.BuildCost, *n.BuildCost, "the parent takes the node's build cost, b units included")
+}
+
+// A blocked split node keeps no buy: the rollback restores nothing of the
+// buy list, so the node buys only after its production succeeded.
+func TestSplitBlockedNodeBuysNothing(t *testing.T) {
+	in := miniInput(Target{1001, 1_000_000_000_000})
+	in.Split = SplitPolicy{MaxProductionLimit: true}
+	in.Decisions = map[NodeKey]NodeDecision{key1001: {BuyQuantity: 5}}
 	r, err := Plan(chainPack(t), in, Snapshots{})
 	require.NoError(t, err)
-	n := nodeOf(t, r, 1001)
-	require.Equal(t, int64(4), n.Bought)
-	require.Equal(t, int64(6), n.Runs)
+	require.NotEmpty(t, warnCodes(r, "job_limit"))
+	require.Equal(t, int64(-1), buyOf(r.BuyList, 1001))
+	require.Empty(t, r.BuyList)
+	for _, n := range r.Nodes {
+		require.Equal(t, int64(0), n.Bought)
+	}
 }
 
 func TestSplitRefusals(t *testing.T) {
@@ -162,14 +226,10 @@ func TestSplitRefusals(t *testing.T) {
 		{"over maxQuantity", key1001, NodeDecision{Choice: ChoiceBuild, BuyQuantity: maxQuantity + 1}},
 		{"raw material", NodeKey{3001, 1}, NodeDecision{Choice: ChoiceBuild, BuyQuantity: 2}},
 		{"planetary key", NodeKey{1201, 0}, NodeDecision{Choice: ChoiceBuild, BuyQuantity: 2}},
-		{"research key", key1001, NodeDecision{}},
 		{"wrong activity", NodeKey{1001, 11}, NodeDecision{Choice: ChoiceBuild, BuyQuantity: 2}},
 		{"unknown type", NodeKey{999999, 1}, NodeDecision{BuyQuantity: 2}},
 	}
 	for _, c := range cases {
-		if c.name == "research key" {
-			continue
-		}
 		t.Run(c.name, func(t *testing.T) {
 			in := miniInput(Target{1002, 5})
 			in.Decisions = map[NodeKey]NodeDecision{c.key: c.dec}
@@ -254,6 +314,7 @@ func TestRestRefusals(t *testing.T) {
 	cases := map[string]PriceEntry{
 		"nested rest":         {Unit: 100, Ladder: ladder, Rest: &PriceEntry{Unit: 120, Ladder: ladder, Rest: hub}},
 		"rest without ladder": {Unit: 100, Rest: hub},
+		"rest prices nothing": {Unit: 100, Ladder: ladder, Rest: &PriceEntry{}},
 		"bad rest unit":       {Unit: 100, Ladder: ladder, Rest: &PriceEntry{Unit: -1}},
 		"bad rest source":     {Unit: 100, Ladder: ladder, Rest: &PriceEntry{Unit: 1, Source: "moon"}},
 		"bad rest step":       {Unit: 100, Ladder: ladder, Rest: &PriceEntry{Unit: 1, Ladder: []PriceStep{{Price: 0, Qty: 1}}}},
@@ -269,6 +330,17 @@ func TestRestRefusals(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"unit":1,"ladder":[{"price":1,"qty":1}],"rest":{"unit":2}}`), &e))
 	require.Equal(t, int64(2), e.Rest.Unit)
 	require.NotContains(t, asJSON(t, PriceEntry{Unit: 1}), "rest")
+}
+
+// A rest with no ladder is priced at one unit price: it warns, like an outer
+// entry with no ladder does.
+func TestRestWithoutLadderWarnsTopOfBook(t *testing.T) {
+	snap := Snapshots{Prices: map[int32]PriceEntry{
+		3001: {Unit: 100, Ladder: []PriceStep{{Price: 100, Qty: 7500, OrderID: 9}}, Rest: &PriceEntry{Unit: 120}}}}
+	r, err := Plan(costPack(t, 100), miniInput(Target{1001, 100}), snap)
+	require.NoError(t, err)
+	require.NotEmpty(t, warnCodes(r, "price_rest_used"))
+	require.NotEmpty(t, warnCodes(r, "price_top_of_book"))
 }
 
 // Track copies a price entry; a rest must not be shared with the caller's.

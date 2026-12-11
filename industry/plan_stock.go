@@ -268,6 +268,9 @@ func validatePrices(snap Snapshots) error {
 			if len(e.Ladder) == 0 {
 				return badf("snapshots.prices[%d].rest needs a ladder to be short of", typ)
 			}
+			if !hasPrice(*e.Rest) {
+				return badf("snapshots.prices[%d].rest prices nothing: it needs a unit above 0 or a ladder", typ)
+			}
 			if e.Rest.Rest != nil {
 				return badf("snapshots.prices[%d].rest.rest: a rest does not nest", typ)
 			}

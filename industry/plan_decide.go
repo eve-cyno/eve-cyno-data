@@ -277,12 +277,17 @@ func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem, left int64) *block
 	case KindManufacturing, KindReaction:
 		// A split (NodeDecision.BuyQuantity) buys part of what is left and
 		// produces the rest.
-		if b := min(p.in.Decisions[gn.Key()].BuyQuantity, left); b > 0 {
+		// The buy lands only when the production succeeds: a blocked node
+		// keeps nothing (decideNodes does not restore the buy list).
+		b := min(p.splitQty(gn), left)
+		if be := p.produce(gn, pn, left-b); be != nil {
+			return be
+		}
+		if b > 0 {
 			p.buyAdd(PlanQty{gn.TypeID, b})
 			pn.Bought = b
-			left -= b
 		}
-		return p.produce(gn, pn, left)
+		return nil
 	case KindSchematic:
 		return p.schematic(gn, pn, left)
 	case KindInvention:
@@ -291,6 +296,19 @@ func (p *planner) decideNode(gn GraphNode, pn *PlanNode, dem, left int64) *block
 		return p.copyRuns(gn, pn, left)
 	}
 	return nil
+}
+
+// splitQty is the NodeDecision.BuyQuantity a node applies: 0 for no split, and
+// 0 for a node that is bought whole. In pass 1 every node builds, so a node
+// its decision or the policy buys (not a cheapest candidate) ignores the
+// split there too: no reported cost of a bought node reads the split.
+func (p *planner) splitQty(gn GraphNode) int64 {
+	k := gn.Key()
+	b := p.in.Decisions[k].BuyQuantity
+	if b <= 0 || (p.dc != nil && p.dc.pass == 1 && p.dc.resolve(k).Choice != ChoiceBuild) {
+		return 0
+	}
+	return b
 }
 
 // runCap is the most runs one job of a node may carry. A node that would
