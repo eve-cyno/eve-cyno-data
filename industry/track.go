@@ -46,7 +46,7 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 		}
 	}
 	// The live schedule and each job's slack (T10).
-	sch, slack, crit, start := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now, states.Skipped)
+	sch, slack, crit, start := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now, states.Skipped, &in.Snapshots)
 	for i := range states.States {
 		states.States[i].Slack = slack[states.States[i].ID]
 		states.States[i].Critical = crit[states.States[i].ID]

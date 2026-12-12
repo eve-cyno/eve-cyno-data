@@ -30,6 +30,10 @@
 //     now is ready in 2 s (it was 1).
 //   - A facility with no structure (an NPC station) installs no rig, material,
 //     time or cost: a rig list there adds the warning rig_no_structure.
+//   - Track slack counts slot limits: for a character with a snapshots.slots
+//     entry (and its busyUntil) schedule.makespan, the critical path,
+//     jobs[].slack and critical, and the order of next follow them. A character
+//     with no entry has unlimited slots.
 //
 // Changes in 2.4.0 (additive, minor; the Industry UX lane, plan 2026-12-11 E1
 // to E3):

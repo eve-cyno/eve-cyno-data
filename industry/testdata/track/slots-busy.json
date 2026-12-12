@@ -1,0 +1,96 @@
+{
+  "input": {
+    "targets": [
+      {
+        "typeId": 1002,
+        "quantity": 20
+      }
+    ],
+    "pi": "planned",
+    "me": 0,
+    "te": 0,
+    "split": {
+      "maxProductionLimit": true,
+      "thirtyDays": false
+    },
+    "manufacturing": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": "high",
+      "placeId": 60003760
+    },
+    "reactions": {
+      "structureTypeId": 0,
+      "rigTypeIds": null,
+      "security": "null"
+    },
+    "skills": {
+      "industry": 0,
+      "advancedIndustry": 0,
+      "reactions": 0
+    },
+    "invention": {
+      "enabled": false,
+      "science1": 0,
+      "science2": 0,
+      "encryption": 0,
+      "decryptorTypeId": 0
+    },
+    "stockPlaces": [
+      60003760
+    ],
+    "assignmentUnit": {
+      "1002:1": {
+        "member": "m1",
+        "characterId": 90
+      }
+    }
+  },
+  "snapshots": {
+    "stock": {
+      "60003760": {
+        "3001": 100
+      }
+    },
+    "slots": {
+      "90": {
+        "manufacturing": 1,
+        "science": 0,
+        "reactions": 0
+      }
+    },
+    "busyUntil": {
+      "90": {
+        "manufacturing": [
+          5000
+        ]
+      }
+    }
+  },
+  "revision": {
+    "rev": 1,
+    "createdAt": 1000,
+    "basis": {
+      "claims": [
+        {
+          "typeId": 3001,
+          "place": 60003760,
+          "quantity": 100
+        }
+      ],
+      "frozen": {
+        "attempts": {},
+        "runCaps": {
+          "1002:1": [
+            10
+          ]
+        },
+        "blueprints": {}
+      }
+    }
+  },
+  "now": 10000,
+  "stockAsOf": 600,
+  "jobsAsOf": 0,
+  "options": {}
+}

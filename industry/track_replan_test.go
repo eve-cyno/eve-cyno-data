@@ -22,7 +22,8 @@ var replanFixtures = map[string]string{
 	"other-runs-feeds-stock": "mini-track.json", "drift": "mini-track.json",
 	"other-wip": "mini-track.json", "next-ready-later": "mini-track.json",
 	"next-partial": "mini-track.json", "next-buy-unused": "mini-track.json",
-	"next-order": "mini-track.json",
+	"next-order": "mini-track.json", "slots": "mini-track.json",
+	"slots-busy": "mini-track.json",
 }
 
 func runsByNode(jobs []PlanJob) map[string]int64 {

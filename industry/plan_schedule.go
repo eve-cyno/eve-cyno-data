@@ -86,6 +86,9 @@ type schedule struct {
 	overflow   []int // jobs whose start + seconds does not fit int64 (end saturated)
 	makespan   int64
 	critical   []int // job indexes, first job first
+	// slotPred is, by job, the job whose end freed the slot it took, or -1;
+	// nil when no job took a slot another job had freed.
+	slotPred []int
 }
 
 // jobKeyLess orders two jobs by type id, activity and ordinal (numbers), then

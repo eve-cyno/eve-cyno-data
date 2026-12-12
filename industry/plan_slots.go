@@ -331,6 +331,9 @@ func runSlots(jobs []PlanJob, ref, floor, startAfter, char []int64, pools map[po
 			top = heap.Pop(pl).(slotEntry)
 			st = max64(st, top.free)
 			slotPred[i] = top.job
+			if top.job >= 0 {
+				s.slotPred = slotPred
+			}
 		}
 		s.start[i] = st
 		e, ok := addChecked(st, jobs[i].Seconds)
