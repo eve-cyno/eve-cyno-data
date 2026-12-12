@@ -9,9 +9,9 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze (engine 2.4.0)
+// # Version and freeze (engine 2.5.0)
 //
-// EngineVersion is "2.4.0". It is in every PlanResult and InfoResult. The
+// EngineVersion is "2.5.0". It is in every PlanResult and InfoResult. The
 // names below are frozen: removing or renaming one, changing a JSON name or
 // tag or its meaning, or changing a warning's severity bumps the major
 // version. A new field, op, enum value or warning code bumps the minor
