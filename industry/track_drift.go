@@ -173,13 +173,14 @@ func (c *netCtx) driftStock() ([]int64, map[int64]map[int32]int64) {
 	return places, out
 }
 
-// readyIn is the seconds from now to a row's end, 0 for an ended row or one
-// with no end, at most maxReadyAt.
+// readyIn is the seconds from now to a row's end, rounded up (a row is never
+// ready before it ends), 0 for an ended row or one with no end, at most
+// maxReadyAt.
 func (c *netCtx) readyIn(r *TrackJob) int64 {
 	if r == nil || r.EndAt == nil || *r.EndAt <= c.in.Now {
 		return 0
 	}
-	return min((*r.EndAt-c.in.Now)/1000, maxReadyAt)
+	return min(ceilDiv64(*r.EndAt-c.in.Now, 1000), maxReadyAt)
 }
 
 // rowPlace is a row's output place: placeId, else the facility id, else def.

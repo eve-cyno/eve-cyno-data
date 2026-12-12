@@ -717,3 +717,18 @@ func TestTrackAssignmentUnitNotWarned(t *testing.T) {
 	}
 	require.Equal(t, []string{"reserve is accepted but not used yet"}, details)
 }
+
+// The seconds left of a running row round up: a row that ends 1500 ms from
+// now is ready in 2 s, never 1 s (the job is not done at 1 s).
+func TestTrackDriftReadyAtRoundsUp(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	_, tin := revisionOf(t, d, c1Input(10), Snapshots{Stock: stockAt(placeA, 3001, 200)})
+	tin.Revision.CreatedAt, tin.Now, tin.StockAsOf = 1000, 10_000, 600
+	bp, prod, runs, start, end := int32(2002), int32(1002), int64(10), int64(500), int64(11_500)
+	tin.Jobs = []TrackJob{{JobID: 301, Activity: 1, BlueprintTypeID: &bp, ProductTypeID: &prod, Runs: &runs, Status: "active",
+		StartAt: &start, EndAt: &end, Holder: "character", OwnerKey: "c1", InstalledByCountedCharacter: true}}
+	tin.Facts = []TrackFact{{ID: "f1", At: 400, Kind: "job_linked", JobKey: "1002:1:1", ESIJobID: 301}}
+	r, err := Track(d, tin)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), r.ReplanBase.WIP["1002:1:1"].ReadyAt)
+}
