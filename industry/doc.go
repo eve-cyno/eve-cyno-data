@@ -21,6 +21,14 @@
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
 //
+// Changes in 2.5.0 (minor; the industry fix lane, plan 2026-12-12):
+//
+//   - A job-level and a node-level step_skipped on the same job: the later
+//     fact wins (the action is "restart" or "replan" as it says). A cancelled
+//     job is never a next step; jobs[].action says what to do with it.
+//   - replanBase.wip readyAt rounds up: a running row that ends 1500 ms from
+//     now is ready in 2 s (it was 1).
+//
 // Changes in 2.4.0 (additive, minor; the Industry UX lane, plan 2026-12-11 E1
 // to E3):
 //   - NodeDecision.buyQuantity splits a built node: of the units the stock and
