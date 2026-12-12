@@ -25,13 +25,17 @@ type factMark struct {
 // voided, not ignored, not taken) to a step whose mark ends "done": the
 // facts whose done work the netting counts, a done one it replaced and a
 // skip it overrode included (TrackReplanBase.Facts, since 2.3.0). The maps,
-// Ignored and Counted are never nil.
+// Ignored and Counted are never nil. TakenCorrections is the indices, in the
+// sorted list, of the corrections that name a taken fact and that no later
+// correction voided (since 2.5.0); nil with none.
 type foldedFacts struct {
 	Links   map[string]int64
 	Steps   map[string]factMark
 	Jobs    map[string]factMark
 	Ignored []int
 	Counted []string
+
+	TakenCorrections []int
 }
 
 // buyStepKey and haulStepKey are the step keys of a buy and a haul step.
@@ -108,6 +112,11 @@ func foldFacts(facts []TrackFact, taken []string, jobs []PlanJob, carried map[st
 	for i := len(fs) - 1; i >= 0; i-- {
 		if !voided[i] && target[i] >= 0 {
 			voided[target[i]] = true
+		}
+	}
+	for i := range fs {
+		if !voided[i] && target[i] >= 0 && skip[fs[target[i]].ID] {
+			out.TakenCorrections = append(out.TakenCorrections, i)
 		}
 	}
 

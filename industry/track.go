@@ -38,6 +38,9 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 	for _, i := range r.folded.Ignored {
 		warns.add("fact_ignored", 0, "", "fact "+strconv.Itoa(i))
 	}
+	for _, i := range r.folded.TakenCorrections {
+		warns.add("fact_correction_taken", 0, "", "fact "+strconv.Itoa(i))
+	}
 	drifts, dws := drift(info.Jobs, states.States, match.Links, plan, r.live, match.Asks, match.UnmatchedNodes)
 	inside, iws := insideJobs(d, in.Jobs, match.Unmatched)
 	for _, ws := range [][]PlanWarning{plan.Warnings, info.Warnings, match.Warnings, states.Warnings, net.Warnings, dws, iws} {

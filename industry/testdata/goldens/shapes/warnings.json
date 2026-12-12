@@ -23,6 +23,7 @@
   "estimate_inputs": "info",
   "facility_activity_unsupported": "blocking",
   "facility_place_unknown": "warn",
+  "fact_correction_taken": "warn",
   "fact_ignored": "warn",
   "fee_incomplete": "blocking",
   "fee_rule_unverified": "warn",

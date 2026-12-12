@@ -951,3 +951,27 @@ func TestTrackReplanBaseFactsGroupRead(t *testing.T) {
 	require.Equal(t, map[int64]map[int32]int64{0: {3001: 120}}, res3.ReplanBase.Stock)
 	require.Equal(t, []string{"d1", "d3", "s1"}, res3.ReplanBase.Facts)
 }
+
+// (o) A correction of a taken fact acts on nothing (the basis already counts
+// the work), so since 2.5.0 it raises fact_correction_taken instead of being
+// dropped with no word. A correction that a later one voided raises nothing.
+func TestTrackCorrectionOfTakenFact(t *testing.T) {
+	d := loadTestPack(t, "mini-track.json")
+	in, res := partBuy(t, d)
+	_, in2 := nextRevision(t, d, in, res.ReplanBase)
+	before, err := Track(d, in2)
+	require.NoError(t, err)
+
+	fix := in2
+	fix.Facts = append(slices.Clone(in2.Facts), TrackFact{ID: "c1", At: 3000, Kind: "correction", Ref: "b"})
+	after, err := Track(d, fix)
+	require.NoError(t, err)
+	require.Contains(t, after.Warnings, PlanWarning{Code: "fact_correction_taken", Severity: SeverityWarn, Detail: "fact 1"})
+	require.Zero(t, codeCount(after.Warnings)["fact_ignored"])
+	require.Equal(t, before.Steps, after.Steps, "the fold is unchanged")
+
+	fix.Facts = append(fix.Facts, TrackFact{ID: "c2", At: 4000, Kind: "correction", Ref: "c1"})
+	undone, err := Track(d, fix)
+	require.NoError(t, err)
+	require.Zero(t, codeCount(undone.Warnings)["fact_correction_taken"])
+}

@@ -34,6 +34,8 @@
 //     entry (and its busyUntil) schedule.makespan, the critical path,
 //     jobs[].slack and critical, and the order of next follow them. A character
 //     with no entry has unlimited slots.
+//   - A correction of a fact in revision.takenFacts still changes nothing, but
+//     now says so: the warning fact_correction_taken (it was silent).
 //
 // Changes in 2.4.0 (additive, minor; the Industry UX lane, plan 2026-12-11 E1
 // to E3):

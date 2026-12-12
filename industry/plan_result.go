@@ -582,6 +582,9 @@ var warningSeverity = map[string]string{
 	// outside the buy and haul lists, or a fact naming nothing it can mark.
 	// The detail is the fact's index in the (at, id) order, never its id.
 	"fact_ignored": SeverityWarn,
+	// A correction names a fact the basis already took in; it changes nothing
+	// here (since 2.5.0).
+	"fact_correction_taken": SeverityWarn,
 	// an ESI job row whose activity id ActivityFromESI does not know: the row
 	// is never matched. The detail is "job <jobId>".
 	"job_activity_unknown": SeverityInfo,
