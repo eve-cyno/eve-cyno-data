@@ -231,6 +231,7 @@ const (
 	warnRigSize        = "rig_size_mismatch"
 	warnRigUnmodelled  = "rig_unmodelled"
 	warnStructUnknown  = "structure_unknown"
+	warnRigNoStructure = "rig_no_structure"
 	warnImplantUnknown = "implant_unknown"
 	warnImplantSlot    = "implant_slot_conflict"
 	warnProduct        = "product_type_unknown"
@@ -486,7 +487,9 @@ func (d *Data) FacilityTerms(productTypeID int32, activity int8, f Facility, me,
 // rig size adds rig_size_mismatch; both are ignored. A rig that does not
 // apply to the product contributes nothing. A rig with no high-sec
 // multiplier used in high sec contributes nothing and adds
-// rig_disallowed_highsec.
+// rig_disallowed_highsec. With no structure (StructureTypeID 0, an NPC
+// station) no rig can be installed: a rig list adds rig_no_structure and
+// every rig on it is ignored.
 //
 // A rig with none of the three security attributes 2355-2357 (SDE rows such
 // as type 47883) is not an engineering or reactor rig of
@@ -538,7 +541,12 @@ func (d *Data) FacilityTermsOpt(productTypeID int32, activity int8, f Facility, 
 
 	// Installed rigs the engine can use.
 	installed := map[int32]bool{}
-	for _, id := range f.RigTypeIDs {
+	rigIDs := f.RigTypeIDs
+	if f.StructureTypeID == 0 && len(rigIDs) > 0 {
+		warn[warnRigNoStructure] = true
+		rigIDs = nil
+	}
+	for _, id := range rigIDs {
 		ra, hasAttr := d.rigAttr(id)
 		switch {
 		case !hasAttr && len(d.modSourcesByType[id]) == 0:

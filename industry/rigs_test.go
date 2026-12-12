@@ -36,8 +36,13 @@ func TestFacilityTermsMini(t *testing.T) {
 	require.Equal(t, NoBonus, tm.Material)
 }
 
+// plainHull is a structure with no bonus and no rig size: rigs need a
+// structure, and this one adds nothing of its own.
+const plainHull int32 = 301
+
 // rigPack builds a pack with an engineering rig (allowed everywhere), a
-// null-only reactor rig and a reactor structure, applying to categories.
+// null-only reactor rig, a reactor structure and plainHull, applying to
+// categories.
 func rigPack(t *testing.T) *Data {
 	t.Helper()
 	p := Pack{Format: 3, SDEBuild: "rigs",
@@ -55,7 +60,8 @@ func rigPack(t *testing.T) *Data {
 			{100, 2355, 10000}, {100, 2356, 19000}, {100, 2357, 21000}, {100, 2593, -200000}, {100, 2594, -20000},
 			{200, 2357, 11000}, {200, 2713, -200000}, {200, 2714, -20000},
 			{300, 2721, 7500},
-		}}
+		},
+		Structures: []Structure{{Type: plainHull}}}
 	raw, err := json.Marshal(p)
 	require.NoError(t, err)
 	d, err := LoadPack(gz(t, raw))
@@ -84,7 +90,7 @@ func TestApplicableRigsCategoryAndGroup(t *testing.T) {
 func TestFacilityTermsSecurityTimeAndHighsec(t *testing.T) {
 	d := rigPack(t)
 	sk := Skills{Industry: 5, AdvancedIndustry: 5, Reactions: 3}
-	f := Facility{RigTypeIDs: []int32{100}, Security: "low"}
+	f := Facility{StructureTypeID: plainHull, RigTypeIDs: []int32{100}, Security: "low"}
 	tm := d.FacilityTerms(1, 1, f, 10, 20, sk)
 	require.Equal(t, MaterialModifier{ME: 10, StructureE4: 10000, RigFactorsE10: []int64{9_620_000_000}}, tm.Material)
 	require.Equal(t, TimeModifier{TE: 20, SkillsE4: []int64{8000, 8500}, StructureE4: 10000, RigFactorsE10: []int64{6_200_000_000}}, tm.Time)
@@ -111,7 +117,7 @@ func TestFacilityTermsSecurityTimeAndHighsec(t *testing.T) {
 
 func TestFacilityTermsUnknownProductNoPanic(t *testing.T) {
 	d := rigPack(t)
-	tm := d.FacilityTerms(424242, 1, Facility{RigTypeIDs: []int32{100}, Security: "null"}, 0, 0, Skills{})
+	tm := d.FacilityTerms(424242, 1, Facility{StructureTypeID: plainHull, RigTypeIDs: []int32{100}, Security: "null"}, 0, 0, Skills{})
 	require.Equal(t, []string{"product_type_unknown"}, tm.Warnings)
 	require.Empty(t, tm.RigTypeIDs)
 }
@@ -126,14 +132,15 @@ func TestApplicableRigsBonusFollowsRowAttr(t *testing.T) {
 			{Type: 400, Activity: 1, Kind: "material", StructAttr: 2559, Filter: 1, BonusAttr: 2653},
 			{Type: 400, Activity: 1, Kind: "material", StructAttr: 2557, Filter: 2, BonusAttr: 2594},
 		},
-		Attrs: []Attr{{400, 2357, 10000}, {400, 2594, -20000}, {400, 2653, -37000}}}
+		Attrs:      []Attr{{400, 2357, 10000}, {400, 2594, -20000}, {400, 2653, -37000}},
+		Structures: []Structure{{Type: plainHull}}}
 	raw, err := json.Marshal(p)
 	require.NoError(t, err)
 	d, err := LoadPack(gz(t, raw))
 	require.NoError(t, err)
 	require.Equal(t, int64(-37000), d.ApplicableRigs(1, 1)[0].BonusE4)
 	require.Equal(t, int64(-20000), d.ApplicableRigs(2, 1)[0].BonusE4)
-	tm := d.FacilityTerms(1, 1, Facility{RigTypeIDs: []int32{400}, Security: "null"}, 0, 0, Skills{})
+	tm := d.FacilityTerms(1, 1, Facility{StructureTypeID: plainHull, RigTypeIDs: []int32{400}, Security: "null"}, 0, 0, Skills{})
 	require.Equal(t, int64(-37000), termBonusSum(tm.MaterialRigs.Rigs))
 }
 
@@ -614,4 +621,39 @@ func TestCombineRigs(t *testing.T) {
 		require.Equal(t, c.rig, rig, c.name)
 		require.Equal(t, c.secE4, sec, c.name)
 	}
+}
+
+// An NPC station (no structure) takes no rigs: none is installed and the call
+// warns once, whatever the rigs are.
+func TestRigsWithoutStructureIgnored(t *testing.T) {
+	d := facPack(t)
+	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{100}, Security: "null"}
+	in := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Less(t, termBonusSum(in.MaterialRigs.Rigs), int64(0), "the rig has a material bonus in a structure")
+
+	f.StructureTypeID, f.RigTypeIDs = 0, []int32{100, 102, 4242}
+	tm := d.FacilityTerms(1, 1, f, 0, 0, Skills{})
+	require.Equal(t, []string{"rig_no_structure"}, tm.Warnings)
+	require.Empty(t, tm.RigTypeIDs)
+	require.Empty(t, tm.MaterialRigs.Rigs)
+	require.Equal(t, MaterialModifier{StructureE4: 10000}, tm.Material)
+
+	f.RigTypeIDs = nil
+	require.Empty(t, d.FacilityTerms(1, 1, f, 0, 0, Skills{}).Warnings)
+}
+
+// The cost rigs follow the material and time rigs: none without a structure.
+func TestCostRigsWithoutStructureIgnored(t *testing.T) {
+	p := &planner{d: facPack(t)}
+	f := Facility{StructureTypeID: 35825, RigTypeIDs: []int32{112}, Security: "null"}
+	_, _, fed, ok := p.costRigs(f, 1)
+	require.True(t, ok)
+	require.Equal(t, []int32{112}, fed, "the rig feeds the fee in a structure")
+
+	f.StructureTypeID = 0
+	factors, rigE4, fed, ok := p.costRigs(f, 1)
+	require.True(t, ok)
+	require.Empty(t, factors)
+	require.Empty(t, fed)
+	require.Equal(t, int64(10000), rigE4)
 }

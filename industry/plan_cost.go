@@ -471,7 +471,7 @@ func (p *planner) matsEIV(j PlanJob, mats []Qty, runs int64) (int64, bool) {
 // below zero (as in the material and time pass); under strongest that rig is
 // the one fed. The rig warnings are the material and time pass's.
 func (p *planner) costRigs(fac Facility, activity int8) (factors []int64, rigE4 int64, fed []int32, ok bool) {
-	if len(fac.RigTypeIDs) == 0 {
+	if fac.StructureTypeID == 0 || len(fac.RigTypeIDs) == 0 {
 		return nil, 10000, nil, true
 	}
 	size := p.d.structureRigSize(fac.StructureTypeID)

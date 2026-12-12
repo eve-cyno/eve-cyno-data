@@ -28,6 +28,8 @@
 //     job is never a next step; jobs[].action says what to do with it.
 //   - replanBase.wip readyAt rounds up: a running row that ends 1500 ms from
 //     now is ready in 2 s (it was 1).
+//   - A facility with no structure (an NPC station) installs no rig, material,
+//     time or cost: a rig list there adds the warning rig_no_structure.
 //
 // Changes in 2.4.0 (additive, minor; the Industry UX lane, plan 2026-12-11 E1
 // to E3):
@@ -428,6 +430,7 @@
 // material or time factor at or below zero blocks the node, or the research
 // request (rig_factor_nonpositive); on the cost rigs of a job it stops that
 // job's fee only. Overlapping rigs warn rig_overlap.
+// A facility with no structure installs none (rig_no_structure).
 //
 // A rig's bonusE4 is the percent times 1e4 (-20000 is -2 %).
 //

@@ -323,12 +323,15 @@ func TestRigFilterExcludesNonCapitalProduct(t *testing.T) {
 	require.Len(t, w, 1)
 	require.Equal(t, int32(1001), w[0].TypeID)
 	require.Empty(t, warnCodes(r, "no_rig"))
-	// An NPC-baseline facility with rigs warns the same: the rule is about the
-	// rig list, not the hull.
+	// With no structure (an NPC station) the rigs are not installed: the one
+	// warning is rig_no_structure, and no rig warning follows it.
 	r = validatePlan(t, 1001, func(in *PlanInput) {
 		in.Manufacturing = Facility{RigTypeIDs: []int32{vCapRig}, Security: "null"}
 	})
-	require.Len(t, warnCodes(r, "rig_filter_excludes"), 1)
+	require.Len(t, warnCodes(r, "rig_no_structure"), 1)
+	require.Equal(t, SeverityWarn, warnCodes(r, "rig_no_structure")[0].Severity)
+	require.Empty(t, warnCodes(r, "rig_filter_excludes"))
+	require.Empty(t, warnCodes(r, "no_rig"))
 }
 
 // A blocking rule fires only for a job that exists.

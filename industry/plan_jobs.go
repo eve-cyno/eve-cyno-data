@@ -27,7 +27,7 @@ func (p *planner) facilityTerms(node NodeKey, typeID int32, act int8, fac Facili
 		sk = p.skillsFor(node)
 	}
 	terms := p.d.FacilityTermsOpt(typeID, act, fac, me, te, sk, TermOptions{Overlap: p.in.RigOverlap})
-	if len(fac.RigTypeIDs) > 0 {
+	if fac.StructureTypeID != 0 && len(fac.RigTypeIDs) > 0 {
 		p.rules["rig_applicability"] = ruleRigApplicability
 	}
 	if len(terms.Overlaps) > 0 {

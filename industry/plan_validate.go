@@ -127,6 +127,9 @@ func (p *planner) activitySupported(act int8, fac Facility) *blockErr {
 // the activity is excluded by its target filters, else no_rig. One warning for
 // the node, never both: a rig that does apply makes this unneeded.
 func (p *planner) noRigWarn(typeID int32, act int8, fac Facility) {
+	if fac.StructureTypeID == 0 {
+		return // no rig is installed; rig_no_structure says so
+	}
 	d := p.d
 	if tr, ok := d.types[typeID]; ok {
 		for _, rig := range fac.RigTypeIDs {

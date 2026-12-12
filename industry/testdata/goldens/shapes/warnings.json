@@ -58,6 +58,7 @@
   "rig_disallowed_highsec": "warn",
   "rig_factor_nonpositive": "blocking",
   "rig_filter_excludes": "warn",
+  "rig_no_structure": "warn",
   "rig_overlap": "warn",
   "rig_size_mismatch": "warn",
   "rig_unknown": "warn",

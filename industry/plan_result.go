@@ -545,10 +545,12 @@ var warningSeverity = map[string]string{
 	"rig_unknown":            SeverityWarn,
 	"rig_size_mismatch":      SeverityWarn,
 	"rig_unmodelled":         SeverityWarn,
-	"implant_unknown":        SeverityWarn,
-	"implant_slot_conflict":  SeverityWarn,
-	"product_type_unknown":   SeverityWarn,
-	"security_unknown":       SeverityWarn,
+	// rigs on a facility with no structure (an NPC station): none installed.
+	"rig_no_structure":      SeverityWarn,
+	"implant_unknown":       SeverityWarn,
+	"implant_slot_conflict": SeverityWarn,
+	"product_type_unknown":  SeverityWarn,
+	"security_unknown":      SeverityWarn,
 	// two jobs of a feed run at different facility profiles and one profile
 	// has no place (Facility.PlaceID 0): the haul between them is not listed.
 	"facility_place_unknown": SeverityWarn,
