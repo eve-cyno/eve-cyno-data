@@ -70,3 +70,30 @@ func TestTrackSlotsSchedule(t *testing.T) {
 	require.Equal(t, int64(100), sch.Makespan)
 	require.EqualValues(t, 0, start["10:1:2"])
 }
+
+// TestTrackSlotsNextOrder: next follows the slot-bound starts. Two open jobs of
+// different nodes on character 90's one slot: the longer one goes first, so the
+// buy it waits for (3002) comes before the buy of the job that waits for the
+// slot (3001). With no limit both start now and the type id would put 3001
+// first.
+func TestTrackSlotsNextOrder(t *testing.T) {
+	jobs := []PlanJob{
+		nextJob(1001, "1", 1, 100, "manufacturing", PlanQty{3001, 5}),
+		nextJob(1002, "1", 1, 200, "manufacturing", PlanQty{3002, 5}),
+	}
+	jobs[0].CharacterID, jobs[1].CharacterID = 90, 90
+	states := slackStates(jobs, nil)
+	snap := &Snapshots{Slots: map[int64]SlotCount{90: {Manufacturing: 1}}}
+
+	sch, _, _, start := trackSchedule(jobs, states, nil, 0, nil, snap)
+	require.Equal(t, map[string]int64{jobs[0].ID: 200, jobs[1].ID: 0}, start)
+
+	c := nextCtx(jobs, states)
+	c.buy = []BuyItem{{TypeID: 3001, Quantity: 5}, {TypeID: 3002, Quantity: 5}}
+	var types []int32
+	for _, n := range nextSteps(c, c.trackSteps(nil), start, nil, sch.Makespan) {
+		require.Equal(t, "buy", n.Kind)
+		types = append(types, n.TypeID)
+	}
+	require.Equal(t, []int32{3002, 3001}, types)
+}

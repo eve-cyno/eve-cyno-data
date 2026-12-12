@@ -33,10 +33,14 @@ package industry
 // Slack is how long a job may slip without moving the makespan: the latest
 // finish is the makespan for a job no job needs or follows in a slot, else the
 // earliest latest start of those jobs. It is an approximation under slot
-// limits: it keeps the slot order, and a slip can change that order. A job is
-// critical when it is on the critical path and has no slack. start is each job's live start, in
-// seconds from now. An open job waits for the whole prefix its Needs mean,
-// jobs 0..Through of the node (needProducers, Plan's rule): in Track a later
+// limits: it keeps the slot order, and a slip can change that order. With
+// several slots on one character it is a lower bound: a job that takes the
+// earliest-free slot follows the job that freed it, although another slot may
+// be free too. Known pessimism: an open job whose running ESI row is not
+// linked yet takes a pool slot while busyUntil also counts that row. A job is
+// critical when it is on the critical path and has no slack. start is each
+// job's live start, in seconds from now. An open job waits for the whole prefix
+// its Needs mean, jobs 0..Through of the node (needProducers, Plan's rule): in Track a later
 // ordinal can be ready or running while an earlier one is still open. The
 // basis jobs are not changed.
 //
