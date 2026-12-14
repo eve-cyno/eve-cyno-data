@@ -22,7 +22,7 @@ import (
 // runs. Each started consumer u took H_u (its row's runs, rounded up per run
 // as the netting does) against a basis demand Cs_u. The open jobs of N make
 //
-//	need = D - drop - sum(Cs_u - owed_u) - max(0, S + closed - P)
+//	need = D - drop - sum(Cs_u - left_u) - max(0, S + closed - P)
 //
 // ceil(need / UnitsPerRun) runs (0 when need is negative). P is what the
 // started consumers took from the pool, in time order: in order of start,
@@ -35,12 +35,12 @@ import (
 // consumer took came from outside (a purchase): it lowers nothing here. Its
 // runs beyond the basis (H_u > Cs_u) cut its own node's open jobs, which
 // drop counts; they lower need only through that and the pool they emptied
-// (owed_u is 0).
+// (left_u is 0).
 //
 // A consumer row that ran fewer runs than its job (H_u < Cs_u) did not make
 // their output. Its own node M then needs that much more from its open jobs
 // (its closed is short, its closedBasis is not), and what they take on they
-// make with inputs the open jobs keep, so drop no longer holds them. owed_u,
+// make with inputs the open jobs keep, so drop no longer holds them. left_u,
 // the part of Cs_u - H_u still owed to N, is only the part M's open jobs did
 // not take on: none when M's need fits its open jobs (M cut, or kept with
 // need within their output); Cs_u - H_u when M is not netted (no record: not
