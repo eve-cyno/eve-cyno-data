@@ -38,7 +38,10 @@
 //     (the conservative order). schedule.makespan, the critical path and
 //     jobs[].slack and critical follow. Before, the schedule kept every
 //     basis run, and a project whose consumers started on bought inputs
-//     finished months too late. A started producer job is never cut.
+//     finished months too late. A started producer job is never cut. A
+//     started consumer that ran fewer runs than its job keeps demand on its
+//     inputs only for the missing runs its own node's open jobs did not take
+//     on (drift); what they took on is in their inputs, counted once.
 //   - A job cut to 0 runs has nothing left to do: it is never on the
 //     critical path or critical, and its jobs[].slack (and a next "start"
 //     entry's slack) is the makespan, the most any job can have, so it sorts

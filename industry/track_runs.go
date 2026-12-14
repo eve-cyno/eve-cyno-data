@@ -22,7 +22,7 @@ import (
 // runs. Each started consumer u took H_u (its row's runs, rounded up per run
 // as the netting does) against a basis demand Cs_u. The open jobs of N make
 //
-//	need = D - drop - sum(min(H_u, Cs_u)) - max(0, S + closed - P)
+//	need = D - drop - sum(Cs_u - owed_u) - max(0, S + closed - P)
 //
 // ceil(need / UnitsPerRun) runs (0 when need is negative). P is what the
 // started consumers took from the pool, in time order: in order of start,
@@ -34,9 +34,21 @@ import (
 // every start (the conservative order, which keeps runs). The rest a started
 // consumer took came from outside (a purchase): it lowers nothing here. Its
 // runs beyond the basis (H_u > Cs_u) cut its own node's open jobs, which
-// drop counts; they lower need only through that and the pool they emptied.
-// A consumer row that ran fewer runs than its job keeps the rest of its
-// demand (drift, which the drift plan reports, not this schedule).
+// drop counts; they lower need only through that and the pool they emptied
+// (owed_u is 0).
+//
+// A consumer row that ran fewer runs than its job (H_u < Cs_u) did not make
+// their output. Its own node M then needs that much more from its open jobs
+// (its closed is short, its closedBasis is not), and what they take on they
+// make with inputs the open jobs keep, so drop no longer holds them. owed_u,
+// the part of Cs_u - H_u still owed to N, is only the part M's open jobs did
+// not take on: none when M's need fits its open jobs (M cut, or kept with
+// need within their output); Cs_u - H_u when M is not netted (no record: not
+// the sole maker, a skipped job, a cycle, overflow) or its open jobs fall
+// short by at least what its started jobs did not make; else Cs_u - H_u
+// scaled by that fall-short over M's shortfall, rounded up per node. The
+// owed part is drift (the drift plan reports it, not this schedule), and the
+// rest is counted once, in M's open jobs' inputs.
 //
 // So the open jobs make what the open consumers and the target still need,
 // less what the pool still holds for them; once the player starts the runs
@@ -86,6 +98,7 @@ func netRuns(d *Data, nodes []PlanNode, nc *netCtx, skipped []bool) []PlanJob {
 		done
 	)
 	state := map[NodeKey]uint8{}
+	left := map[NodeKey]nodeLeft{}
 	var visit func(k NodeKey)
 	visit = func(k NodeKey) {
 		n, ok := byKey[k]
@@ -96,7 +109,7 @@ func netRuns(d *Data, nodes []PlanNode, nc *netCtx, skipped []bool) []PlanJob {
 		for _, u := range users[n.TypeID] {
 			visit(jobNode(base[u]))
 		}
-		if cut, ok := cutNode(d, n, nc, jobs, idx, users[n.TypeID], isSkipped, makers[n.TypeID] == 1); ok {
+		if cut, ok := cutNode(d, n, nc, jobs, idx, users[n.TypeID], isSkipped, makers[n.TypeID] == 1, left); ok {
 			for i, j := range cut {
 				jobs[i] = j
 			}
@@ -109,15 +122,38 @@ func netRuns(d *Data, nodes []PlanNode, nc *netCtx, skipped []bool) []PlanJob {
 	return jobs
 }
 
+// nodeLeft is what a node's open jobs left unmade (netRuns): drift is the
+// output its need asks beyond its open jobs' output, short what its started
+// jobs did not make of their basis output.
+type nodeLeft struct{ drift, short int64 }
+
+// owedLeft is the part of owed, a T demand of node m's started jobs for the
+// runs they did not make, still owed after m's open jobs took those runs on:
+// all of it when m has no record (not netted, or a cycle), none when m's
+// need fits its open jobs, else owed scaled by drift/short, rounded up.
+func owedLeft(owed int64, m nodeLeft, found bool) (int64, bool) {
+	switch {
+	case !found:
+		return owed, true
+	case m.drift <= 0:
+		return 0, true
+	case m.drift >= m.short:
+		return owed, true
+	}
+	n, ok := mulChecked(owed, m.drift)
+	return ceilDiv64(n, m.short), ok
+}
+
 // cutNode is the cut jobs of node n by index, ok false when n is not cut
-// (netRuns). jobs holds the consumers' cut jobs already.
-func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]int, users []int, isSkipped func(int) bool, sole bool) (map[int]PlanJob, bool) {
+// (netRuns). jobs holds the consumers' cut jobs already, and left what their
+// nodes left unmade; cutNode adds n's when it nets n.
+func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]int, users []int, isSkipped func(int) bool, sole bool, left map[NodeKey]nodeLeft) (map[int]PlanJob, bool) {
 	if (n.Activity != 1 && n.Activity != 11) || n.Runs <= 0 || n.UnitsPerRun <= 0 || !sole {
 		return nil, false
 	}
 	t := n.TypeID
 	var open []int
-	var openOut, openRuns, total, closed, closedBasis int64
+	var openOut, openRuns, total, closed, closedBasis, short int64
 	ok := true
 	add := func(s *int64, v int64) {
 		var k bool
@@ -146,6 +182,7 @@ func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]in
 			o := scaleOut(q, j.Runs, rowRuns(nc.row(j.ID)))
 			add(&closedBasis, q)
 			add(&closed, o)
+			add(&short, max(0, q-o))
 			m := made{out: o}
 			if nc.states[i].State == "delivered" {
 				m.at, m.known = nc.deliveredTime(j.ID)
@@ -158,7 +195,7 @@ func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]in
 		add(&openOut, q)
 		add(&openRuns, j.Runs)
 	}
-	if !ok || total != n.Produced || len(open) == 0 {
+	if !ok || total != n.Produced {
 		return nil, false
 	}
 	pool := int64(0)
@@ -172,15 +209,37 @@ func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]in
 	}
 	var hs []held
 	var drop, share int64
+	// owed is, per consumer node, the T its started jobs did not take for
+	// the runs they did not make, in the order the nodes first appear.
+	var owedAt []NodeKey
+	owed := map[NodeKey]int64{}
 	for _, u := range users {
 		if nc.started(u) && !isSkipped(u) {
+			cs := sumOf(nc.jobs[u].Inputs, t)
 			h := sumOf(inputs(&nc.jobs[u], rowRuns(nc.row(nc.jobs[u].ID))), t)
-			add(&share, min(h, sumOf(nc.jobs[u].Inputs, t)))
+			add(&share, min(h, cs))
+			if cs > h {
+				m := jobNode(nc.jobs[u])
+				if _, seen := owed[m]; !seen {
+					owedAt = append(owedAt, m)
+				}
+				v := owed[m]
+				add(&v, cs-h)
+				owed[m] = v
+			}
 			at, known := nc.startedAt(u)
 			hs = append(hs, held{h, at, known})
 			continue
 		}
 		add(&drop, sumOf(nc.jobs[u].Inputs, t)-sumOf(jobs[u].Inputs, t))
+	}
+	// A shortfall the consumer node's open jobs took on is in their inputs
+	// (kept, so not in drop): it is not owed a second time.
+	for _, m := range owedAt {
+		rec, found := left[m]
+		v, k := owedLeft(owed[m], rec, found)
+		ok = ok && k
+		add(&share, owed[m]-v)
 	}
 	slices.SortStableFunc(hs, func(a, b held) int {
 		if a.known != b.known {
@@ -219,6 +278,11 @@ func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]in
 	if !k1 || !k2 || !k3 {
 		return nil, false
 	}
+	drift, k4 := addChecked(need, -openOut)
+	if !k4 {
+		return nil, false
+	}
+	left[n.Key] = nodeLeft{max(0, drift), short}
 	runs := ceilDiv64(max(0, need), n.UnitsPerRun)
 	if runs >= openRuns {
 		return nil, false

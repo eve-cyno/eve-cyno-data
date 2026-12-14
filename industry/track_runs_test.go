@@ -205,8 +205,8 @@ func TestTrackNetRunsChain(t *testing.T) {
 // TestTrackNetRunsProducerRunning: a running 1002 job is never cut. Its 10
 // units are not in the stock yet, so the held consumer, which started on a
 // purchase, did not take them: they go to the open consumer, which needs 70
-// more, so the open 1002 jobs keep 7 runs (jobs 2..8) and the running one ends
-// within a second.
+// more, so the open 1002 jobs keep 70 runs (jobs 2..8 of 10 runs) and the
+// running one ends within a second.
 func TestTrackNetRunsProducerRunning(t *testing.T) {
 	d := runsPack(t, false)
 	set := func(in *TrackInput) {
@@ -325,8 +325,8 @@ func TestTrackNetRunsKeptStarted(t *testing.T) {
 
 // TestTrackNetRunsOverrun: the held 1001 job ran 50 runs, not 40, on a
 // purchase. Its 10 extra units cut the open 1001 job to 30 runs, which need
-// 60 x 1002: 6 open 1002 runs. The extra 1002 x20 it took is not counted a
-// second time.
+// 60 x 1002: 6 open 1002 jobs of 10 runs. The extra 1002 x20 it took is not
+// counted a second time.
 func TestTrackNetRunsOverrun(t *testing.T) {
 	d := runsPack(t, false)
 	set := func(in *TrackInput) {
@@ -347,8 +347,9 @@ func TestTrackNetRunsOverrun(t *testing.T) {
 // purchase; 1002:1:1 runs 3 of its 10 runs (its 3 units go to the open 1001
 // job), so the 1002 node keeps 77 open runs (jobs 2..8, and 7 of job 9).
 // The reaction node: demand 3200, less the 1460 the cut 1002 jobs no longer
-// take, less the 60 the running 1002 job took (from the stock), less the 90
-// the stock still holds, is 1590: ceil(1590/200) = 8 runs.
+// take, less the 200 of the running 1002 job (60 it took from the stock,
+// 140 for the 7 runs it did not make, which the kept 1002 runs took on),
+// less the 90 the stock still holds, is 1450: ceil(1450/200) = 8 runs.
 func TestTrackNetRunsSurplusCeil(t *testing.T) {
 	d := runsPack(t, true)
 	snap := runsSnap()
@@ -367,6 +368,116 @@ func TestTrackNetRunsSurplusCeil(t *testing.T) {
 	got := runsNetted(t, d, snap, set)
 	requireRuns(t, got, []int64{10, 10, 10, 10, 10, 10, 10, 10, 7, 0, 0, 0, 0, 0, 0, 0}, "surplus")
 	require.EqualValues(t, 8, got["1101:11:1"])
+}
+
+// TestTrackNetRunsUnderrunAbsorbed: 1002:1:1 runs 1 of its 10 runs (from
+// the 150 x 1101 in stock), so the 1002 node's open jobs take on the 9 runs
+// it did not make: they keep 79 runs (jobs 2..8, and 9 of job 9) for the
+// open 1001 job's 80, less the 1 unit 1002:1:1 makes. Those 79 runs need
+// 1580 x 1101, less the 130 the stock still holds: 1450, 8 reaction runs.
+// The 180 x 1101 that 1002:1:1's missing runs would have taken are already
+// in the open jobs' inputs and are not counted a second time (9 runs).
+func TestTrackNetRunsUnderrunAbsorbed(t *testing.T) {
+	d := runsPack(t, true)
+	snap := runsSnap()
+	snap.Stock[placeA][1101] = 150
+	set := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 40, "delivered", runsNow-90_000, runsNow-60_000)
+		runsLinkAt(in, 502, "1002:1:1", 1002, 2002, 1, "active", runsNow-50_000, runsNow+1_000)
+	}
+	got := runsNetted(t, d, snap, set)
+	requireRuns(t, got, []int64{10, 10, 10, 10, 10, 10, 10, 10, 9, 0, 0, 0, 0, 0, 0, 0}, "underrun")
+	require.EqualValues(t, 8, got["1101:11:1"])
+}
+
+// TestTrackNetRunsUnderrunPartial: 1002 jobs 1..14 run 3 of their 10 runs
+// each (42 units), so the open 1001 job's 80 leave 38 for the 1002 node,
+// whose open jobs 15 and 16 make only 20: they keep their runs and 18 units
+// stay drift, of the 98 the 14 jobs did not make. The reaction node keeps
+// 1101 for the open 1002 jobs (20 runs, 400) and for the 18 units of drift
+// (360 of the 1960 the 14 jobs' missing runs would have taken): 760, 4 runs.
+// Counting all 1960 kept 12.
+func TestTrackNetRunsUnderrunPartial(t *testing.T) {
+	d := runsPack(t, true)
+	set := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 40, "delivered", runsNow-90_000, runsNow-60_000)
+		for k := int64(1); k <= 14; k++ {
+			runsLinkAt(in, 510+k, "1002:1:"+strconv.FormatInt(k, 10), 1002, 2002, 3, "active", runsNow-50_000, runsNow+1_000)
+		}
+	}
+	got := runsNetted(t, d, runsSnap(), set)
+	requireRuns(t, got, []int64{10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}, "partial")
+	require.EqualValues(t, 4, got["1101:11:1"])
+}
+
+// TestTrackNetRunsUnderrunNoOpen: every 1002 job started, 1..8 with all 10
+// runs and 9..16 with 1: their 88 units cover the open 1001 job's 80, so
+// nobody needs the runs 9..16 did not make, and the reaction node, whose
+// consumers all started on bought 1101, keeps no run. Keeping their missing
+// runs' 1101 as drift kept 8.
+func TestTrackNetRunsUnderrunNoOpen(t *testing.T) {
+	d := runsPack(t, true)
+	set := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 40, "delivered", runsNow-90_000, runsNow-60_000)
+		for k := int64(1); k <= 16; k++ {
+			runs := int64(10)
+			if k > 8 {
+				runs = 1
+			}
+			runsLinkAt(in, 510+k, "1002:1:"+strconv.FormatInt(k, 10), 1002, 2002, runs, "active", runsNow-50_000, runsNow+1_000)
+		}
+	}
+	require.EqualValues(t, 0, runsNetted(t, d, runsSnap(), set)["1101:11:1"])
+}
+
+// TestTrackNetRunsUnderrunBesideOverrun: 1002 jobs 1..14 run 1 of their 10
+// runs and job 15 runs 30 on a purchase, so the 44 units leave the open 1001
+// job 36 to make and the open job 16 makes 10: 26 units stay drift, of the
+// 126 the 14 jobs did not make (job 15's 20 extra units do not lower that).
+// The reaction node keeps 200 x 1101 for job 16 and 520 for the drift (of
+// the 2520 the 14 jobs' missing runs would have taken): 720, 4 runs.
+// Netting job 15's extra units against the 126 kept 5.
+func TestTrackNetRunsUnderrunBesideOverrun(t *testing.T) {
+	d := runsPack(t, true)
+	set := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 40, "delivered", runsNow-90_000, runsNow-60_000)
+		for k := int64(1); k <= 15; k++ {
+			runs := int64(1)
+			if k == 15 {
+				runs = 30
+			}
+			runsLinkAt(in, 510+k, "1002:1:"+strconv.FormatInt(k, 10), 1002, 2002, runs, "active", runsNow-50_000, runsNow+1_000)
+		}
+	}
+	got := runsNetted(t, d, runsSnap(), set)
+	require.EqualValues(t, 10, got["1002:1:16"])
+	require.EqualValues(t, 4, got["1101:11:1"])
+}
+
+// TestTrackNetOwedLeft: the T still owed for a node's missing runs is all of
+// it with no record of the node or when its open jobs fall short by at least
+// its shortfall, none when they fit, else the share drift/short rounded up.
+func TestTrackNetOwedLeft(t *testing.T) {
+	for _, c := range []struct {
+		name               string
+		owed, drift, short int64
+		found              bool
+		want               int64
+		ok                 bool
+	}{
+		{"no record", 400, 0, 20, false, 400, true},
+		{"fits", 400, 0, 20, true, 0, true},
+		{"short by all", 400, 20, 20, true, 400, true},
+		{"short by more", 400, 30, 20, true, 400, true},
+		{"share rounded up", 7, 1, 3, true, 3, true},
+		{"overflow", 1 << 62, 2, 3, true, 0, false},
+	} {
+		got, ok := owedLeft(c.owed, nodeLeft{c.drift, c.short}, c.found)
+		require.Equal(t, c.ok, ok, c.name)
+		if c.ok {
+			require.Equal(t, c.want, got, c.name)
+		}
+	}
 }
 
 // TestTrackNetRunsNoHeld: with no held consumer (nothing started, or the
