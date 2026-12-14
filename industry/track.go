@@ -48,8 +48,13 @@ func Track(d *Data, in TrackInput) (*TrackResult, error) {
 			warns[warnKey{w.Code, w.TypeID, w.JobID, w.Node, w.Detail}] = w
 		}
 	}
-	// The live schedule and each job's slack (T10).
-	sch, slack, crit, start := trackSchedule(info.Jobs, states.States, r.nc.carriedReady(net.Carried), in.Now, states.Skipped, &in.Snapshots)
+	// The live schedule and each job's slack (T10), on the jobs with the open
+	// producers' runs cut by the consumers that already started (netRuns).
+	sched := info.Jobs
+	if !info.Missing {
+		sched = netRuns(d, plan.Nodes, &r.nc, states.Skipped)
+	}
+	sch, slack, crit, start := trackSchedule(sched, states.States, r.nc.carriedReady(net.Carried), in.Now, states.Skipped, &in.Snapshots)
 	for i := range states.States {
 		states.States[i].Slack = slack[states.States[i].ID]
 		states.States[i].Critical = crit[states.States[i].ID]

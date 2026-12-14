@@ -7,7 +7,7 @@ import (
 // EngineVersion is the engine version in every PlanResult and in Info. The
 // API it names is frozen (doc.go): removing or renaming a frozen name bumps
 // the major; a new field, op or warning code bumps the minor.
-const EngineVersion = "2.5.0"
+const EngineVersion = "2.5.1"
 
 // PlanQty is a type id with a quantity.
 type PlanQty struct {

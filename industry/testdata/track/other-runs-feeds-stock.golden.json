@@ -1,8 +1,8 @@
 {
-  "engineVersion": "2.5.0",
+  "engineVersion": "2.5.1",
   "rev": 1,
   "plan": {
-    "engineVersion": "2.5.0",
+    "engineVersion": "2.5.1",
     "sdeBuild": "mini-track",
     "packSha256": "d0dbf2178e567f00573a689bf67de74959aa72ecb5b05a0e48f154cca2964367",
     "rules": {
@@ -292,14 +292,14 @@
       "state": "delivered",
       "esiJobId": 301,
       "linkedBy": "fact",
-      "slack": 6000,
+      "slack": 0,
+      "critical": true,
       "endAt": 6000
     },
     {
       "id": "1002:1:2",
       "state": "materials_ready",
-      "slack": 0,
-      "critical": true
+      "slack": 0
     }
   ],
   "steps": [],
@@ -348,7 +348,6 @@
         }
       ],
       "action": "start",
-      "critical": true,
       "slack": 0
     }
   ],
@@ -399,9 +398,9 @@
     }
   ],
   "schedule": {
-    "makespan": 12000,
+    "makespan": 6000,
     "criticalPath": [
-      "1002:1:2",
+      "1002:1:1",
       "1001:1:1"
     ],
     "finishUnknownBy": []

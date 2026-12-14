@@ -1,0 +1,267 @@
+package industry
+
+// netRuns is the job list the live schedule runs (since 2.5.1): the basis
+// jobs with each open producer job's runs cut by what consumers that already
+// started (running, ready or delivered) took. Such a consumer holds its
+// inputs: it took them from the stock, a purchase or the project's own
+// output, and an open producer job no longer has to make what came from
+// outside. Without the cut the schedule keeps every basis run, and a project
+// whose consumers started on bought inputs finishes months too late.
+//
+// Per manufacturing or reaction node N of type T with runs (and no other node
+// making T), consumers first, so a cut consumer lowers its own producers' need
+// (a chain): held is the T the started consumers took (their rows' runs,
+// rounded up per run as the netting does), drop is the T the open consumers
+// no longer take after their own cut, closed is the output of N's started
+// jobs (row runs, rounded down) and closedBasis the same at the basis runs.
+// The open jobs of N then make
+//
+//	need = openOut - Surplus - drop - max(held - S - closedBasis, closed - closedBasis)
+//
+// (S = Stock + WIP + Bought; 0 when negative), ceil(need / UnitsPerRun) runs.
+// It is the basis demand Demand = Produced - Surplus + S less drop and less
+// what the started consumers took beyond the pool: the started consumers take
+// from the pool S + closed first (the conservative order), and a consumer row
+// that ran fewer runs than its job keeps the rest of its demand (drift, which
+// the drift plan reports, not this schedule). A fresh Plan on the same input
+// for what is left gives the same runs.
+//
+// The excess runs come off the last open jobs first, so the jobs a consumer's
+// Needs prefix waits on keep theirs; no job grows and none is added. A cut job
+// gets its Seconds, Inputs and Outputs again from its producer and terms, as
+// Plan computes them; a job cut to 0 runs takes 0 s and needs nothing. A job
+// already started is never cut. N is not cut when one of its jobs is
+// node-skipped, when its jobs do not sum to Produced, when the pack's producer
+// does not give back a job's basis Seconds and Inputs, or on int64 overflow.
+// A cancelled or skipped consumer is open: it takes its inputs again.
+//
+// Only the schedule reads the result: Plan, the states, the steps and the
+// drift keep the basis jobs, which are never changed. The list keeps the
+// basis order and ids.
+func netRuns(d *Data, nodes []PlanNode, nc *netCtx, skipped []bool) []PlanJob {
+	base := nc.jobs
+	jobs := append([]PlanJob(nil), base...)
+	idx := make(map[string]int, len(base))
+	for i := range base {
+		idx[base[i].ID] = i
+	}
+	byKey := make(map[NodeKey]*PlanNode, len(nodes))
+	makers := map[int32]int{}
+	for i := range nodes {
+		byKey[nodes[i].Key] = &nodes[i]
+		if nodes[i].Runs > 0 {
+			makers[nodes[i].TypeID]++
+		}
+	}
+	users := map[int32][]int{}
+	for i := range base {
+		for _, q := range base[i].Inputs {
+			if q.TypeID != base[i].BlueprintTypeID {
+				users[q.TypeID] = append(users[q.TypeID], i)
+			}
+		}
+	}
+	isSkipped := func(i int) bool { return i < len(skipped) && skipped[i] }
+	const (
+		todo = iota
+		busy
+		done
+	)
+	state := map[NodeKey]uint8{}
+	var visit func(k NodeKey)
+	visit = func(k NodeKey) {
+		n, ok := byKey[k]
+		if !ok || state[k] != todo {
+			return // a cycle (busy) keeps the consumer's basis runs
+		}
+		state[k] = busy
+		for _, u := range users[n.TypeID] {
+			visit(jobNode(base[u]))
+		}
+		if cut, ok := cutNode(d, n, nc, jobs, idx, users[n.TypeID], isSkipped, makers[n.TypeID] == 1); ok {
+			for i, j := range cut {
+				jobs[i] = j
+			}
+		}
+		state[k] = done
+	}
+	for i := range nodes {
+		visit(nodes[i].Key)
+	}
+	return jobs
+}
+
+// cutNode is the cut jobs of node n by index, ok false when n is not cut
+// (netRuns). jobs holds the consumers' cut jobs already.
+func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]int, users []int, isSkipped func(int) bool, sole bool) (map[int]PlanJob, bool) {
+	if (n.Activity != 1 && n.Activity != 11) || n.Runs <= 0 || n.UnitsPerRun <= 0 || !sole {
+		return nil, false
+	}
+	t := n.TypeID
+	var open []int
+	var openOut, openRuns, total, closed, closedBasis int64
+	ok := true
+	add := func(s *int64, v int64) {
+		var k bool
+		*s, k = addChecked(*s, v)
+		ok = ok && k
+	}
+	for _, id := range n.JobIDs {
+		i, found := idx[id]
+		if !found || isSkipped(i) {
+			return nil, false
+		}
+		j := &nc.jobs[i]
+		q := sumOf(j.Outputs, t)
+		add(&total, q)
+		if nc.started(i) {
+			add(&closedBasis, q)
+			add(&closed, scaleOut(q, j.Runs, rowRuns(nc.row(j.ID))))
+			continue
+		}
+		open = append(open, i)
+		add(&openOut, q)
+		add(&openRuns, j.Runs)
+	}
+	if !ok || total != n.Produced || len(open) == 0 {
+		return nil, false
+	}
+	var held, drop int64
+	for _, u := range users {
+		if nc.started(u) && !isSkipped(u) {
+			add(&held, sumOf(inputs(&nc.jobs[u], rowRuns(nc.row(nc.jobs[u].ID))), t))
+			continue
+		}
+		add(&drop, sumOf(nc.jobs[u].Inputs, t)-sumOf(jobs[u].Inputs, t))
+	}
+	pool := int64(0)
+	for _, v := range []int64{n.Stock, n.WIP, n.Bought, closedBasis} {
+		add(&pool, v)
+	}
+	if !ok {
+		return nil, false
+	}
+	outside := max(held-pool, closed-closedBasis)
+	need, k1 := addChecked(openOut, -n.Surplus)
+	need, k2 := addChecked(need, -drop)
+	need, k3 := addChecked(need, -outside)
+	if !k1 || !k2 || !k3 {
+		return nil, false
+	}
+	runs := ceilDiv64(max(0, need), n.UnitsPerRun)
+	if runs >= openRuns {
+		return nil, false
+	}
+	excess := openRuns - runs
+	out := map[int]PlanJob{}
+	for k := len(open) - 1; k >= 0 && excess > 0; k-- {
+		i := open[k]
+		c := min(excess, jobs[i].Runs)
+		j, ok := rerun(d, jobs[i], jobs[i].Runs-c)
+		if !ok {
+			return nil, false
+		}
+		out[i] = j
+		excess -= c
+	}
+	return out, true
+}
+
+// rerun is job j with runs runs: Seconds, the producer's Inputs and the
+// Outputs as Plan's produce computes them from the job's terms. ok is false
+// when the pack has not exactly one producer of the job's blueprint and
+// activity, when that producer does not give back j's own Seconds, Inputs and
+// Outputs at j.Runs (a job Plan did not make this way), or on overflow.
+func rerun(d *Data, j PlanJob, runs int64) (PlanJob, bool) {
+	var pr *Producer
+	for _, p := range d.Producers(j.TypeID) {
+		if p.BlueprintID == j.BlueprintTypeID && p.Activity == j.Activity {
+			if pr != nil {
+				return j, false
+			}
+			pr = &p
+		}
+	}
+	if pr == nil || pr.OutQty <= 0 {
+		return j, false
+	}
+	mm := MaterialModifier{ME: j.Material.ME, StructureE4: j.Material.StructureE4, RigFactorsE10: j.Material.RigFactorsE10}
+	tm := TimeModifier{TE: j.Time.TE, SkillsE4: j.Time.SkillsE4, StructureE4: j.Time.StructureE4, RigFactorsE10: j.Time.RigFactorsE10}
+	type made struct {
+		secs, out int64
+		ins       map[int32]int64
+	}
+	at := func(r int64) (made, bool) {
+		secs, ok := JobSecondsChecked(r, pr.Time, tm)
+		if !ok {
+			return made{}, false
+		}
+		out, ok := mulChecked(r, pr.OutQty)
+		if !ok {
+			return made{}, false
+		}
+		ins := map[int32]int64{}
+		for _, q := range pr.Inputs {
+			rq, ok := RequiredMaterialChecked(r, q.N, mm)
+			if !ok {
+				return made{}, false
+			}
+			if ins[q.Type], ok = addChecked(ins[q.Type], rq); !ok {
+				return made{}, false
+			}
+		}
+		return made{secs, out, ins}, true
+	}
+	was, ok := at(j.Runs)
+	if !ok || was.secs != j.Seconds || len(j.Outputs) != 1 || j.Outputs[0] != (PlanQty{j.TypeID, was.out}) {
+		return j, false
+	}
+	for typ, n := range was.ins {
+		if sumOf(j.Inputs, typ) != n {
+			return j, false
+		}
+	}
+	now, ok := at(runs)
+	if !ok {
+		return j, false
+	}
+	j.Runs, j.Seconds = runs, now.secs
+	j.Outputs = []PlanQty{{j.TypeID, now.out}}
+	ins := make([]PlanQty, len(j.Inputs))
+	for k, q := range j.Inputs {
+		if n, mine := now.ins[q.TypeID]; mine {
+			q.Quantity = n
+		}
+		ins[k] = q
+	}
+	j.Inputs = ins
+	if runs == 0 {
+		j.Needs = nil
+	}
+	return j, true
+}
+
+// sumOf is the quantity of typ in qs, summed.
+func sumOf(qs []PlanQty, typ int32) int64 {
+	var n int64
+	for _, q := range qs {
+		if q.TypeID == typ {
+			n += q.Quantity
+		}
+	}
+	return n
+}
+
+// cutToZero is a job netRuns cut to 0 runs: it makes nothing and takes no
+// time. Plan never returns one (every job has runs and an output).
+func cutToZero(j *PlanJob) bool {
+	if j.Runs != 0 || j.Seconds != 0 || len(j.Outputs) == 0 {
+		return false
+	}
+	for _, q := range j.Outputs {
+		if q.Quantity != 0 {
+			return false
+		}
+	}
+	return true
+}

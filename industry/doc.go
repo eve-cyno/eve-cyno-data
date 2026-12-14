@@ -9,9 +9,9 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze (engine 2.5.0)
+// # Version and freeze (engine 2.5.1)
 //
-// EngineVersion is "2.5.0". It is in every PlanResult and InfoResult. The
+// EngineVersion is "2.5.1". It is in every PlanResult and InfoResult. The
 // names below are frozen: removing or renaming one, changing a JSON name or
 // tag or its meaning, or changing a warning's severity bumps the major
 // version. A new field, op, enum value or warning code bumps the minor
@@ -20,6 +20,23 @@
 // supported. The shape goldens in testdata/goldens/shapes pin the names
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
+//
+// Changes in 2.5.1 (patch; the UX fix batch, task E1): a fix that adds no
+// name, so the rules above (major for a changed name, minor for a new one)
+// do not apply and only values change.
+//
+//   - Track's schedule nets an open producer job's runs against the consumers
+//     that already started (running, ready or delivered): they hold inputs
+//     they took from the stock, a purchase or the project's own output, so
+//     the open producer jobs keep only the runs the consumers still to start
+//     need, consumers first through a chain (netRuns). schedule.makespan,
+//     the critical path and jobs[].slack and critical follow; a job cut to
+//     0 runs is never on the critical path. Before, the schedule kept every
+//     basis run, and a project whose consumers started on bought inputs
+//     finished months too late. A started producer job is never cut.
+//   - Not changed: plan (the basis jobs), jobs[].state, steps, drift,
+//     replanBase and next (a "start" entry still shows the job's basis runs
+//     and seconds), and Plan bytes except engineVersion.
 //
 // Changes in 2.5.0 (minor; the industry fix lane, plan 2026-12-12):
 //

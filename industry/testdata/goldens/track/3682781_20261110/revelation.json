@@ -1,9 +1,9 @@
 {
   "zeroProgress": {
-    "engineVersion": "2.5.0",
+    "engineVersion": "2.5.1",
     "rev": 1,
     "plan": {
-      "engineVersion": "2.5.0",
+      "engineVersion": "2.5.1",
       "sdeBuild": "3682781_20261110",
       "packSha256": "fdeccb1b8142ff3128db51312728694663b2cc4184084569c42269131caec3ed",
       "rules": {
@@ -13193,7 +13193,7 @@
         "liveRuns": 0
       }
     ],
-    "engineVersion": "2.5.0",
+    "engineVersion": "2.5.1",
     "insideJobs": [],
     "jobs": [
       {
@@ -13281,7 +13281,7 @@
         "state": "delivered",
         "esiJobId": 7000000001,
         "linkedBy": "match",
-        "slack": 1706066,
+        "slack": 84016,
         "endAt": 1800000120000
       },
       {
@@ -13289,7 +13289,7 @@
         "state": "ready",
         "esiJobId": 7000000002,
         "linkedBy": "match",
-        "slack": 1706066,
+        "slack": 84016,
         "endAt": 1800000240000
       },
       {
@@ -13297,7 +13297,7 @@
         "state": "running",
         "esiJobId": 7000000003,
         "linkedBy": "match",
-        "slack": 1688658,
+        "slack": 66608,
         "endAt": 1800018008000
       },
       {
@@ -13305,7 +13305,7 @@
         "state": "running",
         "esiJobId": 7000000004,
         "linkedBy": "match",
-        "slack": 1688658,
+        "slack": 66608,
         "endAt": 1800018008000
       },
       {
@@ -13313,7 +13313,7 @@
         "state": "running",
         "esiJobId": 7000000005,
         "linkedBy": "match",
-        "slack": 1697362,
+        "slack": 75312,
         "endAt": 1800009304000
       },
       {
@@ -13321,7 +13321,7 @@
         "state": "running",
         "esiJobId": 7000000006,
         "linkedBy": "match",
-        "slack": 1697362,
+        "slack": 75312,
         "endAt": 1800009304000
       },
       {
@@ -13329,7 +13329,7 @@
         "state": "running",
         "esiJobId": 7000000007,
         "linkedBy": "match",
-        "slack": 1697362,
+        "slack": 75312,
         "endAt": 1800009304000
       },
       {
@@ -13337,7 +13337,7 @@
         "state": "running",
         "esiJobId": 7000000008,
         "linkedBy": "match",
-        "slack": 1697362,
+        "slack": 75312,
         "endAt": 1800009304000
       },
       {
@@ -13345,7 +13345,7 @@
         "state": "running",
         "esiJobId": 7000000009,
         "linkedBy": "match",
-        "slack": 1697362,
+        "slack": 75312,
         "endAt": 1800009304000
       },
       {
@@ -13353,7 +13353,7 @@
         "state": "running",
         "esiJobId": 7000000010,
         "linkedBy": "match",
-        "slack": 1697362,
+        "slack": 75312,
         "endAt": 1800009304000
       },
       {
@@ -13361,7 +13361,7 @@
         "state": "running",
         "esiJobId": 7000000011,
         "linkedBy": "match",
-        "slack": 1640786,
+        "slack": 18736,
         "endAt": 1800065880000
       },
       {
@@ -13369,7 +13369,7 @@
         "state": "running",
         "esiJobId": 7000000012,
         "linkedBy": "match",
-        "slack": 1688658,
+        "slack": 66608,
         "endAt": 1800018008000
       },
       {
@@ -13377,7 +13377,7 @@
         "state": "running",
         "esiJobId": 7000000013,
         "linkedBy": "match",
-        "slack": 1697362,
+        "slack": 75312,
         "endAt": 1800009304000
       },
       {
@@ -13385,13 +13385,13 @@
         "state": "running",
         "esiJobId": 7000000014,
         "linkedBy": "match",
-        "slack": 1659064,
+        "slack": 37014,
         "endAt": 1800047602000
       },
       {
         "id": "57466:11:1",
         "state": "planned",
-        "slack": 2776454,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4247,
@@ -13416,13 +13416,13 @@
         "state": "running",
         "esiJobId": 7000000015,
         "linkedBy": "match",
-        "slack": 1698603,
+        "slack": 76553,
         "endAt": 1800008063000
       },
       {
         "id": "17317:11:1",
         "state": "planned",
-        "slack": 2775965,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4247,
@@ -13449,7 +13449,7 @@
       {
         "id": "16663:11:1",
         "state": "planned",
-        "slack": 2775965,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4312,
@@ -13460,7 +13460,7 @@
       {
         "id": "16668:11:1",
         "state": "planned",
-        "slack": 2776454,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4247,
@@ -13479,7 +13479,7 @@
       {
         "id": "17769:11:1",
         "state": "planned",
-        "slack": 2775965,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4312,
@@ -13490,7 +13490,7 @@
       {
         "id": "17960:11:1",
         "state": "planned",
-        "slack": 2775965,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4312,
@@ -13509,7 +13509,7 @@
       {
         "id": "30303:11:1",
         "state": "planned",
-        "slack": 2775965,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 34,
@@ -13532,7 +13532,7 @@
       {
         "id": "30304:11:1",
         "state": "planned",
-        "slack": 2776210,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 35,
@@ -13555,7 +13555,7 @@
       {
         "id": "30305:11:1",
         "state": "planned",
-        "slack": 2743810,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4246,
@@ -13570,7 +13570,7 @@
       {
         "id": "30306:11:1",
         "state": "planned",
-        "slack": 2769730,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 37,
@@ -13589,7 +13589,7 @@
       {
         "id": "30307:11:1",
         "state": "planned",
-        "slack": 2763005,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4312,
@@ -13608,7 +13608,7 @@
       {
         "id": "30308:11:1",
         "state": "planned",
-        "slack": 2776454,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 39,
@@ -13631,7 +13631,7 @@
       {
         "id": "30309:11:1",
         "state": "planned",
-        "slack": 2725594,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4051,
@@ -13642,7 +13642,7 @@
       {
         "id": "30310:11:1",
         "state": "planned",
-        "slack": 2757994,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 39,
@@ -13665,7 +13665,7 @@
       {
         "id": "30311:11:1",
         "state": "planned",
-        "slack": 2750534,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4247,
@@ -13676,7 +13676,7 @@
       {
         "id": "33360:11:1",
         "state": "planned",
-        "slack": 2750534,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4247,
@@ -13695,7 +13695,7 @@
       {
         "id": "16657:11:1",
         "state": "planned",
-        "slack": 2751514,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4051,
@@ -13706,7 +13706,7 @@
       {
         "id": "33337:11:1",
         "state": "planned",
-        "slack": 2750534,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4247,
@@ -13727,7 +13727,7 @@
         "state": "running",
         "esiJobId": 7000000016,
         "linkedBy": "match",
-        "slack": 1641438,
+        "slack": 19388,
         "endAt": 1800065227500
       },
       {
@@ -13735,13 +13735,14 @@
         "state": "running",
         "esiJobId": 7000000017,
         "linkedBy": "match",
-        "slack": 1673752,
+        "slack": 51702,
         "endAt": 1800032914000
       },
       {
         "id": "57487:1:1",
         "state": "planned",
-        "slack": 1622050,
+        "slack": 0,
+        "critical": true,
         "short": [
           {
             "typeId": 2872,
@@ -13758,13 +13759,14 @@
         "state": "running",
         "esiJobId": 7000000018,
         "linkedBy": "match",
-        "slack": 1622050,
+        "slack": 0,
+        "critical": true,
         "endAt": 1800076760000
       },
       {
         "id": "57456:11:1",
         "state": "planned",
-        "slack": 1648934,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 16659,
@@ -13783,7 +13785,7 @@
       {
         "id": "16659:11:1",
         "state": "planned",
-        "slack": 1648934,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4247,
@@ -13798,7 +13800,7 @@
       {
         "id": "16661:11:1",
         "state": "planned",
-        "slack": 1649914,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4051,
@@ -13809,8 +13811,7 @@
       {
         "id": "57488:1:1",
         "state": "planned",
-        "slack": 0,
-        "critical": true,
+        "slack": 23870,
         "short": [
           {
             "typeId": 2346,
@@ -13841,7 +13842,7 @@
       {
         "id": "57458:11:1",
         "state": "planned",
-        "slack": 1453385,
+        "slack": 38206,
         "short": [
           {
             "typeId": 4246,
@@ -13868,7 +13869,7 @@
       {
         "id": "57459:11:1",
         "state": "planned",
-        "slack": 1453385,
+        "slack": 38695,
         "short": [
           {
             "typeId": 4247,
@@ -13891,7 +13892,7 @@
       {
         "id": "57460:11:1",
         "state": "planned",
-        "slack": 1661725,
+        "slack": 39675,
         "short": [
           {
             "typeId": 4051,
@@ -13902,7 +13903,7 @@
       {
         "id": "57461:11:1",
         "state": "planned",
-        "slack": 1660256,
+        "slack": 38206,
         "short": [
           {
             "typeId": 4312,
@@ -13925,7 +13926,7 @@
       {
         "id": "57462:11:1",
         "state": "planned",
-        "slack": 1660501,
+        "slack": 38451,
         "short": [
           {
             "typeId": 4246,
@@ -13936,7 +13937,7 @@
       {
         "id": "57482:1:1",
         "state": "planned",
-        "slack": 1680121,
+        "slack": 58071,
         "short": [
           {
             "typeId": 57481,
@@ -13957,13 +13958,13 @@
         "state": "running",
         "esiJobId": 7000000019,
         "linkedBy": "match",
-        "slack": 1680121,
+        "slack": 58071,
         "endAt": 1800010419500
       },
       {
         "id": "57463:11:1",
         "state": "planned",
-        "slack": 2744054,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 34,
@@ -13992,14 +13993,13 @@
         "state": "running",
         "esiJobId": 7000000020,
         "linkedBy": "match",
-        "slack": 1453385,
+        "slack": 38695,
         "endAt": 1800005251500
       },
       {
         "id": "57483:1:1",
         "state": "planned",
-        "slack": 0,
-        "critical": true,
+        "slack": 23870,
         "short": [
           {
             "typeId": 57457,
@@ -14014,8 +14014,7 @@
       {
         "id": "57457:11:1",
         "state": "planned",
-        "slack": 0,
-        "critical": true,
+        "slack": 23870,
         "short": [
           {
             "typeId": 57453,
@@ -14034,7 +14033,7 @@
       {
         "id": "57453:11:1",
         "state": "planned",
-        "slack": 245,
+        "slack": 24115,
         "short": [
           {
             "typeId": 4246,
@@ -14049,7 +14048,7 @@
       {
         "id": "57454:11:1",
         "state": "planned",
-        "slack": 699840,
+        "slack": 36830,
         "short": [
           {
             "typeId": 4312,
@@ -14064,8 +14063,7 @@
       {
         "id": "57455:11:1",
         "state": "planned",
-        "slack": 0,
-        "critical": true,
+        "slack": 23870,
         "short": [
           {
             "typeId": 4312,
@@ -14086,8 +14084,7 @@
         "state": "running",
         "esiJobId": 7000000021,
         "linkedBy": "match",
-        "slack": 0,
-        "critical": true,
+        "slack": 23870,
         "endAt": 1800005741000
       },
       {
@@ -14095,7 +14092,7 @@
         "state": "running",
         "esiJobId": 7000000022,
         "linkedBy": "match",
-        "slack": 1687977,
+        "slack": 65927,
         "endAt": 1800002564000
       },
       {
@@ -14103,13 +14100,13 @@
         "state": "running",
         "esiJobId": 7000000023,
         "linkedBy": "match",
-        "slack": 1680121,
+        "slack": 58071,
         "endAt": 1800010419500
       },
       {
         "id": "57464:11:1",
         "state": "planned",
-        "slack": 2743810,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 34,
@@ -14138,7 +14135,7 @@
         "state": "running",
         "esiJobId": 7000000024,
         "linkedBy": "match",
-        "slack": 245,
+        "slack": 24115,
         "endAt": 1800005496000
       },
       {
@@ -14146,13 +14143,13 @@
         "state": "running",
         "esiJobId": 7000000025,
         "linkedBy": "match",
-        "slack": 1680149,
+        "slack": 58099,
         "endAt": 1800010392000
       },
       {
         "id": "57465:11:1",
         "state": "planned",
-        "slack": 2745034,
+        "slack": 1172016,
         "short": [
           {
             "typeId": 4051,
@@ -14165,7 +14162,7 @@
         "state": "running",
         "esiJobId": 7000000026,
         "linkedBy": "match",
-        "slack": 1649914,
+        "slack": 39675,
         "endAt": 1800004272000
       }
     ],
@@ -14182,7 +14179,7 @@
           7000000002
         ],
         "action": "deliver",
-        "slack": 1706066
+        "slack": 84016
       },
       {
         "kind": "haul",
@@ -14191,16 +14188,7 @@
         "from": 1040000000001,
         "to": 1040000000002,
         "action": "haul",
-        "slack": 1649914
-      },
-      {
-        "kind": "haul",
-        "typeId": 4247,
-        "quantity": 745,
-        "from": 1040000000001,
-        "to": 1040000000002,
-        "action": "haul",
-        "slack": 1453385
+        "slack": 39675
       },
       {
         "kind": "haul",
@@ -14209,7 +14197,16 @@
         "from": 1040000000001,
         "to": 1040000000002,
         "action": "haul",
-        "slack": 245
+        "slack": 24115
+      },
+      {
+        "kind": "haul",
+        "typeId": 4247,
+        "quantity": 745,
+        "from": 1040000000001,
+        "to": 1040000000002,
+        "action": "haul",
+        "slack": 38695
       },
       {
         "kind": "haul",
@@ -14218,8 +14215,7 @@
         "from": 1040000000001,
         "to": 1040000000002,
         "action": "haul",
-        "critical": true,
-        "slack": 0
+        "slack": 23870
       },
       {
         "kind": "haul",
@@ -14228,8 +14224,7 @@
         "from": 1040000000002,
         "to": 1040000000001,
         "action": "haul",
-        "critical": true,
-        "slack": 0
+        "slack": 23870
       },
       {
         "kind": "haul",
@@ -14238,86 +14233,82 @@
         "from": 1040000000002,
         "to": 1040000000001,
         "action": "haul",
-        "critical": true,
-        "slack": 0
+        "slack": 23870
       },
       {
         "kind": "buy",
         "typeId": 16636,
         "quantity": 21800,
         "action": "buy",
-        "critical": true,
-        "slack": 0
-      },
-      {
-        "kind": "buy",
-        "typeId": 28698,
-        "quantity": 1440,
-        "action": "buy",
-        "slack": 1453385
-      },
-      {
-        "kind": "buy",
-        "typeId": 28699,
-        "quantity": 1440,
-        "action": "buy",
-        "slack": 1453385
+        "slack": 23870
       },
       {
         "kind": "buy",
         "typeId": 57445,
         "quantity": 38,
         "action": "buy",
-        "slack": 1453385
+        "slack": 38695
+      },
+      {
+        "kind": "buy",
+        "typeId": 28698,
+        "quantity": 1440,
+        "action": "buy",
+        "slack": 38695
+      },
+      {
+        "kind": "buy",
+        "typeId": 28699,
+        "quantity": 1440,
+        "action": "buy",
+        "slack": 38695
       },
       {
         "kind": "buy",
         "typeId": 28696,
         "quantity": 160,
         "action": "buy",
-        "slack": 1660256
+        "slack": 38206
       },
       {
         "kind": "buy",
         "typeId": 28701,
         "quantity": 160,
         "action": "buy",
-        "slack": 1660256
+        "slack": 38206
       },
       {
         "kind": "buy",
         "typeId": 57447,
         "quantity": 4,
         "action": "buy",
-        "slack": 1660256
-      },
-      {
-        "kind": "buy",
-        "typeId": 2872,
-        "quantity": 6,
-        "action": "buy",
-        "slack": 1622050
+        "slack": 38206
       },
       {
         "kind": "buy",
         "typeId": 2346,
         "quantity": 297,
         "action": "buy",
-        "critical": true,
-        "slack": 0
+        "slack": 23870
       },
       {
         "kind": "buy",
         "typeId": 9842,
         "quantity": 75,
         "action": "buy",
-        "critical": true,
-        "slack": 0
+        "slack": 23870
       },
       {
         "kind": "buy",
         "typeId": 57450,
         "quantity": 1,
+        "action": "buy",
+        "slack": 23870
+      },
+      {
+        "kind": "buy",
+        "typeId": 2872,
+        "quantity": 6,
         "action": "buy",
         "critical": true,
         "slack": 0
@@ -14718,13 +14709,10 @@
     },
     "rev": 1,
     "schedule": {
-      "makespan": 2794066,
+      "makespan": 1172016,
       "criticalPath": [
-        "4312:1:1",
-        "57455:11:1",
-        "57457:11:1",
-        "57483:1:1",
-        "57488:1:1",
+        "57479:1:1",
+        "57487:1:1",
         "19720:1:1"
       ],
       "finishUnknownBy": []

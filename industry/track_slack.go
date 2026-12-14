@@ -44,6 +44,10 @@ package industry
 // ordinal can be ready or running while an earlier one is still open. The
 // basis jobs are not changed.
 //
+// jobs is the list netRuns cut (since 2.5.1): an open producer job keeps only
+// the runs the consumers that did not start yet need, and a job cut to 0 runs
+// takes 0 s and is never on the critical path or critical.
+//
 // When the makespan comes only from carried WIP that no open job takes, the
 // critical path (the schedule's, over the jobs) is non-empty but no job is
 // critical: every job then has the WIP's lead as slack. This matches Plan,
@@ -106,7 +110,7 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 	sch := TrackSchedule{Makespan: makespan, CriticalPath: make([]string, 0, len(s.critical)), FinishUnknownBy: unknown}
 	onPath := make(map[int]bool, len(s.critical))
 	for _, i := range s.critical {
-		if i < len(skipped) && skipped[i] { // takes no time: not a step to watch
+		if (i < len(skipped) && skipped[i]) || cutToZero(&jobs[i]) { // takes no time: not a step to watch
 			continue
 		}
 		sch.CriticalPath = append(sch.CriticalPath, jobs[i].ID)
