@@ -62,6 +62,7 @@ Engine 2.5.0 (slot-aware Track slack, `rig_no_structure`, `fact_correction_taken
 |---|---|
 | 2.4.0 | built from `22c806dd` (above) |
 | 2.5.0 | built from `d7c75a25` (above) |
+| 2.5.1 | not built yet: the release that ships it builds it and records it above |
 
 `wasm_exec.js` in the archive is the Go toolchain's `lib/wasm/wasm_exec.js` of the same Go version. MANIFEST.json gives its sha256 as `wasmExecSha256`.
 

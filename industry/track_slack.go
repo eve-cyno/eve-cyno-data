@@ -46,7 +46,8 @@ package industry
 //
 // jobs is the list netRuns cut (since 2.5.1): an open producer job keeps only
 // the runs the consumers that did not start yet need, and a job cut to 0 runs
-// takes 0 s and is never on the critical path or critical.
+// takes 0 s, is never on the critical path or critical, and has the makespan
+// as slack (it has nothing left to do, so no slip of it moves the finish).
 //
 // When the makespan comes only from carried WIP that no open job takes, the
 // critical path (the schedule's, over the jobs) is non-empty but no job is
@@ -164,6 +165,9 @@ func trackSchedule(jobs []PlanJob, states []TrackJobState, wip map[int32]int64, 
 			visit(i)
 		}
 		sl := max(0, latestStart[i]-s.start[i])
+		if cutToZero(&jobs[i]) { // nothing to do: no urgency
+			sl = makespan
+		}
 		slack[jobs[i].ID] = sl
 		start[jobs[i].ID] = s.start[i]
 		if onPath[i] && sl == 0 {

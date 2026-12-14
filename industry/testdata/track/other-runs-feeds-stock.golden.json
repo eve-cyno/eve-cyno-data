@@ -299,7 +299,7 @@
     {
       "id": "1002:1:2",
       "state": "materials_ready",
-      "slack": 0
+      "slack": 6000
     }
   ],
   "steps": [],
@@ -348,7 +348,7 @@
         }
       ],
       "action": "start",
-      "slack": 0
+      "slack": 6000
     }
   ],
   "record": [

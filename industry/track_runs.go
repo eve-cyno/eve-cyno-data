@@ -1,5 +1,10 @@
 package industry
 
+import (
+	"cmp"
+	"slices"
+)
+
 // netRuns is the job list the live schedule runs (since 2.5.1): the basis
 // jobs with each open producer job's runs cut by what consumers that already
 // started (running, ready or delivered) took. Such a consumer holds its
@@ -10,21 +15,34 @@ package industry
 //
 // Per manufacturing or reaction node N of type T with runs (and no other node
 // making T), consumers first, so a cut consumer lowers its own producers' need
-// (a chain): held is the T the started consumers took (their rows' runs,
-// rounded up per run as the netting does), drop is the T the open consumers
-// no longer take after their own cut, closed is the output of N's started
-// jobs (row runs, rounded down) and closedBasis the same at the basis runs.
-// The open jobs of N then make
+// (a chain). S is Stock + WIP + Bought, D = Produced - Surplus + S the basis
+// demand on T (the consumers' inputs and the target), drop the T the open
+// consumers no longer take after their own cut, closed the output of N's
+// started jobs (row runs, rounded down) and closedBasis the same at the basis
+// runs. Each started consumer u took H_u (its row's runs, rounded up per run
+// as the netting does) against a basis demand Cs_u. The open jobs of N make
 //
-//	need = openOut - Surplus - drop - max(held - S - closedBasis, closed - closedBasis)
+//	need = D - drop - sum(min(H_u, Cs_u)) - max(0, S + closed - P)
 //
-// (S = Stock + WIP + Bought; 0 when negative), ceil(need / UnitsPerRun) runs.
-// It is the basis demand Demand = Produced - Surplus + S less drop and less
-// what the started consumers took beyond the pool: the started consumers take
-// from the pool S + closed first (the conservative order), and a consumer row
-// that ran fewer runs than its job keeps the rest of its demand (drift, which
-// the drift plan reports, not this schedule). A fresh Plan on the same input
-// for what is left gives the same runs.
+// ceil(need / UnitsPerRun) runs (0 when need is negative). P is what the
+// started consumers took from the pool, in time order: in order of start,
+// each took what it could of S plus N's output delivered at or before its
+// start, less what earlier ones took. Output still running or ready, or
+// delivered after a consumer started, was not there for it, so it goes to
+// the open consumers. A consumer with no known start comes last and may take
+// all of S + closed, and a delivery with no known time counts as there before
+// every start (the conservative order, which keeps runs). The rest a started
+// consumer took came from outside (a purchase): it lowers nothing here. Its
+// runs beyond the basis (H_u > Cs_u) cut its own node's open jobs, which
+// drop counts; they lower need only through that and the pool they emptied.
+// A consumer row that ran fewer runs than its job keeps the rest of its
+// demand (drift, which the drift plan reports, not this schedule).
+//
+// So the open jobs make what the open consumers and the target still need,
+// less what the pool still holds for them; once the player starts the runs
+// the netting kept, their output goes to the open consumers and no cut run
+// comes back. This is not a fresh Plan for what is left: it keeps the
+// basis jobs' split and terms, and a fresh Plan would net the live stock.
 //
 // The excess runs come off the last open jobs first, so the jobs a consumer's
 // Needs prefix waits on keep theirs; no job grows and none is added. A cut job
@@ -106,6 +124,16 @@ func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]in
 		*s, k = addChecked(*s, v)
 		ok = ok && k
 	}
+	// made is the output of one of N's started jobs and when the started
+	// consumers could take it: at the time at (a delivered job), at any time
+	// (any: delivered at no known time, the conservative order) or never
+	// (neither: still running or ready, not in the stock).
+	type made struct {
+		out, at int64
+		known   bool
+		any     bool
+	}
+	var outs []made
 	for _, id := range n.JobIDs {
 		i, found := idx[id]
 		if !found || isSkipped(i) {
@@ -115,8 +143,15 @@ func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]in
 		q := sumOf(j.Outputs, t)
 		add(&total, q)
 		if nc.started(i) {
+			o := scaleOut(q, j.Runs, rowRuns(nc.row(j.ID)))
 			add(&closedBasis, q)
-			add(&closed, scaleOut(q, j.Runs, rowRuns(nc.row(j.ID))))
+			add(&closed, o)
+			m := made{out: o}
+			if nc.states[i].State == "delivered" {
+				m.at, m.known = nc.deliveredTime(j.ID)
+				m.any = !m.known
+			}
+			outs = append(outs, m)
 			continue
 		}
 		open = append(open, i)
@@ -126,25 +161,61 @@ func cutNode(d *Data, n *PlanNode, nc *netCtx, jobs []PlanJob, idx map[string]in
 	if !ok || total != n.Produced || len(open) == 0 {
 		return nil, false
 	}
-	var held, drop int64
+	pool := int64(0)
+	for _, v := range []int64{n.Stock, n.WIP, n.Bought} {
+		add(&pool, v)
+	}
+	// The started consumers, in start order (no known start last).
+	type held struct {
+		took, at int64
+		known    bool
+	}
+	var hs []held
+	var drop, share int64
 	for _, u := range users {
 		if nc.started(u) && !isSkipped(u) {
-			add(&held, sumOf(inputs(&nc.jobs[u], rowRuns(nc.row(nc.jobs[u].ID))), t))
+			h := sumOf(inputs(&nc.jobs[u], rowRuns(nc.row(nc.jobs[u].ID))), t)
+			add(&share, min(h, sumOf(nc.jobs[u].Inputs, t)))
+			at, known := nc.startedAt(u)
+			hs = append(hs, held{h, at, known})
 			continue
 		}
 		add(&drop, sumOf(nc.jobs[u].Inputs, t)-sumOf(jobs[u].Inputs, t))
 	}
-	pool := int64(0)
-	for _, v := range []int64{n.Stock, n.WIP, n.Bought, closedBasis} {
-		add(&pool, v)
+	slices.SortStableFunc(hs, func(a, b held) int {
+		if a.known != b.known {
+			if a.known {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.at, b.at)
+	})
+	// Each started consumer took what it could from the pool as it stood at
+	// its start: S, plus N's output delivered at or before then (all of it
+	// when its start is not known).
+	var drawn int64
+	for _, h := range hs {
+		avail := pool
+		for _, m := range outs {
+			if !h.known || m.any || (m.known && m.at <= h.at) {
+				add(&avail, m.out)
+			}
+		}
+		add(&drawn, min(h.took, max(0, avail-drawn)))
+	}
+	all := pool
+	add(&all, closed)
+	base := openOut
+	for _, v := range []int64{-n.Surplus, n.Stock, n.WIP, n.Bought, closedBasis} {
+		add(&base, v)
 	}
 	if !ok {
 		return nil, false
 	}
-	outside := max(held-pool, closed-closedBasis)
-	need, k1 := addChecked(openOut, -n.Surplus)
-	need, k2 := addChecked(need, -drop)
-	need, k3 := addChecked(need, -outside)
+	need, k1 := addChecked(base, -drop)
+	need, k2 := addChecked(need, -share)
+	need, k3 := addChecked(need, -max(0, all-drawn))
 	if !k1 || !k2 || !k3 {
 		return nil, false
 	}

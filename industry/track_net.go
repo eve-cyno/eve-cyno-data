@@ -274,13 +274,22 @@ func (c *netCtx) startedAt(i int) (int64, bool) {
 // row's completedAt, else the delivering fact's time, else now (a row seen
 // delivered with no time).
 func (c *netCtx) deliveredAt(id string) int64 {
-	if r := c.row(id); r != nil && r.CompletedAt != nil {
-		return *r.CompletedAt
-	}
-	if m := c.facts.Jobs[id]; m.State == "delivered" {
-		return m.At
+	if at, ok := c.deliveredTime(id); ok {
+		return at
 	}
 	return c.in.Now
+}
+
+// deliveredTime is deliveredAt with ok false instead of now when no time is
+// known.
+func (c *netCtx) deliveredTime(id string) (int64, bool) {
+	if r := c.row(id); r != nil && r.CompletedAt != nil {
+		return *r.CompletedAt, true
+	}
+	if m := c.facts.Jobs[id]; m.State == "delivered" {
+		return m.At, true
+	}
+	return 0, false
 }
 
 // stepDone is a step's mark when a fact marked it done.

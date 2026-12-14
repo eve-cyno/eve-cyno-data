@@ -29,11 +29,21 @@
 //     that already started (running, ready or delivered): they hold inputs
 //     they took from the stock, a purchase or the project's own output, so
 //     the open producer jobs keep only the runs the consumers still to start
-//     need, consumers first through a chain (netRuns). schedule.makespan,
-//     the critical path and jobs[].slack and critical follow; a job cut to
-//     0 runs is never on the critical path. Before, the schedule kept every
+//     need, consumers first through a chain (netRuns). A started consumer
+//     took only what was in the stock when it started (stock, WIP, bought,
+//     and producer output delivered by then); producer output still running
+//     or delivered later goes to the consumers still to start, so starting
+//     the runs the netting kept brings no cut run back. With no known start
+//     or delivery time the producer output counts for the started consumer
+//     (the conservative order). schedule.makespan, the critical path and
+//     jobs[].slack and critical follow. Before, the schedule kept every
 //     basis run, and a project whose consumers started on bought inputs
 //     finished months too late. A started producer job is never cut.
+//   - A job cut to 0 runs has nothing left to do: it is never on the
+//     critical path or critical, and its jobs[].slack (and a next "start"
+//     entry's slack) is the makespan, the most any job can have, so it sorts
+//     last among the starts and reads as no urgency. It keeps its name and
+//     fields; the "start" entry itself is unchanged.
 //   - Not changed: plan (the basis jobs), jobs[].state, steps, drift,
 //     replanBase and next (a "start" entry still shows the job's basis runs
 //     and seconds), and Plan bytes except engineVersion.

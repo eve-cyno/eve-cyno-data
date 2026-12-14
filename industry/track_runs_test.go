@@ -3,6 +3,7 @@ package industry
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -52,22 +53,59 @@ func runsSnap() Snapshots {
 	}
 }
 
-// runsLink links job key to an ESI row of runs in status at runsNow-50_000.
+// runsLink links job key to an ESI row of runs in status started at
+// runsNow-50_000: an active row ends at runsNow+1_000, any other at
+// runsNow-1_000.
 func runsLink(in *TrackInput, esi int64, key string, typ, bp int32, runs int64, status string) {
-	start, end, fac := int64(runsNow-50_000), int64(runsNow+1_000), int64(placeA)
+	end := int64(runsNow + 1_000)
 	if status != "active" {
 		end = runsNow - 1_000
 	}
+	runsLinkAt(in, esi, key, typ, bp, runs, status, runsNow-50_000, end)
+}
+
+// runsLinkAt is runsLink with the row's start and end (and, delivered, its
+// completedAt) at start and end; start 0 sends no startAt.
+func runsLinkAt(in *TrackInput, esi int64, key string, typ, bp int32, runs int64, status string, start, end int64) {
+	fac := int64(placeA)
 	r := TrackJob{
 		JobID: esi, Activity: 1, BlueprintTypeID: &bp, ProductTypeID: &typ, Runs: &runs, Status: status,
-		StartAt: &start, EndAt: &end, FacilityID: &fac, PlaceID: &fac,
+		EndAt: &end, FacilityID: &fac, PlaceID: &fac,
 		Holder: "character", OwnerKey: "c1", InstalledByCountedCharacter: true,
+	}
+	if start != 0 {
+		r.StartAt = &start
 	}
 	if status == "delivered" {
 		r.CompletedAt = &end
 	}
 	in.Jobs = append(in.Jobs, r)
-	in.Facts = append(in.Facts, TrackFact{ID: "f" + key, At: start, Kind: "job_linked", JobKey: key, ESIJobID: esi})
+	in.Facts = append(in.Facts, TrackFact{ID: "f" + key, At: max(start, 1_000), Kind: "job_linked", JobKey: key, ESIJobID: esi})
+}
+
+// runsNetted is the runs netRuns gives each job of runsTrackOn's revision, by
+// job id.
+func runsNetted(t *testing.T, d *Data, snap Snapshots, set func(in *TrackInput)) map[string]int64 {
+	t.Helper()
+	_, in := revisionOf(t, d, runsInput(80), snap)
+	in.Revision.CreatedAt = 1000
+	in.Now, in.StockAsOf = runsNow, runsNow
+	set(&in)
+	r, err := trackCore(d, in)
+	require.NoError(t, err)
+	out := map[string]int64{}
+	for _, j := range netRuns(d, r.plan.Nodes, &r.nc, r.states.Skipped) {
+		out[j.ID] = j.Runs
+	}
+	return out
+}
+
+// requireRuns: the 1002 jobs 1..len(want) have want runs after the netting.
+func requireRuns(t *testing.T, got map[string]int64, want []int64, msg string) {
+	t.Helper()
+	for k, w := range want {
+		require.Equal(t, w, got["1002:1:"+strconv.Itoa(k+1)], msg+" 1002:1:"+strconv.Itoa(k+1))
+	}
 }
 
 // runsTrack is the revision of 80 x 1001 with set applied to its Track input.
@@ -165,18 +203,170 @@ func TestTrackNetRunsChain(t *testing.T) {
 }
 
 // TestTrackNetRunsProducerRunning: a running 1002 job is never cut. Its 10
-// units count first for the held consumer (the conservative order), so the
-// open 1002 jobs keep 8 runs and the running one ends within a second.
+// units are not in the stock yet, so the held consumer, which started on a
+// purchase, did not take them: they go to the open consumer, which needs 70
+// more, so the open 1002 jobs keep 7 runs (jobs 2..8) and the running one ends
+// within a second.
 func TestTrackNetRunsProducerRunning(t *testing.T) {
 	d := runsPack(t, false)
-	want := freshMakespan(t, d, 40)
-	_, r := runsTrack(t, d, func(in *TrackInput) {
+	set := func(in *TrackInput) {
 		runsLink(in, 501, "1001:1:1", 1001, 2001, 40, "active")
 		runsLink(in, 502, "1002:1:1", 1002, 2002, 10, "active")
-	})
+	}
+	basis, r := runsTrack(t, d, set)
 	require.Equal(t, "running", netState(t, r, "1002:1:1").State)
-	require.Equal(t, want, r.Schedule.Makespan)
+	requireRuns(t, runsNetted(t, d, runsSnap(), set), []int64{10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0}, "running")
+	j1002, j1001 := jobsOf(basis, 1002)[0], jobsOf(basis, 1001)[1]
+	require.Equal(t, 7*j1002.Seconds+j1001.Seconds, r.Schedule.Makespan)
 	requireScheduleSane(t, r, "producer running")
+}
+
+// TestTrackNetRunsTimeOrder: the held 1001 job started on a purchase at
+// -90 s and delivered at -60 s; 1002 jobs 1..8 started after it (at -50 s)
+// and delivered. Their 80 units reached the stock after the held job took
+// its inputs, so they are the open 1001 job's: the open 1002 jobs 9..16 are
+// cut to 0 and only 1001:1:2 is left. When the 1002 jobs delivered before
+// the held job started, it took them (8 more runs to make); when the held
+// row has no startAt, the conservative order counts them for it too.
+func TestTrackNetRunsTimeOrder(t *testing.T) {
+	d := runsPack(t, false)
+	link := func(consumerStart, prodStart, prodEnd int64) func(in *TrackInput) {
+		return func(in *TrackInput) {
+			runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 40, "delivered", consumerStart, runsNow-60_000)
+			for k := int64(1); k <= 8; k++ {
+				runsLinkAt(in, 510+k, "1002:1:"+strconv.FormatInt(k, 10), 1002, 2002, 10, "delivered", prodStart, prodEnd)
+			}
+		}
+	}
+	cut := []int64{10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0}
+	kept := []int64{10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}
+
+	after := link(runsNow-90_000, runsNow-50_000, runsNow-1_000)
+	basis, r := runsTrack(t, d, after)
+	requireRuns(t, runsNetted(t, d, runsSnap(), after), cut, "after")
+	j1002, j1001 := jobsOf(basis, 1002)[0], jobsOf(basis, 1001)[1]
+	require.Equal(t, j1001.Seconds, r.Schedule.Makespan)
+	require.Equal(t, "1001:1:2", r.Schedule.CriticalPath[len(r.Schedule.CriticalPath)-1])
+	require.NotContains(t, r.Schedule.CriticalPath, "1002:1:9")
+	requireScheduleSane(t, r, "after")
+	// A job cut to 0 runs has nothing to do: no urgency (the makespan as slack).
+	for k := 9; k <= 16; k++ {
+		s := netState(t, r, "1002:1:"+strconv.Itoa(k))
+		require.Equal(t, r.Schedule.Makespan, s.Slack, s.ID)
+		require.False(t, s.Critical, s.ID)
+	}
+
+	before := link(runsNow-90_000, runsNow-99_000, runsNow-95_000)
+	_, r = runsTrack(t, d, before)
+	requireRuns(t, runsNetted(t, d, runsSnap(), before), kept, "before")
+	require.Equal(t, 8*j1002.Seconds+j1001.Seconds, r.Schedule.Makespan)
+
+	// Delivered at the very second the consumer started: it could draw it.
+	same := link(runsNow-90_000, runsNow-99_000, runsNow-90_000)
+	requireRuns(t, runsNetted(t, d, runsSnap(), same), kept, "same second")
+
+	unknown := link(0, runsNow-50_000, runsNow-1_000)
+	requireRuns(t, runsNetted(t, d, runsSnap(), unknown), kept, "no start")
+}
+
+// TestTrackNetRunsUnknownStartLast: two started 1001 jobs of 20 runs, each
+// taking 1002 x40. 1001:1:1 started after 1002 jobs 1..4 were delivered and
+// before 5..8 were; 1001:1:2 has no known start. In start order 1001:1:1
+// draws the 40 delivered before it and 1001:1:2 (last, it sees all) the
+// other 40: all 80 delivered units were drawn, nothing is left in the pool,
+// and the 1002 node keeps its 8 open runs. Taken the other way round,
+// 1001:1:2 would draw 40 of what 1001:1:1 could have drawn, leaving 40 in
+// the pool and cutting 4 open runs.
+func TestTrackNetRunsUnknownStartLast(t *testing.T) {
+	d := runsPack(t, false)
+	set := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 20, "delivered", runsNow-90_000, runsNow-60_000)
+		runsLinkAt(in, 502, "1001:1:2", 1001, 2001, 20, "delivered", 0, runsNow-30_000)
+		for k := int64(1); k <= 8; k++ {
+			start, end := int64(runsNow-99_000), int64(runsNow-95_000)
+			if k > 4 {
+				start, end = runsNow-80_000, runsNow-70_000
+			}
+			runsLinkAt(in, 510+k, "1002:1:"+strconv.FormatInt(k, 10), 1002, 2002, 10, "delivered", start, end)
+		}
+	}
+	requireRuns(t, runsNetted(t, d, runsSnap(), set), []int64{10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}, "unknown last")
+}
+
+// TestTrackNetRunsKeptStarted is the walk's shape: the held 1001 job took a
+// purchase, so the netting kept 1002 jobs 1..8 (and 8 of the 16 reaction
+// runs). The player then starts those 8 jobs: their output is the open 1001
+// job's, so jobs 9..16 stay cut, and the reaction node, whose open consumers
+// are all cut, keeps no run. The makespan stays the running jobs' second
+// plus the last 1001 job.
+func TestTrackNetRunsKeptStarted(t *testing.T) {
+	d := runsPack(t, true)
+	cut := []int64{10, 10, 10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0}
+	held := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 40, "delivered", runsNow-90_000, runsNow-60_000)
+	}
+	got := runsNetted(t, d, runsSnap(), held)
+	requireRuns(t, got, cut, "held")
+	require.EqualValues(t, 8, got["1101:11:1"])
+
+	started := func(in *TrackInput) {
+		held(in)
+		for k := int64(1); k <= 8; k++ {
+			runsLinkAt(in, 510+k, "1002:1:"+strconv.FormatInt(k, 10), 1002, 2002, 10, "active", runsNow-50_000, runsNow+1_000)
+		}
+	}
+	got = runsNetted(t, d, runsSnap(), started)
+	requireRuns(t, got, cut, "started")
+	require.EqualValues(t, 0, got["1101:11:1"])
+	basis, r := runsTrack(t, d, started)
+	require.Equal(t, 1+jobsOf(basis, 1001)[1].Seconds, r.Schedule.Makespan)
+	requireScheduleSane(t, r, "started")
+}
+
+// TestTrackNetRunsOverrun: the held 1001 job ran 50 runs, not 40, on a
+// purchase. Its 10 extra units cut the open 1001 job to 30 runs, which need
+// 60 x 1002: 6 open 1002 runs. The extra 1002 x20 it took is not counted a
+// second time.
+func TestTrackNetRunsOverrun(t *testing.T) {
+	d := runsPack(t, false)
+	set := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 50, "delivered", runsNow-90_000, runsNow-60_000)
+	}
+	got := runsNetted(t, d, runsSnap(), set)
+	require.EqualValues(t, 30, got["1001:1:2"])
+	requireRuns(t, got, []int64{10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, "overrun")
+	basis, r := runsTrack(t, d, set)
+	j30, ok := rerun(d, jobsOf(basis, 1001)[1], 30)
+	require.True(t, ok)
+	require.Equal(t, 6*jobsOf(basis, 1002)[0].Seconds+j30.Seconds, r.Schedule.Makespan)
+	requireScheduleSane(t, r, "overrun")
+}
+
+// TestTrackNetRunsSurplusCeil: 150 x 1101 in stock leave the reaction node
+// its 16 runs (3200 units) with a surplus of 150. The held 1001 job took a
+// purchase; 1002:1:1 runs 3 of its 10 runs (its 3 units go to the open 1001
+// job), so the 1002 node keeps 77 open runs (jobs 2..8, and 7 of job 9).
+// The reaction node: demand 3200, less the 1460 the cut 1002 jobs no longer
+// take, less the 60 the running 1002 job took (from the stock), less the 90
+// the stock still holds, is 1590: ceil(1590/200) = 8 runs.
+func TestTrackNetRunsSurplusCeil(t *testing.T) {
+	d := runsPack(t, true)
+	snap := runsSnap()
+	snap.Stock[placeA][1101] = 150
+	set := func(in *TrackInput) {
+		runsLinkAt(in, 501, "1001:1:1", 1001, 2001, 40, "delivered", runsNow-90_000, runsNow-60_000)
+		runsLinkAt(in, 502, "1002:1:1", 1002, 2002, 3, "active", runsNow-50_000, runsNow+1_000)
+	}
+	basis, _ := revisionOf(t, d, runsInput(80), snap)
+	for _, n := range basis.Nodes {
+		if n.Key == (NodeKey{1101, 11}) {
+			require.EqualValues(t, 150, n.Surplus)
+			require.EqualValues(t, 16, n.Runs)
+		}
+	}
+	got := runsNetted(t, d, snap, set)
+	requireRuns(t, got, []int64{10, 10, 10, 10, 10, 10, 10, 10, 7, 0, 0, 0, 0, 0, 0, 0}, "surplus")
+	require.EqualValues(t, 8, got["1101:11:1"])
 }
 
 // TestTrackNetRunsNoHeld: with no held consumer (nothing started, or the
