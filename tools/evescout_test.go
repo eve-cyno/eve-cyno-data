@@ -30,6 +30,59 @@ func theraSigJSON(out, outSig string, inID int, inName, inClass, region, inSig, 
 		`"in_region_id":10000001,"in_region_name":"` + region + `","in_signature":"` + inSig + `"}`
 }
 
+// theraSigJSONOpt is theraSigJSON with wh_exits_outward and updated_at settable; an empty
+// string omits the field. updatedRaw is inserted as raw JSON (so it can be malformed).
+func theraSigJSONOpt(exitsRaw, updatedRaw string) string {
+	base := theraSigJSON("Thera", "CCE-148", 30000010, "Chidah", "hs", "Derelik", "CEH-164", "V898", "xlarge", 12)
+	base = strings.Replace(base, `"wh_exits_outward":true,`, "", 1)
+	extra := ""
+	if exitsRaw != "" {
+		extra += `"wh_exits_outward":` + exitsRaw + `,`
+	}
+	if updatedRaw != "" {
+		extra += `"updated_at":` + updatedRaw + `,`
+	}
+	return "[" + strings.Replace(base, `{"id"`, `{`+extra+`"id"`, 1) + "]"
+}
+
+func theraTypedJSON(t *testing.T, body string) (string, string) {
+	t.Helper()
+	deps := testDeps(t)
+	c, _ := newTheraClient(t, body)
+	text, data, err := getTheraConnections(context.Background(), c, deps.SDE, map[string]any{})
+	require.NoError(t, err)
+	raw, err := json.Marshal(data)
+	require.NoError(t, err)
+	return text, string(raw)
+}
+
+func TestTheraConnections_PassesUpdatedAtAndExitsOutward(t *testing.T) {
+	_, raw := theraTypedJSON(t, theraSigJSONOpt("false", `"2026-10-17T11:30:00.000Z"`))
+	require.Contains(t, raw, `"updated_at":"2026-10-17T11:30:00Z"`)
+	require.Contains(t, raw, `"wh_exits_outward":false`)
+}
+
+func TestTheraConnections_OmitsAbsentOptionalFields(t *testing.T) {
+	_, raw := theraTypedJSON(t, theraSigJSONOpt("", ""))
+	require.NotContains(t, raw, "updated_at")
+	require.NotContains(t, raw, "wh_exits_outward")
+}
+
+func TestTheraConnections_TextUnchangedByOptionalFields(t *testing.T) {
+	plain, _ := theraTypedJSON(t, theraSigJSONOpt("", ""))
+	full, _ := theraTypedJSON(t, theraSigJSONOpt("false", `"2026-10-17T11:30:00.000Z"`))
+	require.Equal(t, plain, full)
+}
+
+func TestTheraConnections_MalformedUpdatedAtIsDropped(t *testing.T) {
+	for _, bad := range []string{`"not a date"`, `12345`, `{"x":1}`, `null`} {
+		_, raw := theraTypedJSON(t, theraSigJSONOpt("true", bad))
+		require.Contains(t, raw, `"system":"Chidah"`, bad)
+		require.NotContains(t, raw, "updated_at", bad)
+		require.Contains(t, raw, `"wh_exits_outward":true`, bad)
+	}
+}
+
 // theraBody3 is Thera to Chidah (high), Thera to J105123 (C2) and Turnur to Ohkunen (low).
 func theraBody3() string {
 	return "[" + strings.Join([]string{

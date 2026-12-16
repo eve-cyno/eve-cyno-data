@@ -7415,6 +7415,12 @@ components:
         remaining_hours:
           type: integer
           description: RemainingHours is the whole hours left, rounded down, computed from expires_at when the answer is served.
+        updated_at:
+          type: string
+          description: UpdatedAt is when EvE-Scout last updated the signature (RFC 3339, UTC); omitted when the upstream did not send it.
+        wh_exits_outward:
+          type: boolean
+          description: WhExitsOutward is whether the wormhole exits outward from the hub, as EvE-Scout reports it; omitted when the upstream did not send it.
         jumps:
           type:
             - integer

@@ -937,6 +937,10 @@ type TheraConnection struct {
 	ExpiresAt string `json:"expires_at"`
 	// RemainingHours is the whole hours left, rounded down, computed from expires_at when the answer is served.
 	RemainingHours int `json:"remaining_hours"`
+	// UpdatedAt is when EvE-Scout last updated the signature (RFC 3339, UTC); omitted when the upstream did not send it.
+	UpdatedAt string `json:"updated_at,omitempty"`
+	// WhExitsOutward is whether the wormhole exits outward from the hub, as EvE-Scout reports it; omitted when the upstream did not send it.
+	WhExitsOutward *bool `json:"wh_exits_outward,omitempty"`
 	// Jumps is the gate distance from the near origin; null without near.
 	Jumps *int `json:"jumps"`
 }
