@@ -67,7 +67,7 @@ type theraSig struct {
 	// UpdatedAt is read raw and parsed leniently (see theraUpdatedAt): a malformed value
 	// must never fail the whole-list unmarshal.
 	UpdatedAt      json.RawMessage `json:"updated_at"`
-	WhExitsOutward *bool           `json:"wh_exits_outward"`
+	WhExitsOutward json.RawMessage `json:"wh_exits_outward"`
 }
 
 // theraUpdatedAt returns the RFC 3339 UTC form of a raw updated_at, or "" when it is absent,
@@ -82,6 +82,16 @@ func theraUpdatedAt(raw json.RawMessage) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)
+}
+
+// theraExitsOutward returns the boolean of a raw wh_exits_outward, or nil when it is absent,
+// null or not a boolean.
+func theraExitsOutward(raw json.RawMessage) *bool {
+	var b *bool
+	if len(raw) == 0 || json.Unmarshal(raw, &b) != nil {
+		return nil
+	}
+	return b
 }
 
 // theraSnapshot is one copy of the signature list.
@@ -408,7 +418,7 @@ func theraRow(s *sde.SDE, sg theraSig) TheraConnection {
 		Region: sg.InRegionName, Signature: sg.InSignature,
 		WormholeType: sg.WHType, MaxShipSize: sg.MaxShipSize,
 		ExpiresAt: sg.ExpiresAt.UTC().Format(time.RFC3339), RemainingHours: sg.RemainingHours,
-		UpdatedAt: theraUpdatedAt(sg.UpdatedAt), WhExitsOutward: sg.WhExitsOutward,
+		UpdatedAt: theraUpdatedAt(sg.UpdatedAt), WhExitsOutward: theraExitsOutward(sg.WhExitsOutward),
 	}
 	if !slices.Contains([]string{"hs", "ls", "ns"}, sg.InSystemClass) || !s.Available() {
 		return row

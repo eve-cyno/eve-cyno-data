@@ -35,7 +35,7 @@ func theraSigJSON(out, outSig string, inID int, inName, inClass, region, inSig, 
 func theraSigJSONOpt(exitsRaw, updatedRaw string) string {
 	base := theraSigJSON("Thera", "CCE-148", 30000010, "Chidah", "hs", "Derelik", "CEH-164", "V898", "xlarge", 12)
 	base = strings.Replace(base, `"wh_exits_outward":true,`, "", 1)
-	extra := ""
+	extra := `"updated_by_id":99,"updated_by_name":"Placeholder Scout",`
 	if exitsRaw != "" {
 		extra += `"wh_exits_outward":` + exitsRaw + `,`
 	}
@@ -60,6 +60,25 @@ func TestTheraConnections_PassesUpdatedAtAndExitsOutward(t *testing.T) {
 	_, raw := theraTypedJSON(t, theraSigJSONOpt("false", `"2026-10-17T11:30:00.000Z"`))
 	require.Contains(t, raw, `"updated_at":"2026-10-17T11:30:00Z"`)
 	require.Contains(t, raw, `"wh_exits_outward":false`)
+	text, raw2 := theraTypedJSON(t, theraSigJSONOpt("false", `"2026-10-17T11:30:00.000Z"`))
+	for _, out := range []string{text, raw2} {
+		require.NotContains(t, out, "Placeholder")
+		require.NotContains(t, out, "_by_")
+	}
+}
+
+func TestTheraConnections_UpdatedAtOffsetBecomesUTC(t *testing.T) {
+	_, raw := theraTypedJSON(t, theraSigJSONOpt("", `"2026-12-16T14:00:00+02:00"`))
+	require.Contains(t, raw, `"updated_at":"2026-12-16T12:00:00Z"`)
+}
+
+func TestTheraConnections_MalformedExitsOutwardIsDropped(t *testing.T) {
+	for _, bad := range []string{`"true"`, `1`, `{"x":1}`, `null`} {
+		_, raw := theraTypedJSON(t, theraSigJSONOpt(bad, `"2026-10-17T11:30:00.000Z"`))
+		require.Contains(t, raw, `"system":"Chidah"`, bad)
+		require.NotContains(t, raw, "wh_exits_outward", bad)
+		require.Contains(t, raw, `"updated_at"`, bad)
+	}
 }
 
 func TestTheraConnections_OmitsAbsentOptionalFields(t *testing.T) {
