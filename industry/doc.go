@@ -9,9 +9,9 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze (engine 2.5.1)
+// # Version and freeze (engine 2.6.0)
 //
-// EngineVersion is "2.5.1". It is in every PlanResult and InfoResult. The
+// EngineVersion is "2.6.0". It is in every PlanResult and InfoResult. The
 // names below are frozen: removing or renaming one, changing a JSON name or
 // tag or its meaning, or changing a warning's severity bumps the major
 // version. A new field, op, enum value or warning code bumps the minor
@@ -20,6 +20,17 @@
 // supported. The shape goldens in testdata/goldens/shapes pin the names
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
+//
+// Changes in 2.6.0 (minor; F1-E, the placement-block rule): a node that
+// validate() blocks (reaction_highsec, supercap_requires_sotiyo,
+// capital_requires_35881, facility_activity_unsupported, service_missing) still
+// gets no job, deps row or totals and carries its one blocking warning, but its
+// inputs keep the demand, counted with the terms of the place that cannot build
+// it, so the buy list and the input nodes hold what the step would need. This
+// changes ruling 1 for placement blocks only; every other block rolls back as
+// before. A later block in the same node (job_limit, int64_overflow, a rig
+// factor at or below zero) still rolls the node back in full and its warning
+// carries that code.
 //
 // Changes in 2.5.1 (patch; the UX fix batch, task E1): a fix that adds no
 // name, so the rules above (major for a changed name, minor for a new one)

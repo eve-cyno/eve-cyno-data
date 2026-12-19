@@ -145,12 +145,18 @@ func TestSupercapNeedsSotiyo(t *testing.T) {
 	require.Empty(t, warnCodes(r, "supercap_requires_sotiyo"))
 }
 
-// The supercap blocked node keeps its materials out of the plan, like every
-// blocked node.
-func TestSupercapBlockedNodeIsRolledBack(t *testing.T) {
+// A placement block (F1-E): the supercap node has no job, but its inputs keep
+// their demand, so the buy list holds the leaves of its inputs.
+func TestSupercapBlockedNodeKeepsInputs(t *testing.T) {
 	r := validatePlan(t, vTitan, func(in *PlanInput) { in.Manufacturing = at(35825, "null", true) })
 	requireBlocked(t, r, "supercap_requires_sotiyo", vTitan)
-	require.Empty(t, r.BuyList)
+	require.NotEmpty(t, r.BuyList)
+	require.Equal(t, int64(10), buyOf(r.BuyList, 3001))
+	for _, n := range r.Nodes {
+		if n.TypeID == 3001 {
+			require.Equal(t, int64(10), n.Demand)
+		}
+	}
 }
 
 func TestSupercapSovUnconfirmed(t *testing.T) {
@@ -365,11 +371,13 @@ func TestValidateSkipsZeroRunNodes(t *testing.T) {
 	require.False(t, r.Totals.Incomplete)
 }
 
-// Titan Two needs a supercarrier, both barred in a Raitaru: the titan is
-// blocked and rolled back, so the supercarrier has no demand and is not a
-// second blocked node.
-func TestValidateChildOfBlockedNodeNotBlocked(t *testing.T) {
+// Titan Two needs a supercarrier, both barred in a Raitaru: the titan keeps
+// its input's demand (F1-E), so the supercarrier is blocked too, and its own
+// inputs keep their demand.
+func TestValidateChildOfBlockedNodeBlockedToo(t *testing.T) {
 	r := validatePlan(t, vTitan2, func(in *PlanInput) { in.Manufacturing = at(35825, "null", true) })
-	requireBlocked(t, r, "supercap_requires_sotiyo", vTitan2)
+	requireBlockedNode(t, r, "supercap_requires_sotiyo", vTitan2)
+	requireBlockedNode(t, r, "supercap_requires_sotiyo", vSuper)
 	require.Empty(t, jobsOf(r, vSuper))
+	require.Equal(t, int64(10), buyOf(r.BuyList, 3001))
 }

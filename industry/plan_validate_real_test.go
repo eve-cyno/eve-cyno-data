@@ -75,7 +75,10 @@ func TestSupercapRealAvatarNeedsSotiyo(t *testing.T) {
 			require.True(t, ok, "type %d in %+v", typ, f)
 			require.Equal(t, industry.SeverityBlocking, w.Severity)
 			require.True(t, r.Totals.Incomplete)
-			require.Empty(t, r.Jobs, "a blocked supercap leaves no job")
+			require.NotEmpty(t, r.Jobs, "the blocked hull keeps its inputs' jobs")
+			for _, j := range r.Jobs {
+				require.NotEqual(t, typ, j.TypeID, "a blocked supercap has no job of its own")
+			}
 		}
 	}
 

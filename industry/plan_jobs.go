@@ -185,7 +185,7 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 	} else if o := p.owned[bp]; o != nil && o.bpo != nil {
 		me, te := p.levels(bp, o.bpo.ME, o.bpo.TE)
 		base, owned = runSeg{runs: runsTotal, me: me, te: te}, true
-		if runsTotal > 0 {
+		if runsTotal > 0 && !p.dry {
 			p.frozenOriginal(bp, o.bpo)
 		}
 	} else {
@@ -198,7 +198,9 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 				me, te := p.levels(bp, c.ME, c.TE)
 				segs = append(segs, runSeg{runs: min64(left, c.Runs), me: me, te: te})
 				left -= segs[len(segs)-1].runs
-				p.frozenCopy(bp, c, segs[len(segs)-1].runs)
+				if !p.dry {
+					p.frozenCopy(bp, c, segs[len(segs)-1].runs)
+				}
 			}
 		}
 		if k, ok := p.invByBP[bp]; ok {
@@ -208,7 +210,7 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 		} else {
 			me, te := p.levels(bp, p.in.ME, p.in.TE)
 			base = runSeg{runs: left, me: me, te: te}
-			if left > 0 && len(segs) > 0 {
+			if left > 0 && len(segs) > 0 && !p.dry {
 				p.warns.addNode("blueprint_runs_short", gn.TypeID, gn.Key(), "",
 					fmt.Sprintf("the owned copies of blueprint %d have too few runs; %d runs use an assumed blueprint", bp, left))
 			}
@@ -227,6 +229,17 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 // (segments), then for each its facility terms, run split and one PlanJob per
 // cut. The job ordinals run on across the segments, and maxJobsPerNode bounds
 // the jobs of all segments together: a node past it is blocked with job_limit.
+//
+// A placement block (validate: the place is wrong, the step is possible) has no
+// job but keeps its inputs' demand: produce goes on in dry mode (p.dry) with
+// the terms of the place that cannot build the node. Dry mode counts the
+// inputs (and the invention demand of a Tech II node) through the same
+// quantity math, but adds no job, deps row, total, node warning, frozen entry
+// or reference time; the plan-wide rules it reaches stay in p.rules. A block
+// that fires later in dry mode (rig_factor_nonpositive, job_limit,
+// int64_overflow, a demand overflow) wins and the node rolls back in full. The
+// placement block comes back with keepInputs set, so decideNodes keeps the
+// demand.
 func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	pr := gn.Producer
 	runsTotal := ceilDiv64(dem, pr.OutQty)
@@ -236,10 +249,19 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	}
 	facID, fac := p.facilityFor(gn)
 	// The placement rules judge a job that exists: a node with no run (stocked,
-	// or the child of a blocked node) is not blocked by them.
+	// or the child of a blocked node) is not blocked by them. A placement
+	// block keeps the demand of the node's inputs (F1-E): produce goes on in
+	// dry mode, which counts the inputs with the terms of the place that
+	// cannot build the node but plans no job, deps row, total or warning of
+	// the node. The block is returned at the end with keepInputs set; any
+	// block that fires on the way wins and rolls the node back in full.
+	var placement *blockErr
 	if runsTotal > 0 {
 		if be := p.validate(gn, act, fac); be != nil {
-			return be
+			placement = be
+			be.keepInputs = true
+			p.dry = true
+			defer func() { p.dry = false }()
 		}
 	}
 	segs, owned := p.segments(gn, runsTotal)
@@ -254,7 +276,7 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 				return be
 			}
 		}
-		if si == 0 {
+		if si == 0 && !p.dry {
 			p.termWarnings(terms[0], gn.Key())
 			if len(fac.RigTypeIDs) > 0 && len(terms[0].RigTypeIDs) == 0 {
 				p.noRigWarn(gn.TypeID, act, fac)
@@ -326,6 +348,9 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 			if be := p.addInputs(&job, ins, inv); be != nil {
 				return be
 			}
+			if p.dry {
+				continue // inputs counted, no job
+			}
 			if rt, ok := p.refTime(gn.Key(), gn.TypeID, act, fac, sg.me, sg.te); ok {
 				r, rok := JobSecondsChecked(jr, pr.Time, rt)
 				p.setRef(job.ID, r, rok)
@@ -353,6 +378,9 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 	}
 	// Only a node whose jobs survive every blocking check gets the info
 	// warning: a blocked node plans no job, so no job time is left untrained.
+	if p.dry {
+		return placement
+	}
 	if act == 1 && runsTotal > 0 {
 		p.timeSkillsUnsetWarn(gn.TypeID, gn.Key())
 	}

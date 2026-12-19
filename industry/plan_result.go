@@ -7,7 +7,7 @@ import (
 // EngineVersion is the engine version in every PlanResult and in Info. The
 // API it names is frozen (doc.go): removing or renaming a frozen name bumps
 // the major; a new field, op or warning code bumps the minor.
-const EngineVersion = "2.5.1"
+const EngineVersion = "2.6.0"
 
 // PlanQty is a type id with a quantity.
 type PlanQty struct {
@@ -328,7 +328,12 @@ type PlanWarning struct {
 	// Severity is one of SeverityInfo, SeverityWarn and SeverityBlocking, set
 	// by the code (warningSeverity) and always on the wire. Every blocking
 	// warning sets Totals.Incomplete. Most also stop the thing they name (a node
-	// then has no jobs and pushes no demand, a research request no job); five
+	// then has no jobs and pushes no demand, a research request no job; a
+	// placement block, that is reaction_highsec, supercap_requires_sotiyo,
+	// capital_requires_35881, facility_activity_unsupported and
+	// service_missing on a manufacturing or reaction node, has no job but
+	// keeps the demand of its inputs, counted with the terms of the place that
+	// cannot build it); five
 	// keep the jobs in place and only mark what is missing: price_missing,
 	// adjusted_price_missing, fee_incomplete and index_missing (a cost or fee
 	// left out of the totals) and invention_probability_zero (the node plans
@@ -480,7 +485,8 @@ func nodeText(k NodeKey) string {
 // warningSeverity is the severity of every warning code: a property of the
 // code, part of the wire contract (frozen from 1.0.0, kept at 2.0.0; a new code is additive). A
 // blocking code always leaves the totals incomplete. It stops the thing it
-// names (a node has no jobs, a research request no job), except five that
+// names (a node has no jobs, a research request no job; a placement block
+// keeps the demand of its node's inputs), except five that
 // keep the jobs in place: price_missing, adjusted_price_missing,
 // fee_incomplete, index_missing and invention_probability_zero
 // (rig_factor_nonpositive on cost rigs, too, stops only the fee). Codes the engine does not emit yet are

@@ -209,7 +209,12 @@ func (c *decider) notes(p *planner) {
 // leaf is bought, the others get their jobs from the passes in plan_jobs.go.
 // A node the input makes impossible (ruling 1) is blocked instead of failing
 // the plan: it keeps its demand but has no jobs, pushes no demand and adds
-// nothing to the totals, and it gets one blocking warning. The nodes before
+// nothing to the totals, and it gets one blocking warning. A placement block
+// (the place is wrong, the step is possible: reaction_highsec,
+// supercap_requires_sotiyo, capital_requires_35881,
+// facility_activity_unsupported, service_missing) is the exception: the node
+// has no job, but its inputs keep the demand produce counted for them with
+// the terms of the place that cannot build it (F1-E, engine 2.6.0). The nodes before
 // it are unchanged; the nodes after it see only the demand of the others.
 //
 // Before a node of a type is decided, its demand is netted once against the
@@ -233,7 +238,11 @@ func (p *planner) decideNodes() {
 			p.res.Jobs = p.res.Jobs[:jobs]
 			p.deps = p.deps[:deps]
 			p.res.Totals = totals
-			p.rollbackDemand()
+			if be.keepInputs {
+				p.undo = p.undo[:0] // the inputs keep their demand
+			} else {
+				p.rollbackDemand()
+			}
 			p.takes[i], p.blocked[i] = nil, true
 			pn = PlanNode{Key: gn.Key(), Activity: int8(gn.Activity), TypeID: gn.TypeID, Kind: gn.Kind, Depth: gn.Depth, Demand: dem,
 				JobIDs: []string{}, MarketOnly: gn.MarketOnly, RebuildKey: gn.Rebuild, Stock: pn.Stock, WIP: pn.WIP}

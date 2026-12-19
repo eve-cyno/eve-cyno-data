@@ -41,7 +41,12 @@ func mergeQty(in []PlanQty) ([]PlanQty, bool) {
 // blockErr is why one node is blocked: the code and detail of its blocking
 // warning (ruling 1). The node passes return it instead of an error, because
 // well-formed input never makes Plan fail.
-type blockErr struct{ code, detail string }
+type blockErr struct {
+	code, detail string
+	// keepInputs marks a placement block (F1-E): the node has no job, but the
+	// demand its inputs got in produce's dry mode stays.
+	keepInputs bool
+}
 
 func (b *blockErr) Error() string { return b.code + ": " + b.detail }
 
@@ -194,8 +199,11 @@ type planner struct {
 	owned       map[int32]*ownedBP
 	keep, build map[int32]int64
 	// undo journals the demand changes of the node being decided, so a
-	// blocked node pushes no demand (decideNodes rolls them back).
+	// blocked node pushes no demand (decideNodes rolls them back, except a
+	// placement block, which keeps the demand of its inputs).
 	undo []undoRec
+	// dry is set while produce counts the inputs of a placement-blocked node.
+	dry bool
 	// cur is the graph node decideNodes is deciding, -1 outside it; takes are
 	// the demand edges each graph node pushed (addDemand), left the need of
 	// each one after stock and WIP, and blocked whether it was blocked. The
@@ -278,6 +286,16 @@ func (p *planner) addInputs(job *PlanJob, ins []PlanQty, inv int32) *blockErr {
 		return block("int64_overflow", "the inputs of one job leave int64; the node has no job")
 	}
 	job.Inputs = merged
+	if p.dry {
+		// A placement block counts the inputs but plans no job: no deps row
+		// may point at a job that does not exist.
+		for _, q := range merged {
+			if be := p.demandAdd(q); be != nil {
+				return be
+			}
+		}
+		return nil
+	}
 	rec := depRec{job: len(p.res.Jobs), inv: inv}
 	for _, q := range job.Inputs {
 		if be := p.demandAdd(q); be != nil {

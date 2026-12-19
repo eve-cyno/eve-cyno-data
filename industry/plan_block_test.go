@@ -33,6 +33,30 @@ func requireBlocked(t *testing.T, r *PlanResult, code string, typ int32) {
 	}
 }
 
+// requireBlockedNode checks that the plan has exactly one blocking warning of
+// the code on typ (other nodes may carry the same code), that typ has no jobs
+// and that the totals are incomplete.
+func requireBlockedNode(t *testing.T, r *PlanResult, code string, typ int32) {
+	t.Helper()
+	n := 0
+	for _, w := range blockingCodes(r, code) {
+		if w.TypeID == typ {
+			n++
+			require.Equal(t, SeverityBlocking, w.Severity)
+		}
+	}
+	require.Equal(t, 1, n, "%+v", r.Warnings)
+	require.Empty(t, jobsOf(r, typ))
+	require.True(t, r.Totals.Incomplete)
+	for _, nd := range r.Nodes {
+		if nd.TypeID == typ && nd.Kind != KindResearch {
+			require.Empty(t, nd.JobIDs)
+			require.Zero(t, nd.Runs)
+			require.Zero(t, nd.Produced)
+		}
+	}
+}
+
 // miniWithMat is the mini pack with Mini Product (1001) needing n Material A
 // (3001) per run instead of 173.
 func miniWithMat(t *testing.T, n string) *Data {
