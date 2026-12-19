@@ -39,8 +39,9 @@ var capShipyardHulls = []int32{35826, 35827, 35833, 35834, 40340, 47512, 47513, 
 // supercapital needs a Sotiyo outside empire space and a capital ship the
 // capital shipyard (service module 35881, Special.CapShipyard) on a hull that
 // fits it. It returns the blocked-node error of the first rule broken, so the
-// node has no job, and adds the rule that only warns: the sovereignty upgrade
-// a supercapital build needs (sov_upgrade_unconfirmed). It runs only for a
+// node has no job; when the placement passes, it adds the rule that only
+// warns: the sovereignty upgrade a supercapital build needs
+// (sov_upgrade_unconfirmed). It runs only for a
 // node with runs (the game refuses only a job that exists); the rig warning
 // (rig_filter_excludes) is the no_rig branch of produce, see noRigWarn.
 //
@@ -58,25 +59,37 @@ func (p *planner) validate(gn GraphNode, act int8, fac Facility) *blockErr {
 	if be := p.activitySupported(act, fac); be != nil {
 		return be
 	}
-	if be := p.hullRules(gn, act, fac); be != nil {
+	be, sovUnconfirmed := p.hullRules(gn, act, fac)
+	if be != nil {
 		return be
 	}
-	return p.serviceMissing(gn.TypeID, act, fac)
+	if be := p.serviceMissing(gn.TypeID, act, fac); be != nil {
+		return be
+	}
+	// The upgrade warning speaks only for a placement that passes every
+	// check: a blocked node carries its blocking code alone (spec C7).
+	if sovUnconfirmed {
+		p.warns.addNode("sov_upgrade_unconfirmed", gn.TypeID, gn.Key(), "",
+			fmt.Sprintf("a supercapital build needs the sovereignty upgrade %d in the system; set the facility's sovUpgradeConfirmed once it is", p.d.Special().SovUpgrade))
+	}
+	return nil
 }
 
 // hullRules is the placement part of validate: the supercapital and capital
-// shipyard rules on a named structure.
-func (p *planner) hullRules(gn GraphNode, act int8, fac Facility) *blockErr {
+// shipyard rules on a named structure. The bool is true when a supercapital
+// build still lacks the sovereignty upgrade confirmation; validate turns it
+// into the warning only once the whole placement passes.
+func (p *planner) hullRules(gn GraphNode, act int8, fac Facility) (*blockErr, bool) {
 	d := p.d
 	// StructureTypeID 0 is the zero-value baseline (an NPC station, no
 	// structure bonus), which the plan tests and goldens use for every hull:
 	// the hull rules judge a named structure, so the baseline passes them.
 	if act != 1 || fac.StructureTypeID == 0 {
-		return nil
+		return nil, false
 	}
 	tr, ok := d.types[gn.TypeID]
 	if !ok {
-		return nil // product_type_unknown speaks for it
+		return nil, false // product_type_unknown speaks for it
 	}
 	supercap := tr.Group == groupTitan || tr.Group == groupSupercarrier
 	switch {
@@ -84,12 +97,9 @@ func (p *planner) hullRules(gn GraphNode, act int8, fac Facility) *blockErr {
 		if fac.StructureTypeID != typeSotiyo || fac.Security == secHigh || fac.Security == secLow {
 			return block("supercap_requires_sotiyo",
 				"a supercapital needs a Sotiyo (service module %d) in null security space, not structure %d in %q security; the node has no job",
-				d.Special().SupercapShipyard, fac.StructureTypeID, fac.Security)
+				d.Special().SupercapShipyard, fac.StructureTypeID, fac.Security), false
 		}
-		if !fac.SovUpgradeConfirmed {
-			p.warns.addNode("sov_upgrade_unconfirmed", gn.TypeID, gn.Key(), "",
-				fmt.Sprintf("a supercapital build needs the sovereignty upgrade %d in the system; set the facility's sovUpgradeConfirmed once it is", d.Special().SovUpgrade))
-		}
+		return nil, !fac.SovUpgradeConfirmed
 	// UNVERIFIED for the freighters, jump freighters and the Orca (groups 513,
 	// 902, 941): filter 11 holds them, but the game rule that they need the
 	// capital shipyard is not confirmed here; the rule follows the filter.
@@ -97,10 +107,10 @@ func (p *planner) hullRules(gn GraphNode, act int8, fac Facility) *blockErr {
 		if !slices.Contains(capShipyardHulls, fac.StructureTypeID) || fac.Security == secHigh {
 			return block("capital_requires_35881",
 				"a capital ship needs a hull that fits the capital shipyard (service module %d) outside high security space, not structure %d in %q security; the node has no job",
-				d.Special().CapShipyard, fac.StructureTypeID, fac.Security)
+				d.Special().CapShipyard, fac.StructureTypeID, fac.Security), false
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // activitySupported blocks the one placement the fit data proves wrong: a

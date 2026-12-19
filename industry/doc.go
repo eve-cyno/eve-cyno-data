@@ -466,7 +466,7 @@
 // Without services the hull rules still check the hull and the security class
 // (necessary conditions, not proof that the module is installed); a
 // supercapital in a Sotiyo whose sovereignty upgrade is not confirmed
-// (sovUpgradeConfirmed) warns sov_upgrade_unconfirmed.
+// (sovUpgradeConfirmed) warns sov_upgrade_unconfirmed when the placement passes.
 //
 // # Rigs
 //

@@ -237,3 +237,26 @@ func TestActivityTaxE4KeyMustBeActivity(t *testing.T) {
 	_, err = Plan(costPack(t, 100), in, Snapshots{})
 	require.NoError(t, err)
 }
+
+// A supercapital at a Sotiyo in null without the shipyard service is blocked
+// by service_missing alone: the sov_upgrade_unconfirmed warning speaks only
+// for a placement that passes (spec C7, one placement warning per node).
+func TestServicesBlockedSupercapNoSovWarning(t *testing.T) {
+	sot := at(35827, "null", false)
+	r := validatePlan(t, vTitan, func(in *PlanInput) {
+		in.Manufacturing = withServices(sot, svcManufacturing, svcCapShipyard)
+	})
+	serviceBlocked(t, r, vTitan, svcSupercap)
+	var onNode []string
+	for _, w := range r.Warnings {
+		if w.TypeID == vTitan {
+			onNode = append(onNode, w.Code)
+		}
+	}
+	require.Equal(t, []string{"service_missing"}, onNode)
+	require.Empty(t, warnCodes(r, "sov_upgrade_unconfirmed"))
+	// Control: with the service present the placement passes and warns once.
+	r = validatePlan(t, vTitan, func(in *PlanInput) { in.Manufacturing = withServices(sot, svcSupercap) })
+	requireNotBlocked(t, r, "service_missing", vTitan)
+	require.Len(t, warnCodes(r, "sov_upgrade_unconfirmed"), 1)
+}

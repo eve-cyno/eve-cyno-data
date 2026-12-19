@@ -309,7 +309,9 @@ func validSnapSkills(s Skills) bool {
 // skills of the node's character (nodeChar, without the job-id pin, so the
 // jobs of one node share one time). A node with no character, a character
 // with no snapshots.skills entry (skills_unknown) or an invalid entry
-// (skills_invalid) takes input.skills.
+// (skills_invalid) takes input.skills. A placement-blocked node (dry mode)
+// takes the same skills without a warning and without counting as a snapshot
+// reader.
 func (p *planner) skillsFor(node NodeKey) Skills {
 	cid, _ := p.nodeChar(node)
 	if cid == 0 {

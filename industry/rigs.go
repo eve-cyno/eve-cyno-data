@@ -46,7 +46,8 @@ type Facility struct {
 	// SovUpgradeConfirmed is the user's word that the system holds the
 	// sovereignty upgrade (SDE type 81623, Special.SovUpgrade) a supercapital
 	// build needs. The engine cannot read it, so false or unset on a
-	// supercapital in a Sotiyo only warns sov_upgrade_unconfirmed.
+	// supercapital in a Sotiyo only warns sov_upgrade_unconfirmed, and only
+	// when the placement passes.
 	SovUpgradeConfirmed bool `json:"sovUpgradeConfirmed,omitempty"`
 }
 
