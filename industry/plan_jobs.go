@@ -234,8 +234,9 @@ func (p *planner) segments(gn GraphNode, runsTotal int64) (segs []runSeg, owned 
 // job but keeps its inputs' demand: produce goes on in dry mode (p.dry) with
 // the terms of the place that cannot build the node. Dry mode counts the
 // inputs (and the invention demand of a Tech II node) through the same
-// quantity math, but adds no job, deps row, total, node warning, frozen entry
-// or reference time; the plan-wide rules it reaches stay in p.rules. A block
+// quantity math, but adds no job, total, node warning (skillsFor and runCap
+// stay silent too), frozen entry or reference time; the deps rows it adds are
+// cut by decideNodes; the plan-wide rules it reaches stay in p.rules. A block
 // that fires later in dry mode (rig_factor_nonpositive, job_limit,
 // int64_overflow, a demand overflow) wins and the node rolls back in full. The
 // placement block comes back with keepInputs set, so decideNodes keeps the
@@ -349,7 +350,10 @@ func (p *planner) produce(gn GraphNode, pn *PlanNode, dem int64) *blockErr {
 				return be
 			}
 			if p.dry {
-				continue // inputs counted, no job
+				// Inputs counted, no job. Without this, setRef would write a
+				// reference time (refSecs, read by assist and the slots) for a
+				// job ID that does not exist.
+				continue
 			}
 			if rt, ok := p.refTime(gn.Key(), gn.TypeID, act, fac, sg.me, sg.te); ok {
 				r, rok := JobSecondsChecked(jr, pr.Time, rt)

@@ -113,6 +113,10 @@ func TestCapitalRealRevelationNeedsShipyard(t *testing.T) {
 		require.True(t, ok, "%+v", f)
 		require.Equal(t, industry.SeverityBlocking, w.Severity)
 		require.True(t, r.Totals.Incomplete)
+		require.NotEmpty(t, r.Jobs, "the blocked hull keeps its components' jobs")
+		for _, j := range r.Jobs {
+			require.NotEqual(t, realRevelation, j.TypeID, "a blocked capital has no job of its own")
+		}
 	}
 	for _, st := range []int32{realAzbel, realSotiyo} {
 		_, on := validateWarns(t, d, realRevelation, industry.Facility{StructureTypeID: st, Security: "null"}, rea)

@@ -286,16 +286,6 @@ func (p *planner) addInputs(job *PlanJob, ins []PlanQty, inv int32) *blockErr {
 		return block("int64_overflow", "the inputs of one job leave int64; the node has no job")
 	}
 	job.Inputs = merged
-	if p.dry {
-		// A placement block counts the inputs but plans no job: no deps row
-		// may point at a job that does not exist.
-		for _, q := range merged {
-			if be := p.demandAdd(q); be != nil {
-				return be
-			}
-		}
-		return nil
-	}
 	rec := depRec{job: len(p.res.Jobs), inv: inv}
 	for _, q := range job.Inputs {
 		if be := p.demandAdd(q); be != nil {

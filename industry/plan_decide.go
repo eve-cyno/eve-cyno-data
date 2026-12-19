@@ -365,7 +365,7 @@ func (p *planner) runCap(gn GraphNode, runsTotal, nodeRuns int64, terms Terms, c
 			if tc, ok := ThirtyDayCap(pr.Time, terms.Time); ok && tc < cap {
 				cap = tc
 			}
-		} else {
+		} else if !p.dry {
 			p.warns.addNode("thirty_day_unbounded", gn.TypeID, gn.Key(), "", "zero time per run; no thirty-day cap applied")
 		}
 	}

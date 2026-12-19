@@ -316,6 +316,15 @@ func (p *planner) skillsFor(node NodeKey) Skills {
 		return p.in.Skills
 	}
 	sk, ok := p.snap.Skills[cid]
+	if p.dry {
+		// A placement-blocked node has no job to time: it takes the skills
+		// its quantities may depend on (the thirty-day cut) without a node
+		// warning and without counting as a reader of the snapshot.
+		if !ok || !validSnapSkills(sk) {
+			return p.in.Skills
+		}
+		return sk
+	}
 	if !ok {
 		p.warns.addNode("skills_unknown", node.Type, node, "",
 			"the node's character has no snapshots.skills entry; its jobs are timed with input.skills")
