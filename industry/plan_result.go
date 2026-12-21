@@ -7,7 +7,7 @@ import (
 // EngineVersion is the engine version in every PlanResult and in Info. The
 // API it names is frozen (doc.go): removing or renaming a frozen name bumps
 // the major; a new field, op or warning code bumps the minor.
-const EngineVersion = "2.6.0"
+const EngineVersion = "2.6.1"
 
 // PlanQty is a type id with a quantity.
 type PlanQty struct {
@@ -269,7 +269,8 @@ type PlanJob struct {
 // Total = HalfUp(EIV x (Index x StructureCost x RigCost + Tax + SCC + Alpha)),
 // with the rates times 10000 and the ISK amounts in hundredths. EIV is the
 // estimated item value of the job's runs (base input quantities at adjusted
-// prices, no ME); StructureCost and RigCost are the structure and rig cost
+// prices, no ME; for a research job that value times the level term
+// (T(to) - T(from)) / T(1) of its request); StructureCost and RigCost are the structure and rig cost
 // multipliers (10000 is none).
 type PlanJobFee struct {
 	EIV           int64 `json:"eiv"`

@@ -9,9 +9,9 @@
 // copy, so callers may change it without touching the pack. Every operation is
 // deterministic: the same pack and the same input give the same bytes.
 //
-// # Version and freeze (engine 2.6.0)
+// # Version and freeze (engine 2.6.1)
 //
-// EngineVersion is "2.6.0". It is in every PlanResult and InfoResult. The
+// EngineVersion is "2.6.1". It is in every PlanResult and InfoResult. The
 // names below are frozen: removing or renaming one, changing a JSON name or
 // tag or its meaning, or changing a warning's severity bumps the major
 // version. A new field, op, enum value or warning code bumps the minor
@@ -20,6 +20,19 @@
 // supported. The shape goldens in testdata/goldens/shapes pin the names
 // (TestShapesFrozen, and TestShapesFrozenEnvelope in cmd/industry-wasm); a
 // changed golden needs -update and a version bump.
+//
+// Changes in 2.6.1 (patch; IND-RESEARCH, the research fee level term): a fix
+// that adds no name, so only values change. The installation fee of an ME or
+// TE research job priced the job as one run of the blueprint whatever the
+// levels, so a multi-level request (ME 0 to 10) came out about 2438 times too
+// low. EIV of a research job is now the one-run share times the level term
+// (T(to) - T(from)) / T(1), with T(0) = 0 and T(L) the L-th entry of the
+// research level table, inside the one HalfUp. Level 0 to 1 is unchanged (the
+// term is 1), and copy, invention and every manufacturing or reaction fee
+// are unchanged. Research time was already per level and does not change.
+// The term is cited from the EVE Online forum thread 420677 post 3 (a
+// 0 to 10 job) and the Crius blog on research costs; the shape goldens pin
+// the names and only the version string and multi-level research fees move.
 //
 // Changes in 2.6.0 (minor; F1-E, the placement-block rule): a node that
 // validate() blocks (reaction_highsec, supercap_requires_sotiyo,
@@ -671,7 +684,8 @@
 //   - fee rounding: one HalfUp in hundredths against whole ISK per component
 //     (analysis 34 section 4.4);
 //   - wormhole space counted as null security;
-//   - the research fee level term (the owner's in-game check is pending);
+//   - the research fee level term: forum thread 420677 post 3 and the Crius
+//     blog give it, an in-game check of a multi-level job is still pending;
 //   - the reactor module per reaction class: groups 428, 429 and 4932
 //     45537, group 974 45538, group 712 45539, and group 4096 assumed 45539;
 //   - copy materials charged once per job;
