@@ -369,7 +369,8 @@ func (p *planner) jobFee(j PlanJob) (PlanJobFee, bool) {
 // invention_base or research_base (all UNVERIFIED, warning
 // fee_rule_unverified), rounded half up: invention the EIV of the blueprint
 // it invents (the job's TypeID, the Tech II blueprint, not the Tech I one it
-// runs on), copy and research that of the blueprint they run on. A missing
+// runs on), copy and research that of the blueprint they run on. A research
+// job also carries the level term (T(to) - T(from)) / T(1) of its request. A missing
 // adjusted price warns the blocking adjusted_price_missing (price_missing is
 // the market price); a missing recipe or
 // constant fee_incomplete.
@@ -401,8 +402,22 @@ func (p *planner) jobEIV(j PlanJob) (int64, bool) {
 		if !ok {
 			return 0, false
 		}
-		// The second rounding point: HalfUp(full x base / 10000).
-		v, ok := halfUpDiv(new(big.Int).Mul(bi(full), bi(base)), big.NewInt(10000))
+		// The second rounding point: HalfUp(full x base / 10000). A research
+		// job (activities 3 and 4) carries the level term (T(to) - T(from)) /
+		// T(1) of the research table inside that one rounding:
+		// HalfUp(full x base x (T(to) - T(from)) / (10000 x T(1))).
+		num, den := new(big.Int).Mul(bi(full), bi(base)), big.NewInt(10000)
+		if j.Activity == 3 || j.Activity == 4 {
+			delta, t1, lok := p.researchLevelTerm(j)
+			if !lok {
+				p.warns.addNode("fee_incomplete", j.TypeID, jobNode(j), j.ID, "no research request or table to price the job's levels; the job has no fee")
+				p.res.Totals.Incomplete = true
+				return 0, false
+			}
+			num.Mul(num, bi(delta))
+			den.Mul(den, bi(t1))
+		}
+		v, ok := halfUpDiv(num, den)
 		if !ok {
 			p.warns.addNode("int64_overflow", j.TypeID, jobNode(j), j.ID, "the job's item value does not fit int64; the job has no fee")
 			p.res.Totals.Incomplete = true
@@ -413,6 +428,31 @@ func (p *planner) jobEIV(j PlanJob) (int64, bool) {
 	p.warns.addNode("fee_incomplete", j.TypeID, jobNode(j), j.ID, "no recipe to value the job; the job has no fee")
 	p.res.Totals.Incomplete = true
 	return 0, false
+}
+
+// researchLevelTerm returns T(to) - T(from) and T(1) of the research table for
+// the research job's request, found by (blueprint, activity), which is unique
+// (a duplicate request is refused research_invalid). T(0) is 0.
+func (p *planner) researchLevelTerm(j PlanJob) (delta, t1 int64, ok bool) {
+	lv := p.d.ResearchTable().Levels
+	if len(lv) == 0 {
+		return 0, 0, false
+	}
+	at := func(l int64) int64 {
+		if l <= 0 || l > int64(len(lv)) {
+			return 0
+		}
+		return lv[l-1]
+	}
+	for _, rq := range p.in.Research {
+		if rq.Blueprint == j.BlueprintTypeID && rq.Activity == j.Activity {
+			if rq.ToLevel < 0 || rq.ToLevel > int64(len(lv)) {
+				return 0, 0, false
+			}
+			return at(rq.ToLevel) - at(rq.FromLevel), lv[0], true
+		}
+	}
+	return 0, 0, false
 }
 
 // manufacturingMats are the manufacturing (activity 1) materials of one run
