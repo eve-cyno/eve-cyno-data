@@ -156,8 +156,8 @@ func TestBlueprintResearchDispatchLiveIndex(t *testing.T) {
 	gd, ok := given.Data.(*BlueprintResearch)
 	require.True(t, ok, "text: %s", given.Text)
 	ge := gd.Blueprints[0]
-	assert.Equal(t, ge.ME.ISK, e.ME.ISK, "ME priced at the ME index, not the TE index")
-	assert.Equal(t, 1681979976.33, e.ME.ISK)
+	assert.Equal(t, iskV(t, ge.ME.ISK), iskV(t, e.ME.ISK), "ME priced at the ME index, not the TE index")
+	assert.Equal(t, 1681979976.33, iskV(t, e.ME.ISK))
 	assert.Equal(t, int64(20382592), e.ME.TimeS)
 }
 
@@ -186,4 +186,63 @@ func TestBlueprintResearchDispatchTwelve(t *testing.T) {
 	require.Len(t, out.Blueprints, 12)
 	t.Logf("12 blueprints: %v", el)
 	assert.Less(t, el, 2*time.Second)
+}
+
+// ESI prices down: the levels and the time stay, the ISK is null, and the text does not say 0 ISK.
+func TestBlueprintResearchDispatchPricesDown(t *testing.T) {
+	useIndustryPack(t)
+	c, _ := newFakeESIClient(t, func(w http.ResponseWriter, r *http.Request, rec esiRec) {
+		writeJSON(w, http.StatusInternalServerError, `{"error":"down"}`, nil)
+	})
+	deps := &Deps{SDE: testSDE(t), Client: c}
+	args := researchArgs(t, nil)
+	delete(args, "system_cost_index")
+	res, err := researchCall(t, deps, args)
+	require.NoError(t, err)
+	out, ok := res.Data.(*BlueprintResearch)
+	require.True(t, ok, "text: %s", res.Text)
+	e := out.Blueprints[0]
+	require.NotNil(t, e.ME, "the ME block survives")
+	assert.Equal(t, int64(20382592), e.ME.TimeS)
+	assert.NotContains(t, res.Text, "Total: 0.00 d")
+	assert.NotContains(t, res.Text, ", 0.00 ISK")
+	assert.Contains(t, res.Text, "ISK unavailable")
+	assert.Nil(t, e.IskPerIndexPct)
+	assert.NotContains(t, strings.Join(out.Notes, "\n"), "add 0.00 ISK")
+	assert.Equal(t, int64(20382592), out.Totals.TimeOneSlotS)
+}
+
+// A product name and its blueprint name are one blueprint: the second is an entry error and is not
+// counted twice.
+func TestBlueprintResearchDispatchDuplicate(t *testing.T) {
+	deps := researchDeps(t)
+	res, err := researchCall(t, deps, researchArgs(t, map[string]any{"blueprints": []any{"Revelation", "Revelation Blueprint"}}))
+	require.NoError(t, err)
+	out := res.Data.(*BlueprintResearch)
+	require.Len(t, out.Blueprints, 2)
+	assert.Empty(t, out.Blueprints[0].Error)
+	assert.Equal(t, "duplicate of Revelation", out.Blueprints[1].Error)
+	assert.Nil(t, out.Blueprints[1].ME)
+	single, err := researchCall(t, deps, researchArgs(t, nil))
+	require.NoError(t, err)
+	assert.Equal(t, single.Data.(*BlueprintResearch).Totals, out.Totals)
+}
+
+// A structure with rigs and neither a system nor a security band is not rejected; the engine's
+// security_unknown warning reaches the entry.
+func TestBlueprintResearchDispatchRigsNoSecurity(t *testing.T) {
+	deps := researchDeps(t)
+	args := researchArgs(t, nil)
+	fac := args["facility"].(map[string]any)
+	delete(fac, "security")
+	res, err := researchCall(t, deps, args)
+	require.NoError(t, err)
+	out, ok := res.Data.(*BlueprintResearch)
+	require.True(t, ok, "text: %s", res.Text)
+	var codes []string
+	for _, w := range out.Blueprints[0].Warnings {
+		codes = append(codes, w.Code)
+	}
+	assert.Contains(t, codes, "security_unknown")
+	assert.Contains(t, res.Text, "security_unknown")
 }

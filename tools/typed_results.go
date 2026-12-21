@@ -1745,8 +1745,8 @@ type BlueprintResearch struct {
 
 // BlueprintResearchTotals sums the research of every blueprint of a call.
 type BlueprintResearchTotals struct {
-	// ISK is the sum of the blueprints' total_isk (job fees; research materials are listed apart).
-	ISK float64 `json:"isk"`
+	// ISK is the sum of the blueprints' total_isk (job fees; research materials are listed apart); null when a blueprint has no fee (no adjusted prices).
+	ISK *float64 `json:"isk"`
 	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
 	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
 	// TimeParallelS is the longest total_time_s: the blueprints research in parallel.
@@ -1777,8 +1777,8 @@ type BlueprintResearchEntry struct {
 	TE *ResearchTE `json:"te,omitempty"`
 	// TotalTimeS is the ME and TE time one after the other.
 	TotalTimeS int64 `json:"total_time_s"`
-	// TotalISK is the ME and TE job fees.
-	TotalISK float64 `json:"total_isk"`
+	// TotalISK is the ME and TE job fees; null when a fee is unavailable (no adjusted prices).
+	TotalISK *float64 `json:"total_isk"`
 	// IskPerIndexPct is the ISK one percent of system cost index adds to the total; set only when no index was given.
 	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
 	// Warnings are the engine's warnings on this blueprint's research jobs.
@@ -1831,8 +1831,8 @@ type ResearchME struct {
 	To int `json:"to"`
 	// TimeS is the time of the one job from From to To, in seconds.
 	TimeS int64 `json:"time_s"`
-	// ISK is the fee of that one job.
-	ISK float64 `json:"isk"`
+	// ISK is the fee of that one job; null when no adjusted price was available to compute it.
+	ISK *float64 `json:"isk"`
 	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
 	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
 	// Materials are the research materials the job consumes, bought once.
@@ -1847,14 +1847,14 @@ type ResearchMELevel struct {
 	Level int `json:"level"`
 	// TimeS is the step's time in seconds.
 	TimeS int64 `json:"time_s"`
-	// ISK is the step's fee.
-	ISK float64 `json:"isk"`
+	// ISK is the step's fee; null when no adjusted price was available to compute it.
+	ISK *float64 `json:"isk"`
 	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
 	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
 	// CumTimeS is the time of the steps up to this one.
 	CumTimeS int64 `json:"cum_time_s"`
-	// CumISK is the fee of the steps up to this one.
-	CumISK float64 `json:"cum_isk"`
+	// CumISK is the fee of the steps up to this one; null when the fee is unavailable.
+	CumISK *float64 `json:"cum_isk"`
 	// MaterialSavedISKPerRun is what this level saves in materials per manufacturing run (1 % of the one-run item value).
 	MaterialSavedISKPerRun float64 `json:"material_saved_isk_per_run"`
 	// MaterialSavedISKAtBatch is what this level saves over batch_runs runs in one job, with the game's per-job rounding.
@@ -1873,8 +1873,8 @@ type ResearchTE struct {
 	To int `json:"to"`
 	// TimeS is the time of the one job from From to To, in seconds.
 	TimeS int64 `json:"time_s"`
-	// ISK is the fee of that one job.
-	ISK float64 `json:"isk"`
+	// ISK is the fee of that one job; null when no adjusted price was available to compute it.
+	ISK *float64 `json:"isk"`
 	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
 	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
 	// Materials are the research materials the job consumes, bought once.
@@ -1889,14 +1889,14 @@ type ResearchTELevel struct {
 	Level int `json:"level"`
 	// TimeS is the step's time in seconds.
 	TimeS int64 `json:"time_s"`
-	// ISK is the step's fee.
-	ISK float64 `json:"isk"`
+	// ISK is the step's fee; null when no adjusted price was available to compute it.
+	ISK *float64 `json:"isk"`
 	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
 	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
 	// CumTimeS is the time of the steps up to this one.
 	CumTimeS int64 `json:"cum_time_s"`
-	// CumISK is the fee of the steps up to this one.
-	CumISK float64 `json:"cum_isk"`
+	// CumISK is the fee of the steps up to this one; null when the fee is unavailable.
+	CumISK *float64 `json:"cum_isk"`
 	// MfgTimeSavedSPerRun is the manufacturing time this step saves per run: 2 % of the base time, before facility and skill terms.
 	MfgTimeSavedSPerRun float64 `json:"mfg_time_saved_s_per_run"`
 }

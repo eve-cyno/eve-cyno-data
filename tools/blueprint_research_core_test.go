@@ -59,6 +59,13 @@ func researchSpecFor(t *testing.T, d *industry.Data) researchSpec {
 	}
 }
 
+// iskV dereferences a fee that must be present.
+func iskV(t *testing.T, p *float64) float64 {
+	t.Helper()
+	require.NotNil(t, p)
+	return *p
+}
+
 func researchEntryFor(t *testing.T, d *industry.Data, s *sde.SDE, bp int32) researchEntry {
 	t.Helper()
 	e, err := newResearchEntry(s, d, d.Name(bp))
@@ -76,7 +83,7 @@ func TestBlueprintResearchRevelationD7(t *testing.T) {
 	e := out[0]
 	require.Empty(t, e.Error)
 	require.NotNil(t, e.ME)
-	assert.Equal(t, 1681979976.33, e.ME.ISK)
+	assert.Equal(t, 1681979976.33, iskV(t, e.ME.ISK))
 	assert.Equal(t, int64(20382592), e.ME.TimeS)
 	require.Len(t, e.ME.Levels, 10)
 	var sumT int64
@@ -84,13 +91,13 @@ func TestBlueprintResearchRevelationD7(t *testing.T) {
 	for i, l := range e.ME.Levels {
 		assert.Equal(t, i+1, l.Level)
 		sumT += l.TimeS
-		sumH += int64(l.ISK*100 + 0.5)
+		sumH += int64(iskV(t, l.ISK)*100 + 0.5)
 	}
 	assert.Equal(t, int64(20382596), sumT, "ten steps run 4 s over the one job")
 	assert.Equal(t, int64(168197997633), sumH)
 	last := e.ME.Levels[9]
 	assert.Equal(t, sumT, last.CumTimeS)
-	assert.Equal(t, 1681979976.33, last.CumISK)
+	assert.Equal(t, 1681979976.33, iskV(t, last.CumISK))
 	// ME 9 to 10: saving per run 1 % of the one-run EIV, payback 61 runs.
 	assert.Equal(t, 16150262.19, last.MaterialSavedISKPerRun)
 	require.NotNil(t, last.PaybackRuns)
@@ -106,19 +113,19 @@ func TestBlueprintResearchRangesAndTE(t *testing.T) {
 	out, err := planBlueprintResearch(d, s, []researchEntry{researchEntryFor(t, d, s, 19721)}, sp)
 	require.NoError(t, err)
 	e := out[0]
-	assert.Equal(t, 297335952.46, e.ME.ISK)
+	assert.Equal(t, 297335952.46, iskV(t, e.ME.ISK))
 	assert.Equal(t, int64(3603181), e.ME.TimeS)
 	require.NotNil(t, e.TE)
 	assert.Equal(t, 0, e.TE.From)
 	assert.Equal(t, 20, e.TE.To)
 	assert.Equal(t, int64(20382592), e.TE.TimeS)
-	assert.Equal(t, 1681979976.33, e.TE.ISK)
+	assert.Equal(t, 1681979976.33, iskV(t, e.TE.ISK))
 	require.Len(t, e.TE.Levels, 10)
 	assert.Equal(t, 2, e.TE.Levels[0].Level)
 	assert.Equal(t, 20, e.TE.Levels[9].Level)
 	assert.Greater(t, e.TE.Levels[0].MfgTimeSavedSPerRun, 0.0)
 	assert.Equal(t, e.ME.TimeS+e.TE.TimeS, e.TotalTimeS)
-	assert.InDelta(t, e.ME.ISK+e.TE.ISK, e.TotalISK, 0.001)
+	assert.InDelta(t, iskV(t, e.ME.ISK)+iskV(t, e.TE.ISK), iskV(t, e.TotalISK), 0.001)
 }
 
 // The batch saving is the game's per-job rounding of one level against the next.
@@ -207,9 +214,9 @@ func TestBlueprintResearchNoIndex(t *testing.T) {
 	sp.IndexE4 = 100
 	one, err := planBlueprintResearch(d, s, entries, sp)
 	require.NoError(t, err)
-	assert.Equal(t, zero[0].ME.ISK, e.ME.ISK, "ISK at index 0")
-	assert.InDelta(t, one[0].ME.ISK-zero[0].ME.ISK, *e.ME.IskPerIndexPct, 0.001)
-	assert.InDelta(t, one[0].ME.Levels[9].ISK-zero[0].ME.Levels[9].ISK, *e.ME.Levels[9].IskPerIndexPct, 0.001)
+	assert.Equal(t, iskV(t, zero[0].ME.ISK), iskV(t, e.ME.ISK), "ISK at index 0")
+	assert.InDelta(t, iskV(t, one[0].ME.ISK)-iskV(t, zero[0].ME.ISK), *e.ME.IskPerIndexPct, 0.001)
+	assert.InDelta(t, iskV(t, one[0].ME.Levels[9].ISK)-iskV(t, zero[0].ME.Levels[9].ISK), *e.ME.Levels[9].IskPerIndexPct, 0.001)
 	assert.NotNil(t, e.IskPerIndexPct)
 	assert.Nil(t, zero[0].ME.IskPerIndexPct)
 }
@@ -251,22 +258,127 @@ func TestBlueprintResearchTotals(t *testing.T) {
 	sp.TETo = 0
 	var entries []researchEntry
 	for _, bp := range []int32{19721, 687} {
-		entries = append(entries, researchEntryFor(t, d, s, bp))
+		e := researchEntryFor(t, d, s, bp)
+		entries = append(entries, e)
+		// The fixture prices Revelation only; give every other input a flat price.
+		if p, ok := targetProducer(d, e.Product); ok {
+			for _, q := range p.Inputs {
+				if _, has := sp.Adjusted[q.Type]; !has {
+					sp.Adjusted[q.Type] = 10000
+				}
+			}
+		}
 	}
 	out, err := planBlueprintResearch(d, s, entries, sp)
 	require.NoError(t, err)
 	tot := researchTotals(out)
 	assert.Equal(t, max(out[0].TotalTimeS, out[1].TotalTimeS), tot.TimeParallelS)
 	assert.Equal(t, out[0].TotalTimeS+out[1].TotalTimeS, tot.TimeOneSlotS)
-	assert.InDelta(t, out[0].TotalISK+out[1].TotalISK, tot.ISK, 0.001)
+	assert.InDelta(t, iskV(t, out[0].TotalISK)+iskV(t, out[1].TotalISK), iskV(t, tot.ISK), 0.001)
 }
 
-// The one planner slot: the whole call holds one slot, and with the limiter full it answers busy.
+// The research job's seconds and fee do not depend on the bought-or-built decision of its target:
+// the tool's bought target gives the figures a built target gives.
 func TestBlueprintResearchGuardTargetDecision(t *testing.T) {
 	d, s := packForRequestTest(t), testSDE(t)
 	sp := researchSpecFor(t, d)
 	e1 := researchEntryFor(t, d, s, 19721)
 	out, err := planBlueprintResearch(d, s, []researchEntry{e1}, sp)
 	require.NoError(t, err)
-	assert.Equal(t, int64(20382592), out[0].ME.TimeS)
+	require.NotNil(t, out[0].ME)
+
+	plan := func(choice industry.Choice) industry.PlanJob {
+		in := industry.PlanInput{
+			Targets:       []industry.TargetInput{{TypeID: e1.Product, Quantity: 1}},
+			Research:      []industry.ResearchRequest{{Blueprint: e1.Blueprint, Activity: 4, FromLevel: 0, ToLevel: 10}},
+			PI:            industry.PIBought,
+			Manufacturing: planFacility(sp.Facility), Reactions: planFacility(sp.Facility),
+			Skills:    sp.Skills,
+			Decisions: map[industry.NodeKey]industry.NodeDecision{{Type: e1.Product, Activity: 1}: {Choice: choice}},
+		}
+		res, err := industry.Plan(d, in, industry.Snapshots{AdjustedPrices: sp.Adjusted,
+			Indices: map[int64]map[int8]int64{sp.Facility.SystemID: {3: sp.IndexE4, 4: sp.IndexE4}}})
+		require.NoError(t, err)
+		for _, j := range res.Jobs {
+			if j.Activity == 4 && j.BlueprintTypeID == e1.Blueprint {
+				return j
+			}
+		}
+		require.Fail(t, "no research job")
+		return industry.PlanJob{}
+	}
+	bought, built := plan(industry.ChoiceBuy), plan(industry.ChoiceBuild)
+	require.NotNil(t, bought.Fee)
+	require.NotNil(t, built.Fee)
+	assert.Equal(t, bought.Seconds, built.Seconds)
+	assert.Equal(t, bought.Fee.Total, built.Fee.Total)
+	assert.Equal(t, out[0].ME.TimeS, bought.Seconds)
+	assert.Equal(t, 1681979976.33, float64(bought.Fee.Total)/100)
+}
+
+// Research time does not depend on prices: with no adjusted price at all the levels and the time
+// stay, the ISK is null and says so, and the totals do not count it as 0.
+func TestBlueprintResearchNoPricesKeepsTime(t *testing.T) {
+	d, s := packForRequestTest(t), testSDE(t)
+	sp := researchSpecFor(t, d)
+	sp.TETo = 10
+	sp.Adjusted = nil
+	out, err := planBlueprintResearch(d, s, []researchEntry{researchEntryFor(t, d, s, 19721)}, sp)
+	require.NoError(t, err)
+	e := out[0]
+	require.NotNil(t, e.ME, "the ME block survives without prices")
+	require.NotNil(t, e.TE)
+	assert.Equal(t, int64(20382592), e.ME.TimeS)
+	assert.Equal(t, int64(20382592), e.TE.TimeS)
+	require.Len(t, e.ME.Levels, 10)
+	assert.Equal(t, int64(20382596), e.ME.Levels[9].CumTimeS)
+	assert.Equal(t, e.ME.TimeS+e.TE.TimeS, e.TotalTimeS)
+	assert.Nil(t, e.ME.ISK)
+	assert.Nil(t, e.TE.ISK)
+	assert.Nil(t, e.ME.Levels[0].ISK)
+	assert.Nil(t, e.ME.Levels[9].CumISK)
+	assert.Nil(t, e.TotalISK)
+	var codes []string
+	for _, w := range e.Warnings {
+		codes = append(codes, w.Code)
+	}
+	assert.Contains(t, codes, "prices_unavailable")
+	tot := researchTotals(out)
+	assert.Nil(t, tot.ISK)
+	assert.Equal(t, e.TotalTimeS, tot.TimeOneSlotS)
+	// without an index the per-index figure is null too
+	sp.IndexGiven, sp.IndexE4 = false, 0
+	out, err = planBlueprintResearch(d, s, []researchEntry{researchEntryFor(t, d, s, 19721)}, sp)
+	require.NoError(t, err)
+	assert.Nil(t, out[0].IskPerIndexPct)
+	assert.Nil(t, out[0].ME.IskPerIndexPct)
+	assert.NotNil(t, out[0].ME)
+}
+
+// The no-index figure comes from the index-0 run (at most 11 plan calls for 10 levels) and equals
+// what a second pass at 1 % gives.
+func TestBlueprintResearchNoIndexCallsAndParity(t *testing.T) {
+	d, s := packForRequestTest(t), testSDE(t)
+	sp := researchSpecFor(t, d)
+	sp.TETo = 10
+	entries := []researchEntry{researchEntryFor(t, d, s, 19721)}
+	sp.IndexGiven, sp.IndexE4 = false, 0
+	researchPlanCalls.Store(0)
+	derived, err := planBlueprintResearch(d, s, entries, sp)
+	require.NoError(t, err)
+	assert.LessOrEqual(t, researchPlanCalls.Load(), int64(11))
+	sp.IndexGiven, sp.IndexE4 = true, 0
+	zero, err := planBlueprintResearch(d, s, entries, sp)
+	require.NoError(t, err)
+	sp.IndexE4 = 100
+	one, err := planBlueprintResearch(d, s, entries, sp)
+	require.NoError(t, err)
+	e := derived[0]
+	assert.InDelta(t, iskV(t, one[0].TotalISK)-iskV(t, zero[0].TotalISK), *e.IskPerIndexPct, 0.011)
+	assert.InDelta(t, iskV(t, one[0].ME.ISK)-iskV(t, zero[0].ME.ISK), *e.ME.IskPerIndexPct, 0.011)
+	assert.InDelta(t, iskV(t, one[0].TE.ISK)-iskV(t, zero[0].TE.ISK), *e.TE.IskPerIndexPct, 0.011)
+	for i := range e.ME.Levels {
+		assert.InDelta(t, iskV(t, one[0].ME.Levels[i].ISK)-iskV(t, zero[0].ME.Levels[i].ISK), *e.ME.Levels[i].IskPerIndexPct, 0.011, "ME %d", i+1)
+		assert.InDelta(t, iskV(t, one[0].TE.Levels[i].ISK)-iskV(t, zero[0].TE.Levels[i].ISK), *e.TE.Levels[i].IskPerIndexPct, 0.011, "TE %d", i+1)
+	}
 }

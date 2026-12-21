@@ -3,9 +3,11 @@ package tools
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"eve-cyno.dev/go/data/industry"
 	"eve-cyno.dev/go/data/sde"
@@ -14,6 +16,10 @@ import (
 // The core of get_blueprint_research: one engine Plan call per level step plus one for the whole
 // range (at most 11 for the 10 levels), all research jobs of every requested blueprint in the same
 // call. Money is kept in hundredths of ISK until it leaves for the result.
+
+// researchPlanCalls counts the engine Plan calls of the process; the tests read it to hold the
+// bound of 11 calls per tool call.
+var researchPlanCalls atomic.Int64
 
 const (
 	researchSavingBasis = "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
@@ -136,6 +142,7 @@ func runResearch(d *industry.Data, entries []researchEntry, sp researchSpec, me,
 	}
 	snap := industry.Snapshots{AdjustedPrices: sp.Adjusted,
 		Indices: map[int64]map[int8]int64{sp.Facility.SystemID: {3: idxTE, 4: idxME}}}
+	researchPlanCalls.Add(1)
 	res, err := industry.Plan(d, in, snap)
 	if err != nil {
 		return researchRun{}, fmt.Errorf("blueprint research: %w", err)
@@ -158,66 +165,65 @@ func jobFeeH(j industry.PlanJob) (int64, bool) {
 	return j.Fee.Total, true
 }
 
-// activityResult is the one job and the level steps of one blueprint and activity, in hundredths.
-type activityResult struct {
-	ok       bool
-	job      industry.PlanJob
-	feeH     int64
-	stepSec  []int64
-	stepFeeH []int64
-	stepJobs []industry.PlanJob
+// perIndexPctAddH is the fee one percent of cost index adds to a job, in hundredths, from the
+// fee's own parts: EIV x 1 % x structure cost x rig cost (the E4 factors), rounded half up. The
+// rig cost is the fee block's E4 value, so it can differ from the engine's exact rig product by
+// one E4 unit.
+func perIndexPctAddH(f *industry.PlanJobFee) int64 {
+	n := new(big.Int).Mul(big.NewInt(f.EIV), big.NewInt(perIndexPctE4))
+	n.Mul(n, big.NewInt(f.StructureCost))
+	n.Mul(n, big.NewInt(f.RigCost))
+	den := big.NewInt(1_000_000_000_000) // three E4 factors
+	n.Add(n.Mul(n, big.NewInt(2)), den)
+	n.Quo(n, new(big.Int).Mul(den, big.NewInt(2)))
+	return n.Int64()
 }
 
-// planBlueprintResearch computes the research of the resolved blueprints under one spec.
+// activityResult is the one job and the level steps of one blueprint and activity, in hundredths.
+// ok: the job and every step exist (time is known); feeOK: every one of them has a fee.
+type activityResult struct {
+	ok, feeOK bool
+	job       industry.PlanJob
+	feeH      int64
+	stepSec   []int64
+	stepFeeH  []int64
+	stepJobs  []industry.PlanJob
+}
+
+// planBlueprintResearch computes the research of the resolved blueprints under one spec. With no
+// index given the fees are those at index 0 and the ISK one percent of index adds comes from the
+// fee parts of the same run, so the calls stay at one per level step plus one.
 func planBlueprintResearch(d *industry.Data, s *sde.SDE, entries []researchEntry, sp researchSpec) ([]BlueprintResearchEntry, error) {
 	meSteps := max(sp.METo-sp.MEFrom, 0)
 	teSteps := max(sp.TETo-sp.TEFrom, 0)
-	passes := []int64{0}
-	if !sp.IndexGiven {
-		passes = []int64{0, perIndexPctE4}
+	idxTE, idxME := sp.indices(0)
+	direct, err := runResearch(d, entries, sp, [2]int64{sp.MEFrom, sp.METo}, [2]int64{sp.TEFrom, sp.TETo}, idxTE, idxME)
+	if err != nil {
+		return nil, err
 	}
-
-	type pass struct {
-		direct researchRun
-		steps  []researchRun
-	}
-	run := make([]pass, len(passes))
-	for pi, extra := range passes {
-		idxTE, idxME := sp.indices(extra)
-		var err error
-		if run[pi].direct, err = runResearch(d, entries, sp, [2]int64{sp.MEFrom, sp.METo}, [2]int64{sp.TEFrom, sp.TETo}, idxTE, idxME); err != nil {
+	var steps []researchRun
+	for k := int64(0); k < max(meSteps, teSteps); k++ {
+		var me, te [2]int64
+		if k < meSteps {
+			me = [2]int64{sp.MEFrom + k, sp.MEFrom + k + 1}
+		}
+		if k < teSteps {
+			te = [2]int64{sp.TEFrom + k, sp.TEFrom + k + 1}
+		}
+		r, err := runResearch(d, entries, sp, me, te, idxTE, idxME)
+		if err != nil {
 			return nil, err
 		}
-		for k := int64(0); k < max(meSteps, teSteps); k++ {
-			var me, te [2]int64
-			if k < meSteps {
-				me = [2]int64{sp.MEFrom + k, sp.MEFrom + k + 1}
-			}
-			if k < teSteps {
-				te = [2]int64{sp.TEFrom + k, sp.TEFrom + k + 1}
-			}
-			r, err := runResearch(d, entries, sp, me, te, idxTE, idxME)
-			if err != nil {
-				return nil, err
-			}
-			run[pi].steps = append(run[pi].steps, r)
-		}
+		steps = append(steps, r)
 	}
-
 	out := make([]BlueprintResearchEntry, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, buildResearchEntry(d, s, e, sp, run[0].direct, run[0].steps, func() (researchRun, []researchRun, bool) {
-			if sp.IndexGiven {
-				return researchRun{}, nil, false
-			}
-			return run[1].direct, run[1].steps, true
-		}))
+		out = append(out, buildResearchEntry(d, s, e, sp, direct, steps))
 	}
 	return out, nil
 }
 
-func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp researchSpec, direct researchRun, steps []researchRun,
-	hi func() (researchRun, []researchRun, bool)) BlueprintResearchEntry {
+func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp researchSpec, direct researchRun, steps []researchRun) BlueprintResearchEntry {
 	out := BlueprintResearchEntry{Query: e.Query, Blueprint: &ResearchItem{ID: int(e.Blueprint), Name: e.BlueprintNm},
 		Product: &ResearchItem{ID: int(e.Product), Name: e.ProductNm}, Warnings: []ResearchWarning{}}
 	if f, ok := s.TypeFacts(int(e.Product)); ok && f.TechLevel != nil {
@@ -258,52 +264,58 @@ func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp resear
 		perRunH = (sumH + 50) / 100 // 1 % of the one-run item value, half up
 	}
 
-	hiDirect, hiSteps, perIndex := hi()
-	collect := func(act int8, from, to int64, nsteps int64) (*activityResult, *activityResult) {
+	perIndex := !sp.IndexGiven
+	collect := func(act int8, from, to int64) *activityResult {
 		if from >= to {
-			return nil, nil
+			return nil
 		}
-		get := func(r researchRun, steps []researchRun) *activityResult {
-			ar := &activityResult{}
-			j, ok := r.job(e.Blueprint, act)
-			if !ok {
-				return ar
+		j, ok := direct.job(e.Blueprint, act)
+		if !ok {
+			return nil
+		}
+		ar := &activityResult{ok: true, job: j}
+		ar.feeH, ar.feeOK = jobFeeH(j)
+		for k := int64(0); k < to-from; k++ {
+			sj, sok := steps[k].job(e.Blueprint, act)
+			if !sok {
+				ar.ok = false
+				break
 			}
-			fee, fok := jobFeeH(j)
-			ar.job, ar.feeH, ar.ok = j, fee, fok
-			for k := int64(0); k < nsteps; k++ {
-				sj, sok := steps[k].job(e.Blueprint, act)
-				sfee, fok := jobFeeH(sj)
-				if !sok || !fok {
-					ar.ok = false
-					break
-				}
-				ar.stepSec = append(ar.stepSec, sj.Seconds)
-				ar.stepFeeH = append(ar.stepFeeH, sfee)
-				ar.stepJobs = append(ar.stepJobs, sj)
-			}
-			return ar
+			sfee, fok := jobFeeH(sj)
+			ar.feeOK = ar.feeOK && fok
+			ar.stepSec = append(ar.stepSec, sj.Seconds)
+			ar.stepFeeH = append(ar.stepFeeH, sfee)
+			ar.stepJobs = append(ar.stepJobs, sj)
 		}
-		main := get(direct, steps)
-		var hiAR *activityResult
-		if perIndex {
-			hiAR = get(hiDirect, hiSteps)
-		}
-		return main, hiAR
+		return ar
 	}
-
-	addH := func(a, b int64) *float64 { v := iskOf(b - a); return &v }
+	// feeP is a fee in ISK, null when the job has none (no adjusted price).
+	feeP := func(h int64, ok bool) *float64 {
+		if !ok {
+			return nil
+		}
+		v := iskOf(h)
+		return &v
+	}
+	addP := func(f *industry.PlanJobFee) *float64 {
+		if !perIndex || f == nil {
+			return nil
+		}
+		v := iskOf(perIndexPctAddH(f))
+		return &v
+	}
 	var totalFeeH, totalAddH int64
+	feesOK, noFee := true, false
 
-	if ar, hiAR := collect(4, sp.MEFrom, sp.METo, sp.METo-sp.MEFrom); ar != nil && ar.ok {
-		me := &ResearchME{From: int(sp.MEFrom), To: int(sp.METo), TimeS: ar.job.Seconds, ISK: iskOf(ar.feeH),
+	if ar := collect(4, sp.MEFrom, sp.METo); ar != nil && ar.ok {
+		me := &ResearchME{From: int(sp.MEFrom), To: int(sp.METo), TimeS: ar.job.Seconds, ISK: feeP(ar.feeH, ar.feeOK),
 			Materials: researchMaterials(s, d, ar.job, sp.Adjusted), Levels: []ResearchMELevel{}}
 		var cumT, cumH int64
 		for i := range ar.stepSec {
 			lvl := int(sp.MEFrom) + i + 1
 			cumT += ar.stepSec[i]
 			cumH += ar.stepFeeH[i]
-			row := ResearchMELevel{Level: lvl, TimeS: ar.stepSec[i], ISK: iskOf(ar.stepFeeH[i]), CumTimeS: cumT, CumISK: iskOf(cumH),
+			row := ResearchMELevel{Level: lvl, TimeS: ar.stepSec[i], ISK: feeP(ar.stepFeeH[i], ar.feeOK), CumTimeS: cumT, CumISK: feeP(cumH, ar.feeOK),
 				MaterialSavedISKPerRun: iskOf(perRunH), SavingBasis: researchSavingBasis}
 			var batchH int64
 			for _, q := range inputs {
@@ -312,51 +324,66 @@ func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp resear
 				batchH += (a - b) * sp.Adjusted[q.Type]
 			}
 			row.MaterialSavedISKAtBatch = iskOf(batchH)
-			if perRunH > 0 {
+			if perRunH > 0 && ar.feeOK {
 				n := (ar.stepFeeH[i] + perRunH - 1) / perRunH
 				row.PaybackRuns = &n
 			}
-			if hiAR != nil && hiAR.ok {
-				row.IskPerIndexPct = addH(ar.stepFeeH[i], hiAR.stepFeeH[i])
+			if ar.feeOK {
+				row.IskPerIndexPct = addP(ar.stepJobs[i].Fee)
 			}
 			me.Levels = append(me.Levels, row)
 		}
-		if hiAR != nil && hiAR.ok {
-			me.IskPerIndexPct = addH(ar.feeH, hiAR.feeH)
-			totalAddH += hiAR.feeH - ar.feeH
+		if ar.feeOK {
+			me.IskPerIndexPct = addP(ar.job.Fee)
+			if perIndex {
+				totalAddH += perIndexPctAddH(ar.job.Fee)
+			}
+			totalFeeH += ar.feeH
+		} else {
+			feesOK, noFee = false, true
 		}
 		out.ME = me
 		out.TotalTimeS += me.TimeS
-		totalFeeH += ar.feeH
 	}
-	if ar, hiAR := collect(3, sp.TEFrom, sp.TETo, sp.TETo-sp.TEFrom); ar != nil && ar.ok {
-		te := &ResearchTE{From: int(sp.TEFrom * 2), To: int(sp.TETo * 2), TimeS: ar.job.Seconds, ISK: iskOf(ar.feeH),
+	if ar := collect(3, sp.TEFrom, sp.TETo); ar != nil && ar.ok {
+		te := &ResearchTE{From: int(sp.TEFrom * 2), To: int(sp.TETo * 2), TimeS: ar.job.Seconds, ISK: feeP(ar.feeH, ar.feeOK),
 			Materials: researchMaterials(s, d, ar.job, sp.Adjusted), Levels: []ResearchTELevel{}}
 		var cumT, cumH int64
 		for i := range ar.stepSec {
 			cumT += ar.stepSec[i]
 			cumH += ar.stepFeeH[i]
-			row := ResearchTELevel{Level: (int(sp.TEFrom) + i + 1) * 2, TimeS: ar.stepSec[i], ISK: iskOf(ar.stepFeeH[i]), CumTimeS: cumT, CumISK: iskOf(cumH),
+			row := ResearchTELevel{Level: (int(sp.TEFrom) + i + 1) * 2, TimeS: ar.stepSec[i], ISK: feeP(ar.stepFeeH[i], ar.feeOK), CumTimeS: cumT, CumISK: feeP(cumH, ar.feeOK),
 				MfgTimeSavedSPerRun: math.Round(float64(baseTime)*0.02*100) / 100}
-			if hiAR != nil && hiAR.ok {
-				row.IskPerIndexPct = addH(ar.stepFeeH[i], hiAR.stepFeeH[i])
+			if ar.feeOK {
+				row.IskPerIndexPct = addP(ar.stepJobs[i].Fee)
 			}
 			te.Levels = append(te.Levels, row)
 		}
-		if hiAR != nil && hiAR.ok {
-			te.IskPerIndexPct = addH(ar.feeH, hiAR.feeH)
-			totalAddH += hiAR.feeH - ar.feeH
+		if ar.feeOK {
+			te.IskPerIndexPct = addP(ar.job.Fee)
+			if perIndex {
+				totalAddH += perIndexPctAddH(ar.job.Fee)
+			}
+			totalFeeH += ar.feeH
+		} else {
+			feesOK, noFee = false, true
 		}
 		out.TE = te
 		out.TotalTimeS += te.TimeS
-		totalFeeH += ar.feeH
 	}
-	out.TotalISK = iskOf(totalFeeH)
-	if !sp.IndexGiven {
-		v := iskOf(totalAddH)
-		out.IskPerIndexPct = &v
+	if feesOK {
+		out.TotalISK = feeP(totalFeeH, true)
+		if perIndex {
+			v := iskOf(totalAddH)
+			out.IskPerIndexPct = &v
+		}
 	}
 	out.Warnings = researchWarnings(d, e, direct.warns)
+	if noFee {
+		out.Warnings = append(out.Warnings, ResearchWarning{Code: "prices_unavailable", Severity: string(industry.SeverityWarn),
+			Detail: "no adjusted price for the research fee: the time and levels are shown, the ISK fees are null and not counted in the totals"})
+		sort.SliceStable(out.Warnings, func(i, j int) bool { return out.Warnings[i].Code < out.Warnings[j].Code })
+	}
 	return out
 }
 
@@ -433,13 +460,17 @@ func researchWarnings(d *industry.Data, e researchEntry, all []industry.PlanWarn
 func researchTotals(es []BlueprintResearchEntry) *BlueprintResearchTotals {
 	t := &BlueprintResearchTotals{}
 	var add float64
-	var hasAdd bool
+	var hasAdd, missing bool
 	var totalH int64
 	for _, e := range es {
 		if e.Error != "" {
 			continue
 		}
-		totalH += int64(math.Round(e.TotalISK * 100))
+		if e.TotalISK == nil {
+			missing = true // a blueprint without a fee: the sum would understate, so it stays null
+		} else {
+			totalH += int64(math.Round(*e.TotalISK * 100))
+		}
 		t.TimeOneSlotS += e.TotalTimeS
 		t.TimeParallelS = max(t.TimeParallelS, e.TotalTimeS)
 		if e.IskPerIndexPct != nil {
@@ -447,7 +478,11 @@ func researchTotals(es []BlueprintResearchEntry) *BlueprintResearchTotals {
 			hasAdd = true
 		}
 	}
-	t.ISK = float64(totalH) / 100
+	if missing {
+		return t
+	}
+	v := float64(totalH) / 100
+	t.ISK = &v
 	if hasAdd {
 		add = math.Round(add*100) / 100
 		t.IskPerIndexPct = &add

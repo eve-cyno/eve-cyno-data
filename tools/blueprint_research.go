@@ -65,12 +65,18 @@ func getBlueprintResearch(ctx context.Context, c *Client, s *sde.SDE, args map[s
 	entries := make([]BlueprintResearchEntry, len(req.names))
 	var todo []researchEntry
 	var at []int
+	firstOf := map[int32]string{} // blueprint -> the first query that named it
 	for i, n := range req.names {
 		e, err := newResearchEntry(s, d, n)
 		if err != nil {
 			entries[i] = BlueprintResearchEntry{Query: n, Error: err.Error(), Warnings: []ResearchWarning{}}
 			continue
 		}
+		if first, dup := firstOf[e.Blueprint]; dup {
+			entries[i] = BlueprintResearchEntry{Query: n, Error: "duplicate of " + first, Warnings: []ResearchWarning{}}
+			continue
+		}
+		firstOf[e.Blueprint] = n
 		todo = append(todo, e)
 		at = append(at, i)
 	}
@@ -159,11 +165,13 @@ func getBlueprintResearch(ctx context.Context, c *Client, s *sde.SDE, args map[s
 		"The BPO market price is not here: get_market_price has it.")
 	totals := researchTotals(entries)
 	if !sp.IndexGiven {
-		x := 0.0
+		note := "index not given: ISK without the system index part"
 		if totals.IskPerIndexPct != nil {
-			x = *totals.IskPerIndexPct
+			note += fmt.Sprintf("; add %s ISK per 1 %% index", commaFloat(*totals.IskPerIndexPct))
+		} else {
+			note += "; the ISK per 1 % index is not available without the fees"
 		}
-		notes = append([]string{fmt.Sprintf("index not given: ISK without the system index part; add %s ISK per 1 %% index", commaFloat(x))}, notes...)
+		notes = append([]string{note}, notes...)
 	}
 	out := &BlueprintResearch{
 		EngineVersion: industry.EngineVersion, SDEBuild: d.SDEBuild(),
@@ -308,7 +316,7 @@ func renderBlueprintResearch(r *BlueprintResearch, sp researchSpec) string {
 			b.WriteString(e.Tech2.Note + "\n")
 		}
 		if e.ME != nil {
-			fmt.Fprintf(&b, "ME %d -> %d: %s, %s ISK.\n", e.ME.From, e.ME.To, researchDays(e.ME.TimeS), commaFloat(e.ME.ISK))
+			fmt.Fprintf(&b, "ME %d -> %d: %s, %s.\n", e.ME.From, e.ME.To, researchDays(e.ME.TimeS), iskText(e.ME.ISK))
 			head := "| level | days | ISK (M) | cumulative ISK (M) | saved per run (ISK) | saved at batch (ISK) | payback runs |"
 			if perIdx {
 				head += " ISK per 1 % index |"
@@ -319,8 +327,12 @@ func renderBlueprintResearch(r *BlueprintResearch, sp researchSpec) string {
 				if l.PaybackRuns != nil {
 					pb = fmt.Sprint(*l.PaybackRuns)
 				}
-				fmt.Fprintf(&b, "| ME %d | %s | %.2f | %.2f | %s | %s | %s |", l.Level, researchDays(l.TimeS), l.ISK/1e6, l.CumISK/1e6,
-					commaFloat(l.MaterialSavedISKPerRun), commaFloat(l.MaterialSavedISKAtBatch), pb)
+				saved, batch := commaFloat(l.MaterialSavedISKPerRun), commaFloat(l.MaterialSavedISKAtBatch)
+				if sp.Adjusted == nil {
+					saved, batch = "-", "-" // no prices: a 0 would read as "saves nothing"
+				}
+				fmt.Fprintf(&b, "| ME %d | %s | %s | %s | %s | %s | %s |", l.Level, researchDays(l.TimeS), millionsText(l.ISK), millionsText(l.CumISK),
+					saved, batch, pb)
 				if perIdx && l.IskPerIndexPct != nil {
 					fmt.Fprintf(&b, " %s |", commaFloat(*l.IskPerIndexPct))
 				}
@@ -331,14 +343,14 @@ func renderBlueprintResearch(r *BlueprintResearch, sp researchSpec) string {
 			}
 		}
 		if e.TE != nil {
-			fmt.Fprintf(&b, "TE %d%% -> %d%%: %s, %s ISK.\n", e.TE.From, e.TE.To, researchDays(e.TE.TimeS), commaFloat(e.TE.ISK))
+			fmt.Fprintf(&b, "TE %d%% -> %d%%: %s, %s.\n", e.TE.From, e.TE.To, researchDays(e.TE.TimeS), iskText(e.TE.ISK))
 			head := "| level | days | ISK (M) | cumulative ISK (M) | manufacturing time saved per run (s) |"
 			if perIdx {
 				head += " ISK per 1 % index |"
 			}
 			b.WriteString(head + "\n")
 			for _, l := range e.TE.Levels {
-				fmt.Fprintf(&b, "| TE %d%% | %s | %.2f | %.2f | %.2f |", l.Level, researchDays(l.TimeS), l.ISK/1e6, l.CumISK/1e6, l.MfgTimeSavedSPerRun)
+				fmt.Fprintf(&b, "| TE %d%% | %s | %s | %s | %.2f |", l.Level, researchDays(l.TimeS), millionsText(l.ISK), millionsText(l.CumISK), l.MfgTimeSavedSPerRun)
 				if perIdx && l.IskPerIndexPct != nil {
 					fmt.Fprintf(&b, " %s |", commaFloat(*l.IskPerIndexPct))
 				}
@@ -346,7 +358,7 @@ func renderBlueprintResearch(r *BlueprintResearch, sp researchSpec) string {
 			}
 			b.WriteString("Manufacturing time saved is the base time times 2 % per level, before facility and skill terms.\n")
 		}
-		fmt.Fprintf(&b, "Total: %s, %s ISK", researchDays(e.TotalTimeS), commaFloat(e.TotalISK))
+		fmt.Fprintf(&b, "Total: %s, %s", researchDays(e.TotalTimeS), iskText(e.TotalISK))
 		if e.IskPerIndexPct != nil {
 			fmt.Fprintf(&b, " (plus %s ISK per 1 %% index)", commaFloat(*e.IskPerIndexPct))
 		}
@@ -356,7 +368,7 @@ func renderBlueprintResearch(r *BlueprintResearch, sp researchSpec) string {
 		}
 	}
 	if t := r.Totals; t != nil {
-		fmt.Fprintf(&b, "\nTotals: %s ISK; %s in parallel, %s in one slot.", commaFloat(t.ISK), researchDays(t.TimeParallelS), researchDays(t.TimeOneSlotS))
+		fmt.Fprintf(&b, "\nTotals: %s; %s in parallel, %s in one slot.", iskText(t.ISK), researchDays(t.TimeParallelS), researchDays(t.TimeOneSlotS))
 		if t.IskPerIndexPct != nil {
 			fmt.Fprintf(&b, " Plus %s ISK per 1 %% index.", commaFloat(*t.IskPerIndexPct))
 		}
@@ -367,6 +379,22 @@ func renderBlueprintResearch(r *BlueprintResearch, sp researchSpec) string {
 	}
 	b.WriteString("Unverified: " + strings.Join(r.Unverified, "; ") + ".\n")
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// iskText is an ISK amount with its unit, or "ISK unavailable" for a null fee.
+func iskText(v *float64) string {
+	if v == nil {
+		return "ISK unavailable (no adjusted prices)"
+	}
+	return commaFloat(*v) + " ISK"
+}
+
+// millionsText is an ISK amount in millions for a table cell, "-" for a null fee.
+func millionsText(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.2f", *v/1e6)
 }
 
 func researchDays(sec int64) string { return fmt.Sprintf("%.2f d", float64(sec)/86400) }
