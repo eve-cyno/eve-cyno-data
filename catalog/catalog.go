@@ -261,6 +261,7 @@ func tierTable() map[string]Tier {
 		"get_reprocessing_yield": TierPublic,
 		"get_required_skills":    TierPublic,
 		"get_production_chain":   TierPublic,
+		"get_blueprint_research": TierPublic,
 		"find_canonical_module":  TierPublic,
 		"search_item_by_name":    TierPublic,
 		"get_ship_stats":         TierPublic,
@@ -327,14 +328,18 @@ var upstreamTools = map[string]string{
 	// get_production_chain reads ESI only with system (the cost index); include_cost reads the
 	// shared daily price copy.
 	"get_production_chain": UpstreamESI,
+	// get_blueprint_research reads ESI only with system (the research cost indices); the adjusted
+	// prices come from the shared daily price copy.
+	"get_blueprint_research": UpstreamESI,
 }
 
 // upstreamArgs are the arguments (a true boolean or a non-blank string) that make a call of a tool live (Tool.UpstreamArgs); a
 // tool in upstreamTools without an entry is live on every call.
 func upstreamArgs() map[string][]string {
 	return map[string][]string{
-		"plan_jump_route":      {"avoid_incursions", "live_info"},
-		"get_production_chain": {"system"},
+		"plan_jump_route":        {"avoid_incursions", "live_info"},
+		"get_production_chain":   {"system"},
+		"get_blueprint_research": {"system"},
 	}
 }
 
@@ -361,6 +366,7 @@ func summaryTable() map[string]string {
 		"validate_fitting":             "Check an EFT fit against its slots, CPU and powergrid.",
 		"compute_fit_stats":            "DPS, EHP, speed, align time and capacitor of an EFT fit, from the Gofa engine.",
 		"get_production_chain":         "Industry plan of an item: buy list, jobs and times; with system or include_cost, the ISK cost.",
+		"get_blueprint_research":       "Price and time of researching blueprints to an ME and TE level, with the BPO NPC price and the saving per ME level.",
 		"get_jumps_between":            "Jump count and route between two solar systems.",
 		"get_jump_distances":           "Jump counts from one solar system to up to 200 others in one call.",
 		"plan_jump_route":              "Jump-drive routes for any jump-capable hull or an Ansiblex chain: hops, light-years, gate jumps and fuel.",
@@ -451,6 +457,8 @@ func dataType(name string) reflect.Type {
 		return reflect.TypeFor[tools.AveragePrices]()
 	case "get_production_chain":
 		return reflect.TypeFor[tools.ProductionChain]()
+	case "get_blueprint_research":
+		return reflect.TypeFor[tools.BlueprintResearch]()
 	case "get_lp_offers":
 		return reflect.TypeFor[tools.LPOffers]()
 	case "get_market_history":

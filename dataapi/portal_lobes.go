@@ -42,6 +42,7 @@ func portalLobeSpecs() []portalLobeSpec {
 		}},
 		{"Industry", []string{
 			"get_production_chain",
+			"get_blueprint_research",
 			"get_reprocessing_yield",
 			"get_lp_offers",
 		}},

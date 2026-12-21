@@ -77,7 +77,7 @@ func TestPortal_EveryOfferedToolHasAPage(t *testing.T) {
 		}
 		require.Contains(t, body, "/docs/tools"+"#tools-", tl.Name)
 	}
-	require.Equal(t, 33, offered, "the public service offers 33 tools")
+	require.Equal(t, 34, offered, "the public service offers 34 tools")
 
 	for _, name := range []string{"no_such_tool", "convert_isk_to_real", "GET_MARKET_PRICE", "get_market_price.json"} {
 		requireError(t, do(api, http.MethodGet, "/docs/tools/"+name, ""), http.StatusNotFound, "not_found")
@@ -292,20 +292,20 @@ func TestPortal_RendersTheCatalogAndLimits(t *testing.T) {
 	api := newAPI(t, cfg)
 
 	home := do(api, http.MethodGet, "/", "").Body.String()
-	require.Contains(t, home, `<span data-slot="tools_offered">33</span>`)
-	require.Contains(t, home, `<span data-slot="tools_public">32</span>`)
-	require.Contains(t, home, `<span data-slot="tools_upstream">10</span>`, "every live tool: eight ESI, one EvE-Scout, one zKillboard")
-	require.Contains(t, home, `<b><span data-slot="tools_upstream">10</span></b> tools · <span data-slot="limit_upstream">9</span> calls/min per caller, shared`)
+	require.Contains(t, home, `<span data-slot="tools_offered">34</span>`)
+	require.Contains(t, home, `<span data-slot="tools_public">33</span>`)
+	require.Contains(t, home, `<span data-slot="tools_upstream">11</span>`, "every live tool: nine ESI, one EvE-Scout, one zKillboard")
+	require.Contains(t, home, `<b><span data-slot="tools_upstream">11</span></b> tools · <span data-slot="limit_upstream">9</span> calls/min per caller, shared`)
 	require.Contains(t, home, `<span data-slot="limit_mcp">77</span>`)
 	require.Contains(t, home, `ESI, EvE-Scout and zKillboard, <span data-slot="limit_upstream">9</span> calls/min shared`)
-	require.Contains(t, home, `<span data-slot="tools_public_label">32 tools</span>`)
+	require.Contains(t, home, `<span data-slot="tools_public_label">33 tools</span>`)
 	require.Contains(t, home, `<span data-slot="tools_keyed_label">1 tool</span>`)
 	require.Contains(t, home, `<span data-slot="lobe_total">6</span>`, "the lobes of the atlas")
 	for _, tl := range catalog.Tools() {
 		link := `<a href="/docs/tools/` + tl.Name + `">` + tl.Name + `</a>`
 		require.Equal(t, tl.Tier.Offered(), strings.Contains(home, link), "%s: the atlas lists exactly the offered tools", tl.Name)
 	}
-	require.Equal(t, 33, strings.Count(home, "<li data-tool"), "one atlas row per offered tool")
+	require.Equal(t, 34, strings.Count(home, "<li data-tool"), "one atlas row per offered tool")
 	require.NotContains(t, home, "community_fits", "the community-fit count is not known to the service: the slot is hidden")
 	require.NotContains(t, home, "~8,150")
 
@@ -319,7 +319,7 @@ func TestPortal_RendersTheCatalogAndLimits(t *testing.T) {
 			require.NotContains(t, index, link, tl.Name)
 		}
 	}
-	require.Contains(t, index, `data-filter="live">Live <span class="n">10</span>`, "every live tool: eight ESI, one EvE-Scout, one zKillboard")
+	require.Contains(t, index, `data-filter="live">Live <span class="n">11</span>`, "every live tool: nine ESI, one EvE-Scout, one zKillboard")
 
 	access := do(api, http.MethodGet, "/docs/access", "").Body.String()
 	require.Contains(t, access, "77 per minute")
@@ -408,8 +408,9 @@ func TestPortal_LiveCopyByKind(t *testing.T) {
 		" read live public data from EVE's ESI",
 		"<li><code>plan_jump_route</code> answers from the SDE and reads live ESI only when a call sets <code>avoid_incursions</code> or <code>live_info</code>; only those calls count against the limit.</li>",
 		"<li><code>get_production_chain</code> answers from the SDE and reads live ESI only when a call sets <code>system</code>; only those calls count against the limit.</li>",
+		"<li><code>get_blueprint_research</code> answers from the SDE and reads live ESI only when a call sets <code>system</code>; only those calls count against the limit.</li>",
 		"<li><code>get_thera_connections</code> reads live Thera and Turnur connections from EvE-Scout (Signal Cartel)",
-		"the ESI tools are refused with <code>503 upstream_busy</code> and <code>Retry-After</code> (<code>get_production_chain</code> and <code>plan_jump_route</code> only on calls with their live options); <code>get_thera_connections</code> never answers it.",
+		"the ESI tools are refused with <code>503 upstream_busy</code> and <code>Retry-After</code> (<code>get_production_chain</code>, <code>get_blueprint_research</code> and <code>plan_jump_route</code> only on calls with their live options); <code>get_thera_connections</code> never answers it.",
 		"<dt>Live tools</dt><dd>5 calls per minute per caller without a key, 10 with one, counted across every live tool",
 	} {
 		require.Contains(t, access, want)
@@ -420,7 +421,7 @@ func TestPortal_LiveCopyByKind(t *testing.T) {
 	// The landing page counts and labels the same live tools, and credits EvE-Scout.
 	home := do(api, http.MethodGet, "/", "").Body.String()
 	for _, want := range []string{
-		`<div class="k">Live tools</div><div class="n"><span data-slot="tools_upstream">10</span>`,
+		`<div class="k">Live tools</div><div class="n"><span data-slot="tools_upstream">11</span>`,
 		`<h3>Live ESI, EvE-Scout and zKillboard</h3><p>Market prices and history, type info, sovereignty, system activity and jump-route checks from ESI, through a shared cache that follows ESI's <code>Expires</code>; Thera and Turnur connections from EvE-Scout (Signal Cartel); the newest kills in a system from zKillboard.</p>`,
 		`<li data-tool><div class="th"><a href="/docs/tools/get_market_price">get_market_price</a><span class="chip live">live ESI</span></div>`,
 		`<li data-tool><div class="th"><a href="/docs/tools/get_thera_connections">get_thera_connections</a><span class="chip live">live EvE-Scout</span></div>`,
@@ -731,7 +732,7 @@ func TestPortal_TrialAccessCopyOnAKeyedService(t *testing.T) {
 		`Try it without a key or an account (trial limits, <span data-slot="limit_anon_day">2,000</span> requests a day)`,
 		`requests/min per caller (<span data-slot="limit_mcp_key">120</span> with a key)`,
 		`ESI, EvE-Scout and zKillboard, <span data-slot="limit_upstream">5</span> calls/min shared (<span data-slot="limit_upstream_key">10</span> with a key)`,
-		`community fits and <span data-slot="tools_upstream">10</span> live tools (ESI, EvE-Scout and zKillboard)`,
+		`community fits and <span data-slot="tools_upstream">11</span> live tools (ESI, EvE-Scout and zKillboard)`,
 		`<thead><tr><th>Limit</th><th>No key</th><th>Free key</th></tr></thead>`,
 		`<tr><td>MCP<small>POST /v1/mcp</small></td><td><span data-slot="limit_mcp">60</span>/min</td><td><span data-slot="limit_mcp_key">120</span>/min</td></tr>`,
 		`<tr><td>REST tool calls<small>POST /v1/tool/{name}</small></td><td><span data-slot="limit_rest">60</span>/min</td><td><span data-slot="limit_rest_key">120</span>/min</td></tr>`,

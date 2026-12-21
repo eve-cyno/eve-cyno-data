@@ -1,0 +1,210 @@
+{
+  "prompt": "What does it cost to research a Revelation BPO from ME 0 to ME 10?",
+  "recorded": "2026-12-21",
+  "request": {
+    "blueprints": [
+      "Revelation"
+    ],
+    "system_cost_index": 0.0014,
+    "te_to": 0
+  },
+  "response": {
+    "attribution": [
+      {
+        "name": "EVE Static Data Export (via Fuzzwork)",
+        "url": "https://www.fuzzwork.co.uk/dump/",
+        "license": "Fenris Creations game data under the EVE Developer License Agreement; converted by Fuzzwork Enterprises"
+      },
+      {
+        "name": "ESI (EVE Swagger Interface)",
+        "url": "https://esi.evetech.net/",
+        "license": "EVE Developer License Agreement (Fenris Creations); non-commercial use"
+      }
+    ],
+    "result": {
+      "data": {
+        "engine_version": "2.6.1",
+        "sde_build": "3682781_20261110",
+        "prices_as_of": "2026-12-21",
+        "index_as_of": "",
+        "system": null,
+        "facility": {
+          "structure": "NPC station",
+          "structure_type_id": 0,
+          "rigs": [],
+          "security": "",
+          "system": null
+        },
+        "skills_given": false,
+        "blueprints": [
+          {
+            "query": "Revelation",
+            "blueprint": {
+              "id": 19721,
+              "name": "Revelation Blueprint"
+            },
+            "product": {
+              "id": 19720,
+              "name": "Revelation"
+            },
+            "tech_level": 1,
+            "bpo": {
+              "npc_price_isk": 2000000000,
+              "npc_seeded": true,
+              "note": "NPC corporations sell it at this price"
+            },
+            "me": {
+              "from": 0,
+              "to": 10,
+              "time_s": 68266667,
+              "isk": 1882166936.71,
+              "materials": [],
+              "levels": [
+                {
+                  "level": 1,
+                  "time_s": 28000,
+                  "isk": 771982.53,
+                  "cum_time_s": 28000,
+                  "cum_isk": 771982.53,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 22104335.47,
+                  "payback_runs": 1,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 2,
+                  "time_s": 38667,
+                  "isk": 1066071.12,
+                  "cum_time_s": 66667,
+                  "cum_isk": 1838053.65,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 43661419.54,
+                  "payback_runs": 1,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 3,
+                  "time_s": 92000,
+                  "isk": 2536514.04,
+                  "cum_time_s": 158667,
+                  "cum_isk": 4374567.69,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 74282500.48,
+                  "payback_runs": 1,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 4,
+                  "time_s": 218400,
+                  "isk": 6021463.75,
+                  "cum_time_s": 377067,
+                  "cum_isk": 10396031.44,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 43661419.54,
+                  "payback_runs": 1,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 5,
+                  "time_s": 518934,
+                  "isk": 14307409.6,
+                  "cum_time_s": 896001,
+                  "cum_isk": 24703441.04,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 164492935.94,
+                  "payback_runs": 1,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 6,
+                  "time_s": 1237334,
+                  "isk": 34114275.73,
+                  "cum_time_s": 2133335,
+                  "cum_isk": 58817716.77,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 43259082.52,
+                  "payback_runs": 3,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 7,
+                  "time_s": 2933334,
+                  "isk": 80874360.56,
+                  "cum_time_s": 5066669,
+                  "cum_isk": 139692077.33,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 22506672.49,
+                  "payback_runs": 6,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 8,
+                  "time_s": 7001334,
+                  "isk": 193032394.23,
+                  "cum_time_s": 12068003,
+                  "cum_isk": 332724471.56,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 95437247.53,
+                  "payback_runs": 12,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 9,
+                  "time_s": 16652000,
+                  "isk": 459109040.48,
+                  "cum_time_s": 28720003,
+                  "cum_isk": 791833512.04,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 22506672.49,
+                  "payback_runs": 29,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                },
+                {
+                  "level": 10,
+                  "time_s": 39546667,
+                  "isk": 1090333424.66,
+                  "cum_time_s": 68266670,
+                  "cum_isk": 1882166936.7,
+                  "material_saved_isk_per_run": 16150262.19,
+                  "material_saved_isk_at_batch": 185647682.99,
+                  "payback_runs": 68,
+                  "saving_basis": "adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs"
+                }
+              ]
+            },
+            "total_time_s": 68266667,
+            "total_isk": 1882166936.71,
+            "warnings": []
+          }
+        ],
+        "totals": {
+          "isk": 1882166936.71,
+          "time_parallel_s": 68266667,
+          "time_one_slot_s": 68266667
+        },
+        "notes": [
+          "Totals count one job per activity: ME and TE research of one blueprint run one after the other, several blueprints run in parallel; the per-level steps are for comparison only.",
+          "The BPO market price is not here: get_market_price has it."
+        ],
+        "rules": [
+          "Research time: the base research time of the blueprint times the level term (forum thread 420677 post 3; the Crius dev blog), reduced by the facility, Advanced Industry and implant terms.",
+          "Job fee = 2 % x estimated item value x level term x (system cost index x structure x rig + facility tax + SCC surcharge); research SCC is 2 %.",
+          "The research materials are bought once for the job and priced at adjusted prices (UNVERIFIED).",
+          "One job per activity: the level steps and the whole-range job may differ by up to 1 s and 0.01 ISK per step (Revelation: 4 s over 10 steps)."
+        ],
+        "unverified": [
+          "the research table (the level terms of the step times)",
+          "research_base (the base research time in the SDE recipe)",
+          "research SCC surcharge of 2 %",
+          "basePrice equals the NPC sell price of a seeded blueprint",
+          "that Advanced Industry shortens research time"
+        ]
+      },
+      "text": "Blueprint research (engine 2.6.1, SDE build 3682781_20261110), facility: NPC station.\nESI adjusted prices as of 2026-12-21. Skills not given: level 0, no implants.\n\n## Revelation Blueprint (makes Revelation, tech 1)\nBPO: SDE base price 2,000,000,000.00 ISK; NPC corporations sell it at this price.\nME 0 -\u003e 10: 790.12 d, 1,882,166,936.71 ISK.\n| level | days | ISK (M) | cumulative ISK (M) | saved per run (ISK) | saved at batch (ISK) | payback runs |\n| ME 1 | 0.32 d | 0.77 | 0.77 | 16,150,262.19 | 22,104,335.47 | 1 |\n| ME 2 | 0.45 d | 1.07 | 1.84 | 16,150,262.19 | 43,661,419.54 | 1 |\n| ME 3 | 1.06 d | 2.54 | 4.37 | 16,150,262.19 | 74,282,500.48 | 1 |\n| ME 4 | 2.53 d | 6.02 | 10.40 | 16,150,262.19 | 43,661,419.54 | 1 |\n| ME 5 | 6.01 d | 14.31 | 24.70 | 16,150,262.19 | 164,492,935.94 | 1 |\n| ME 6 | 14.32 d | 34.11 | 58.82 | 16,150,262.19 | 43,259,082.52 | 3 |\n| ME 7 | 33.95 d | 80.87 | 139.69 | 16,150,262.19 | 22,506,672.49 | 6 |\n| ME 8 | 81.03 d | 193.03 | 332.72 | 16,150,262.19 | 95,437,247.53 | 12 |\n| ME 9 | 192.73 d | 459.11 | 791.83 | 16,150,262.19 | 22,506,672.49 | 29 |\n| ME 10 | 457.72 d | 1090.33 | 1882.17 | 16,150,262.19 | 185,647,682.99 | 68 |\nSaving basis: adjusted prices, base quantities, 1 % per ME level, no structure or rig bonus; the batch figure uses the game's per-job rounding at batch_runs runs (batch_runs 10).\nTotal: 790.12 d, 1,882,166,936.71 ISK.\n\nTotals: 1,882,166,936.71 ISK; 790.12 d in parallel, 790.12 d in one slot.\nNote: Totals count one job per activity: ME and TE research of one blueprint run one after the other, several blueprints run in parallel; the per-level steps are for comparison only.\nNote: The BPO market price is not here: get_market_price has it.\nUnverified: the research table (the level terms of the step times); research_base (the base research time in the SDE recipe); research SCC surcharge of 2 %; basePrice equals the NPC sell price of a seeded blueprint; that Advanced Industry shortens research time."
+    },
+    "tool": "get_blueprint_research",
+    "version": "sha-f5fc843"
+  },
+  "tool": "get_blueprint_research",
+  "trimmed": false
+}

@@ -46,7 +46,7 @@ func TestTiers_Policy(t *testing.T) {
 	want := map[catalog.Tier][]string{
 		catalog.TierPublic: {
 			"get_jumps_between", "get_jump_distances", "plan_jump_route", "get_average_prices", "get_market_history", "get_systems_in_region", "get_npc_stations", "find_systems", "get_system_info", "get_thera_connections", "get_reprocessing_yield",
-			"get_required_skills", "get_production_chain", "find_canonical_module", "search_item_by_name", "get_lp_offers", "get_recent_kills",
+			"get_required_skills", "get_production_chain", "get_blueprint_research", "find_canonical_module", "search_item_by_name", "get_lp_offers", "get_recent_kills",
 			"get_ship_stats", "get_hull_facts", "get_ship_bonuses", "compute_fit_stats", "validate_fitting",
 			// the hour-of-week baselines (one local file, work class)
 			"get_activity_baseline", "compare_activity_to_baseline", "get_gate_camps",
@@ -90,7 +90,7 @@ func TestUpstreamTools(t *testing.T) {
 	require.Equal(t, map[string]string{
 		"get_market_price": "ESI", "get_type_info": "ESI", "get_sovereignty": "ESI", "get_system_activity": "ESI",
 		"get_market_history": "ESI", "get_thera_connections": "EvE-Scout", "get_recent_kills": "zKillboard", "plan_jump_route": "ESI",
-		"get_production_chain": "ESI", "get_lp_offers": "ESI",
+		"get_production_chain": "ESI", "get_blueprint_research": "ESI", "get_lp_offers": "ESI",
 	}, got)
 	jump, _ := catalog.Lookup("plan_jump_route")
 	require.Equal(t, []string{"avoid_incursions", "live_info"}, jump.UpstreamArgs)
@@ -427,6 +427,8 @@ func TestWaitsOnUpstream_EveryToolIsClassified(t *testing.T) {
 		"plan_jump_route": classLiveArgs,
 		// Live ESI only with system (the cost index); include_cost is the accepted price-snapshot wait.
 		"get_production_chain": classLiveArgs,
+		// Live ESI only with system (the research cost indices); prices are the shared daily copy.
+		"get_blueprint_research": classLiveArgs,
 		// Janice with the caller's own key; else the accepted price-snapshot estimate.
 		"appraise_items": classJaniceKey,
 	}
