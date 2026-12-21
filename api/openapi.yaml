@@ -6767,16 +6767,20 @@ components:
             - "null"
           description: CumISK is the fee of the steps up to this one; null when the fee is unavailable.
         material_saved_isk_per_run:
-          type: number
-          description: MaterialSavedISKPerRun is what this level saves in materials per manufacturing run (1 % of the one-run item value).
+          type:
+            - number
+            - "null"
+          description: MaterialSavedISKPerRun is what this level saves in materials per manufacturing run (1 % of the one-run item value); null when any input of the product has no adjusted price.
         material_saved_isk_at_batch:
-          type: number
-          description: MaterialSavedISKAtBatch is what this level saves over batch_runs runs in one job, with the game's per-job rounding.
+          type:
+            - number
+            - "null"
+          description: MaterialSavedISKAtBatch is what this level saves over batch_runs runs in one job, with the game's per-job rounding; null when any input of the product has no adjusted price.
         payback_runs:
           type:
             - integer
             - "null"
-          description: PaybackRuns is the runs after which the step's fee is earned back; null when the level saves nothing.
+          description: PaybackRuns is the runs after which the step's fee is earned back; null when the level saves nothing or the fee or the saving is missing.
         saving_basis:
           type: string
           description: SavingBasis says how the savings are computed.

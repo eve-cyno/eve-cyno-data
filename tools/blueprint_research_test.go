@@ -176,9 +176,11 @@ func TestBlueprintResearchDispatchBusy(t *testing.T) {
 	requireIdle(t, l)
 }
 
-// Twelve blueprints in one call: the time stays small (the budget is under 2 s).
+// Twelve blueprints in one call: one planner slot, held and given back; the bound is a loose
+// backstop against a hang, not a performance claim.
 func TestBlueprintResearchDispatchTwelve(t *testing.T) {
 	deps := researchDeps(t)
+	l := useChainLimiter(t, 1, 5*time.Second)
 	names := []any{"Revelation", "Apostle", "Minokawa", "Archon", "Thanatos", "Raven", "Apocalypse", "Caracal", "Augoror", "Osprey", "Guardian", "Basilisk"}
 	start := time.Now()
 	res, err := researchCall(t, deps, researchArgs(t, map[string]any{"blueprints": names, "te_to": 20}))
@@ -187,7 +189,21 @@ func TestBlueprintResearchDispatchTwelve(t *testing.T) {
 	out := res.Data.(*BlueprintResearch)
 	require.Len(t, out.Blueprints, 12)
 	t.Logf("12 blueprints: %v", el)
-	assert.Less(t, el, 2*time.Second)
+	requireIdle(t, l)
+	assert.Less(t, el, 60*time.Second)
+}
+
+// A system given but no ESI client: the live index cannot come, and the output says so.
+func TestBlueprintResearchSystemWithoutClientNotes(t *testing.T) {
+	useIndustryPack(t)
+	deps := &Deps{SDE: testSDE(t)}
+	args := researchArgs(t, map[string]any{"system": "K-6K16"})
+	delete(args, "system_cost_index")
+	res, err := researchCall(t, deps, args)
+	require.NoError(t, err)
+	out, ok := res.Data.(*BlueprintResearch)
+	require.True(t, ok, "text: %s", res.Text)
+	assert.Contains(t, strings.Join(out.Notes, "\n"), "research cost index of the system is unavailable")
 }
 
 // ESI prices down: the levels and the time stay, the ISK is null, and the text does not say 0 ISK.

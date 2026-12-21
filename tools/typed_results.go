@@ -1855,11 +1855,11 @@ type ResearchMELevel struct {
 	CumTimeS int64 `json:"cum_time_s"`
 	// CumISK is the fee of the steps up to this one; null when the fee is unavailable.
 	CumISK *float64 `json:"cum_isk"`
-	// MaterialSavedISKPerRun is what this level saves in materials per manufacturing run (1 % of the one-run item value).
-	MaterialSavedISKPerRun float64 `json:"material_saved_isk_per_run"`
-	// MaterialSavedISKAtBatch is what this level saves over batch_runs runs in one job, with the game's per-job rounding.
-	MaterialSavedISKAtBatch float64 `json:"material_saved_isk_at_batch"`
-	// PaybackRuns is the runs after which the step's fee is earned back; null when the level saves nothing.
+	// MaterialSavedISKPerRun is what this level saves in materials per manufacturing run (1 % of the one-run item value); null when any input of the product has no adjusted price.
+	MaterialSavedISKPerRun *float64 `json:"material_saved_isk_per_run"`
+	// MaterialSavedISKAtBatch is what this level saves over batch_runs runs in one job, with the game's per-job rounding; null when any input of the product has no adjusted price.
+	MaterialSavedISKAtBatch *float64 `json:"material_saved_isk_at_batch"`
+	// PaybackRuns is the runs after which the step's fee is earned back; null when the level saves nothing or the fee or the saving is missing.
 	PaybackRuns *int64 `json:"payback_runs"`
 	// SavingBasis says how the savings are computed.
 	SavingBasis string `json:"saving_basis"`

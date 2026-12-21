@@ -255,10 +255,15 @@ func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp resear
 	var perRunH int64
 	var inputs []industry.Qty
 	var baseTime int64
+	savingOK := false // every input of the product has an adjusted price
 	if p, ok := targetProducer(d, e.Product); ok {
 		inputs, baseTime = p.Inputs, p.Time
+		savingOK = true
 		var sumH int64
 		for _, q := range p.Inputs {
+			if _, priced := sp.Adjusted[q.Type]; !priced {
+				savingOK = false
+			}
 			sumH += q.N * sp.Adjusted[q.Type]
 		}
 		perRunH = (sumH + 50) / 100 // 1 % of the one-run item value, half up
@@ -307,7 +312,11 @@ func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp resear
 	var totalFeeH, totalAddH int64
 	feesOK, noFee := true, false
 
-	if ar := collect(4, sp.MEFrom, sp.METo); ar != nil && ar.ok {
+	meAr, teAr := collect(4, sp.MEFrom, sp.METo), collect(3, sp.TEFrom, sp.TETo)
+	if (sp.MEFrom < sp.METo && (meAr == nil || !meAr.ok)) || (sp.TEFrom < sp.TETo && (teAr == nil || !teAr.ok)) {
+		feesOK = false // a requested activity has no job: one activity's fee is not the total
+	}
+	if ar := meAr; ar != nil && ar.ok {
 		me := &ResearchME{From: int(sp.MEFrom), To: int(sp.METo), TimeS: ar.job.Seconds, ISK: feeP(ar.feeH, ar.feeOK),
 			Materials: researchMaterials(s, d, ar.job, sp.Adjusted), Levels: []ResearchMELevel{}}
 		var cumT, cumH int64
@@ -316,15 +325,22 @@ func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp resear
 			cumT += ar.stepSec[i]
 			cumH += ar.stepFeeH[i]
 			row := ResearchMELevel{Level: lvl, TimeS: ar.stepSec[i], ISK: feeP(ar.stepFeeH[i], ar.feeOK), CumTimeS: cumT, CumISK: feeP(cumH, ar.feeOK),
-				MaterialSavedISKPerRun: iskOf(perRunH), SavingBasis: researchSavingBasis}
+				SavingBasis: researchSavingBasis}
+			if savingOK {
+				v := iskOf(perRunH)
+				row.MaterialSavedISKPerRun = &v
+			}
 			var batchH int64
 			for _, q := range inputs {
 				a := industry.RequiredMaterial(sp.Batch, q.N, industry.MaterialModifier{ME: int64(lvl - 1), StructureE4: 10000})
 				b := industry.RequiredMaterial(sp.Batch, q.N, industry.MaterialModifier{ME: int64(lvl), StructureE4: 10000})
 				batchH += (a - b) * sp.Adjusted[q.Type]
 			}
-			row.MaterialSavedISKAtBatch = iskOf(batchH)
-			if perRunH > 0 && ar.feeOK {
+			if savingOK {
+				v := iskOf(batchH)
+				row.MaterialSavedISKAtBatch = &v
+			}
+			if savingOK && perRunH > 0 && ar.feeOK {
 				n := (ar.stepFeeH[i] + perRunH - 1) / perRunH
 				row.PaybackRuns = &n
 			}
@@ -345,7 +361,7 @@ func buildResearchEntry(d *industry.Data, s *sde.SDE, e researchEntry, sp resear
 		out.ME = me
 		out.TotalTimeS += me.TimeS
 	}
-	if ar := collect(3, sp.TEFrom, sp.TETo); ar != nil && ar.ok {
+	if ar := teAr; ar != nil && ar.ok {
 		te := &ResearchTE{From: int(sp.TEFrom * 2), To: int(sp.TETo * 2), TimeS: ar.job.Seconds, ISK: feeP(ar.feeH, ar.feeOK),
 			Materials: researchMaterials(s, d, ar.job, sp.Adjusted), Levels: []ResearchTELevel{}}
 		var cumT, cumH int64

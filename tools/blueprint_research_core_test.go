@@ -99,7 +99,7 @@ func TestBlueprintResearchRevelationD7(t *testing.T) {
 	assert.Equal(t, sumT, last.CumTimeS)
 	assert.Equal(t, 1681979976.33, iskV(t, last.CumISK))
 	// ME 9 to 10: saving per run 1 % of the one-run EIV, payback 61 runs.
-	assert.Equal(t, 16150262.19, last.MaterialSavedISKPerRun)
+	assert.Equal(t, 16150262.19, iskV(t, last.MaterialSavedISKPerRun))
 	require.NotNil(t, last.PaybackRuns)
 	assert.Equal(t, int64(61), *last.PaybackRuns)
 	assert.NotEmpty(t, last.SavingBasis)
@@ -143,7 +143,7 @@ func TestBlueprintResearchBatchSaving(t *testing.T) {
 		b := industry.RequiredMaterial(7, in.N, industry.MaterialModifier{ME: 10, StructureE4: 10000})
 		want += (a - b) * sp.Adjusted[in.Type]
 	}
-	got := out[0].ME.Levels[9].MaterialSavedISKAtBatch
+	got := iskV(t, out[0].ME.Levels[9].MaterialSavedISKAtBatch)
 	assert.Equal(t, float64(want)/100, got)
 }
 
@@ -338,6 +338,11 @@ func TestBlueprintResearchNoPricesKeepsTime(t *testing.T) {
 	assert.Nil(t, e.ME.Levels[0].ISK)
 	assert.Nil(t, e.ME.Levels[9].CumISK)
 	assert.Nil(t, e.TotalISK)
+	for _, l := range e.ME.Levels {
+		assert.Nil(t, l.MaterialSavedISKPerRun, "no prices: the saving is null, not 0")
+		assert.Nil(t, l.MaterialSavedISKAtBatch)
+		assert.Nil(t, l.PaybackRuns)
+	}
 	var codes []string
 	for _, w := range e.Warnings {
 		codes = append(codes, w.Code)
@@ -381,4 +386,52 @@ func TestBlueprintResearchNoIndexCallsAndParity(t *testing.T) {
 		assert.InDelta(t, iskV(t, one[0].ME.Levels[i].ISK)-iskV(t, zero[0].ME.Levels[i].ISK), *e.ME.Levels[i].IskPerIndexPct, 0.011, "ME %d", i+1)
 		assert.InDelta(t, iskV(t, one[0].TE.Levels[i].ISK)-iskV(t, zero[0].TE.Levels[i].ISK), *e.TE.Levels[i].IskPerIndexPct, 0.011, "TE %d", i+1)
 	}
+}
+
+// With only some of the product's inputs priced the saving would be understated: it is null, not
+// a partial sum.
+func TestBlueprintResearchPartialPricesNullSaving(t *testing.T) {
+	d, s := packForRequestTest(t), testSDE(t)
+	sp := researchSpecFor(t, d)
+	e := researchEntryFor(t, d, s, 19721)
+	p, ok := targetProducer(d, e.Product)
+	require.True(t, ok)
+	require.Greater(t, len(p.Inputs), 1)
+	adj := map[int32]int64{}
+	for k, v := range sp.Adjusted {
+		adj[k] = v
+	}
+	delete(adj, p.Inputs[0].Type)
+	sp.Adjusted = adj
+	out, err := planBlueprintResearch(d, s, []researchEntry{e}, sp)
+	require.NoError(t, err)
+	require.NotNil(t, out[0].ME)
+	for _, l := range out[0].ME.Levels {
+		assert.Nil(t, l.MaterialSavedISKPerRun)
+		assert.Nil(t, l.MaterialSavedISKAtBatch)
+		assert.Nil(t, l.PaybackRuns)
+	}
+}
+
+// A requested activity whose job is missing from the plan leaves the entry's total ISK null; the
+// other activity's fee alone is not a total.
+func TestBlueprintResearchMissingActivityNullTotal(t *testing.T) {
+	d, s := packForRequestTest(t), testSDE(t)
+	sp := researchSpecFor(t, d)
+	e := researchEntryFor(t, d, s, 19721)
+	idxTE, idxME := sp.indices(0)
+	direct, err := runResearch(d, []researchEntry{e}, sp, [2]int64{0, 10}, [2]int64{0, 10}, idxTE, idxME)
+	require.NoError(t, err)
+	var steps []researchRun
+	for k := int64(0); k < 10; k++ {
+		r, err := runResearch(d, []researchEntry{e}, sp, [2]int64{k, k + 1}, [2]int64{k, k + 1}, idxTE, idxME)
+		require.NoError(t, err)
+		steps = append(steps, r)
+	}
+	delete(direct.jobs, researchKey{e.Blueprint, 3})
+	got := buildResearchEntry(d, s, e, sp, direct, steps)
+	assert.Nil(t, got.TE)
+	require.NotNil(t, got.ME)
+	assert.NotNil(t, got.ME.ISK)
+	assert.Nil(t, got.TotalISK, "TE was requested but has no job: no total")
 }

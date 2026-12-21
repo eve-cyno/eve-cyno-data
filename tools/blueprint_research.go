@@ -130,9 +130,9 @@ func getBlueprintResearch(ctx context.Context, c *Client, s *sde.SDE, args map[s
 					indexAsOf = asOf
 				}
 			}
-			if !sp.IndexGiven {
-				notes = append(notes, "the live research cost index of the system is unavailable; give system_cost_index.")
-			}
+		}
+		if !sp.IndexGiven && req.base.System != "" {
+			notes = append(notes, "the live research cost index of the system is unavailable; give system_cost_index.")
 		}
 	}
 	if packBuild, current, stale := industryDataStale(d); stale {
@@ -327,9 +327,12 @@ func renderBlueprintResearch(r *BlueprintResearch, sp researchSpec) string {
 				if l.PaybackRuns != nil {
 					pb = fmt.Sprint(*l.PaybackRuns)
 				}
-				saved, batch := commaFloat(l.MaterialSavedISKPerRun), commaFloat(l.MaterialSavedISKAtBatch)
-				if sp.Adjusted == nil {
-					saved, batch = "-", "-" // no prices: a 0 would read as "saves nothing"
+				saved, batch := "-", "-" // no price for an input: a 0 would read as "saves nothing"
+				if l.MaterialSavedISKPerRun != nil {
+					saved = commaFloat(*l.MaterialSavedISKPerRun)
+				}
+				if l.MaterialSavedISKAtBatch != nil {
+					batch = commaFloat(*l.MaterialSavedISKAtBatch)
 				}
 				fmt.Fprintf(&b, "| ME %d | %s | %s | %s | %s | %s | %s |", l.Level, researchDays(l.TimeS), millionsText(l.ISK), millionsText(l.CumISK),
 					saved, batch, pb)
