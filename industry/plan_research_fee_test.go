@@ -75,3 +75,31 @@ func TestResearchFeeLevelDelta(t *testing.T) {
 	n, d := int64(price)*200*(256000-45255), int64(10000*105)
 	require.Equal(t, (2*n+d)/(2*d), got)
 }
+
+// A rejected request (from 5 to 3) must not set the fee levels of the accepted
+// duplicate (0 to 10) of the same blueprint and activity: the fee is the 0 to
+// 10 fee, never negative.
+func TestResearchFeeRejectedRequestDoesNotLeak(t *testing.T) {
+	pk := costPack(t, 1, func(tree map[string]any) {
+		tree["Research"].(map[string]any)["Levels"] = []any{105.0, 250.0, 595.0, 1414.0, 3360.0, 8000.0, 19000.0, 45255.0, 107700.0, 256000.0}
+	})
+	in := miniInput(Target{1001, 1})
+	in.Manufacturing = Facility{Security: "high", SystemID: costSystem}
+	in.Research = []ResearchRequest{
+		{Blueprint: 2001, Activity: 4, FromLevel: 5, ToLevel: 3},
+		{Blueprint: 2001, Activity: 4, FromLevel: 0, ToLevel: 10},
+	}
+	snap := Snapshots{AdjustedPrices: map[int32]int64{3001: 5_289_156_400},
+		Indices: map[int64]map[int8]int64{costSystem: {1: 500, 4: 500}}}
+	r, err := Plan(pk, in, snap)
+	require.NoError(t, err)
+	var fee *PlanJobFee
+	for _, j := range jobsOf(r, 2001) {
+		if j.Activity == 4 {
+			fee = j.Fee
+		}
+	}
+	require.NotNil(t, fee)
+	require.Equal(t, int64(257_909_340_648), fee.EIV)
+	require.Greater(t, fee.Total, int64(0))
+}

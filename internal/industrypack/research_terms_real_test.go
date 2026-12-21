@@ -82,8 +82,8 @@ func TestResearchTermsRealRaitaru(t *testing.T) {
 	}
 }
 
-// The research accelerator is not a material rig: it must not change the
-// material terms, and the structure's cost bonus applies to the fee through
+// The research accelerator is not a material rig: the test fits no rig and
+// checks the time terms; the structure's cost bonus applies to the fee through
 // CostE4 (attribute 2601 = 0.97).
 func TestResearchTermsRealStructureCost(t *testing.T) {
 	d := researchData(t)

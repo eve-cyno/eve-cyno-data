@@ -32,7 +32,7 @@
 // are unchanged. Research time was already per level and does not change.
 // The term is cited from the EVE Online forum thread 420677 post 3 (a
 // 0 to 10 job) and the Crius blog on research costs; the shape goldens pin
-// the names and only the version string and multi-level research fees move.
+// the names and only the version string moves.
 //
 // Changes in 2.6.0 (minor; F1-E, the placement-block rule): a node that
 // validate() blocks (reaction_highsec, supercap_requires_sotiyo,

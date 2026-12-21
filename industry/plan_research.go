@@ -95,6 +95,7 @@ func (p *planner) planResearch() {
 		term Terms
 	}
 	seen := map[researchKey]bool{}
+	p.researchAccepted = map[researchKey]ResearchRequest{}
 	var out []planned
 	for _, rq := range p.in.Research {
 		k := researchKey{rq.Blueprint, rq.Activity}
@@ -110,6 +111,7 @@ func (p *planner) planResearch() {
 			continue
 		}
 		seen[k] = true
+		p.researchAccepted[k] = rq
 		_, fac := p.facilityFor(researchNode(rq))
 		if be := p.serviceMissing(rq.Blueprint, rq.Activity, fac); be != nil {
 			p.warns.add("service_missing", rq.Blueprint, "", be.detail+"; the research job is not planned")

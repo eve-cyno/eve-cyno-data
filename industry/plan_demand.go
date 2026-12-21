@@ -159,6 +159,9 @@ type planner struct {
 	res   *PlanResult
 	warns warnSet
 	rules map[string]string
+	// researchAccepted are the research requests planResearch accepted, by
+	// (blueprint, activity); the fee reads the levels from them.
+	researchAccepted map[researchKey]ResearchRequest
 
 	byType   map[int32]int // node by type id; invention and copy nodes are not in it
 	copyByBP map[int32]int // copy node by Tech I blueprint id

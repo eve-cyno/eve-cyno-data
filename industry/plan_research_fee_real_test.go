@@ -20,7 +20,9 @@ import (
 // Inputs: one-run manufacturing EIV 1,615,026,218.90 ISK (the adjusted prices
 // of testdata/research/revelation-prices.json, in hundredths; each is the
 // ESI adjusted price rounded to hundredths, and the price of 57487 is lowered
-// by 0.85 ISK so the sum is the round hand EIV); a null-sec Raitaru 35825
+// by 0.85 ISK so the sum is the round hand EIV: the unmodified fixture sums to
+// 1,615,026,219.75 ISK, the cut gives 1,615,026,218.90; the ESI fetch date of
+// the fixture prices is not recorded); a null-sec Raitaru 35825
 // with the research accelerators 43883 and 43889; Metallurgy, Research and
 // Advanced Industry V; the -5 % ME and TE implants found by attribute;
 // index 0.14 % (14 E4); Raitaru cost 0.97; tax 0; research SCC 2 %: rate =

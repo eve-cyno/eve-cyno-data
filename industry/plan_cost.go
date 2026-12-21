@@ -431,28 +431,23 @@ func (p *planner) jobEIV(j PlanJob) (int64, bool) {
 }
 
 // researchLevelTerm returns T(to) - T(from) and T(1) of the research table for
-// the research job's request, found by (blueprint, activity), which is unique
-// (a duplicate request is refused research_invalid). T(0) is 0.
+// the research request planResearch accepted for the job, found by
+// (blueprint, activity), which is unique. T(0) is 0. ok is false without an
+// accepted request or a table, or when the term is not positive.
 func (p *planner) researchLevelTerm(j PlanJob) (delta, t1 int64, ok bool) {
 	lv := p.d.ResearchTable().Levels
 	if len(lv) == 0 {
 		return 0, 0, false
 	}
-	at := func(l int64) int64 {
-		if l <= 0 || l > int64(len(lv)) {
-			return 0
-		}
-		return lv[l-1]
+	rq, found := p.researchAccepted[researchKey{j.BlueprintTypeID, j.Activity}]
+	if !found || rq.FromLevel < 0 || rq.ToLevel < 0 || rq.ToLevel > int64(len(lv)) || rq.FromLevel > int64(len(lv)) {
+		return 0, 0, false
 	}
-	for _, rq := range p.in.Research {
-		if rq.Blueprint == j.BlueprintTypeID && rq.Activity == j.Activity {
-			if rq.ToLevel < 0 || rq.ToLevel > int64(len(lv)) {
-				return 0, 0, false
-			}
-			return at(rq.ToLevel) - at(rq.FromLevel), lv[0], true
-		}
+	delta = researchMult(lv, rq.ToLevel) - researchMult(lv, rq.FromLevel)
+	if delta <= 0 || lv[0] <= 0 {
+		return 0, 0, false
 	}
-	return 0, 0, false
+	return delta, lv[0], true
 }
 
 // manufacturingMats are the manufacturing (activity 1) materials of one run
