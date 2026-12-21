@@ -1,0 +1,189 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// revelationPricesBody is the ESI /markets/prices body of the Revelation fixture (hundredths in the
+// fixture, ISK on the wire); inputs the fixture lacks get a flat 100 ISK.
+func revelationPricesBody(t *testing.T) string {
+	t.Helper()
+	type row struct {
+		TypeID   int32   `json:"type_id"`
+		Adjusted float64 `json:"adjusted_price"`
+		Average  float64 `json:"average_price"`
+	}
+	var rows []row
+	for id, h := range researchFixturePrices(t) {
+		rows = append(rows, row{id, float64(h) / 100, float64(h) / 100})
+	}
+	b, err := json.Marshal(rows)
+	require.NoError(t, err)
+	return string(b)
+}
+
+const researchSystemsBody = `[{"solar_system_id":30004751,"cost_indices":[{"activity":"researching_time_efficiency","cost_index":0.0100},` +
+	`{"activity":"researching_material_efficiency","cost_index":0.0014}]}]`
+
+func researchCall(t *testing.T, deps *Deps, args map[string]any) (Result, error) {
+	t.Helper()
+	return ExecuteToolResult(context.Background(), deps, "get_blueprint_research", args)
+}
+
+func researchArgs(t *testing.T, extra map[string]any) map[string]any {
+	t.Helper()
+	d, s := packForRequestTest(t), testSDE(t)
+	name := func(id int32) string { return s.GetTypeNames([]int{int(id)})[int(id)] }
+	a := map[string]any{
+		"blueprints":        []any{"Revelation"},
+		"te_to":             0,
+		"system_cost_index": 0.0014,
+		"facility": map[string]any{"structure": "Raitaru", "security": "null",
+			"rigs": []any{name(43883), name(43889)}},
+		"skills": map[string]any{"metallurgy": 5, "research": 5, "advanced_industry": 5,
+			"implants": []any{name(researchImplant(t, d, 4)), name(researchImplant(t, d, 3))}},
+	}
+	for k, v := range extra {
+		a[k] = v
+	}
+	return a
+}
+
+func researchDeps(t *testing.T) *Deps {
+	t.Helper()
+	useIndustryPack(t)
+	c, _ := newFakeESIClient(t, industryHandler(revelationPricesBody(t), researchSystemsBody, http.StatusOK))
+	return &Deps{SDE: testSDE(t), Client: c}
+}
+
+func TestBlueprintResearchDispatchRevelation(t *testing.T) {
+	deps := researchDeps(t)
+	res, err := researchCall(t, deps, researchArgs(t, nil))
+	require.NoError(t, err)
+	out, ok := res.Data.(*BlueprintResearch)
+	require.True(t, ok, "typed data: %T, text: %s", res.Data, res.Text)
+	require.Len(t, out.Blueprints, 1)
+	e := out.Blueprints[0]
+	require.Empty(t, e.Error)
+	require.NotNil(t, e.ME)
+	assert.Nil(t, e.TE, "te_from equals te_to: no TE block")
+	assert.Equal(t, 10, len(e.ME.Levels))
+	assert.NotEmpty(t, out.EngineVersion)
+	assert.NotEmpty(t, out.Rules)
+	assert.NotEmpty(t, out.Unverified)
+	assert.Contains(t, res.Text, "Revelation")
+	assert.NotContains(t, res.Text, "index not given")
+}
+
+func TestBlueprintResearchDispatchBadRequests(t *testing.T) {
+	deps := researchDeps(t)
+	many := make([]any, 21)
+	for i := range many {
+		many[i] = fmt.Sprintf("Rifter %d", i)
+	}
+	for name, extra := range map[string]map[string]any{
+		"21 blueprints":   {"blueprints": many},
+		"empty list":      {"blueprints": []any{}},
+		"odd te_to":       {"te_to": 19},
+		"me_from > me_to": {"me_from": 8, "me_to": 3},
+		"batch_runs 0":    {"batch_runs": 0},
+		"index above 1":   {"system_cost_index": 2},
+		"nothing to do":   {"me_from": 4, "me_to": 4, "te_from": 6, "te_to": 6},
+	} {
+		res, err := researchCall(t, deps, researchArgs(t, extra))
+		require.NoError(t, err, name)
+		assert.Nil(t, res.Data, name)
+		assert.NotEmpty(t, res.Text, name)
+	}
+}
+
+// Without a system or an index the ISK has no index part, and the answer says what one percent adds.
+func TestBlueprintResearchDispatchNoIndex(t *testing.T) {
+	deps := researchDeps(t)
+	args := researchArgs(t, nil)
+	delete(args, "system_cost_index")
+	res, err := researchCall(t, deps, args)
+	require.NoError(t, err)
+	out := res.Data.(*BlueprintResearch)
+	require.NotNil(t, out.Totals.IskPerIndexPct)
+	assert.Greater(t, *out.Totals.IskPerIndexPct, 0.0)
+	require.NotNil(t, out.Blueprints[0].IskPerIndexPct)
+	assert.Contains(t, strings.Join(out.Notes, "\n"), "index not given: ISK without the system index part; add ")
+	assert.Contains(t, res.Text, "index not given")
+}
+
+// A name with no research recipe is an entry error next to valid entries; request order is kept.
+func TestBlueprintResearchDispatchEntryError(t *testing.T) {
+	deps := researchDeps(t)
+	res, err := researchCall(t, deps, researchArgs(t, map[string]any{"blueprints": []any{"Tritanium", "Revelation"}}))
+	require.NoError(t, err)
+	out := res.Data.(*BlueprintResearch)
+	require.Len(t, out.Blueprints, 2)
+	assert.Equal(t, "Tritanium", out.Blueprints[0].Query)
+	assert.NotEmpty(t, out.Blueprints[0].Error)
+	assert.Empty(t, out.Blueprints[1].Error)
+	assert.NotNil(t, out.Blueprints[1].ME)
+}
+
+// With a system and no index the live indices are read: the ME index prices ME, the TE index TE.
+func TestBlueprintResearchDispatchLiveIndex(t *testing.T) {
+	deps := researchDeps(t)
+	args := researchArgs(t, map[string]any{"system": "K-6K16", "te_to": 20})
+	delete(args, "system_cost_index")
+	res, err := researchCall(t, deps, args)
+	require.NoError(t, err)
+	out, ok := res.Data.(*BlueprintResearch)
+	require.True(t, ok, "text: %s", res.Text)
+	require.NotNil(t, out.System)
+	assert.Equal(t, "K-6K16", *out.System)
+	assert.NotEmpty(t, out.IndexAsOf)
+	e := out.Blueprints[0]
+	require.NotNil(t, e.ME)
+	require.NotNil(t, e.TE)
+	assert.Nil(t, e.IskPerIndexPct)
+	// The same ME range at a given 0.0014 index equals the live ME index.
+	given, err := researchCall(t, deps, researchArgs(t, map[string]any{"system": "K-6K16"}))
+	require.NoError(t, err)
+	gd, ok := given.Data.(*BlueprintResearch)
+	require.True(t, ok, "text: %s", given.Text)
+	ge := gd.Blueprints[0]
+	assert.Equal(t, ge.ME.ISK, e.ME.ISK, "ME priced at the ME index, not the TE index")
+	assert.Equal(t, 1681979976.33, e.ME.ISK)
+	assert.Equal(t, int64(20382592), e.ME.TimeS)
+}
+
+// The planner is full: the answer is the busy text, not an error, and the slot count stays right.
+func TestBlueprintResearchDispatchBusy(t *testing.T) {
+	deps := researchDeps(t)
+	l := useChainLimiter(t, 1, 20*time.Millisecond)
+	l.slots <- struct{}{}
+	res, err := researchCall(t, deps, researchArgs(t, nil))
+	require.NoError(t, err)
+	assert.Equal(t, prodChainBusyText, res.Text)
+	assert.Nil(t, res.Data)
+	<-l.slots
+	requireIdle(t, l)
+}
+
+// Twelve blueprints in one call: the time stays small (the budget is under 2 s).
+func TestBlueprintResearchDispatchTwelve(t *testing.T) {
+	deps := researchDeps(t)
+	names := []any{"Revelation", "Apostle", "Minokawa", "Archon", "Thanatos", "Raven", "Apocalypse", "Caracal", "Augoror", "Osprey", "Guardian", "Basilisk"}
+	start := time.Now()
+	res, err := researchCall(t, deps, researchArgs(t, map[string]any{"blueprints": names, "te_to": 20}))
+	el := time.Since(start)
+	require.NoError(t, err)
+	out := res.Data.(*BlueprintResearch)
+	require.Len(t, out.Blueprints, 12)
+	t.Logf("12 blueprints: %v", el)
+	assert.Less(t, el, 2*time.Second)
+}

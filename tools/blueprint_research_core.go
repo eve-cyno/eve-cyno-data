@@ -44,8 +44,23 @@ type researchSpec struct {
 	Skills       industry.Skills
 	Alpha        bool
 	Adjusted     map[int32]int64 // adjusted prices in hundredths of ISK
-	IndexE4      int64
-	IndexGiven   bool
+	// IndexE4 is the cost index of ME research and, unless TEIndexSet, of TE research too (E4).
+	IndexE4    int64
+	TEIndexE4  int64
+	TEIndexSet bool
+	IndexGiven bool
+}
+
+// indices are the research cost indices of one pass: the TE index (activity 3) and the ME index
+// (activity 4).
+func (sp researchSpec) indices(extraE4 int64) (te, me int64) {
+	if !sp.IndexGiven {
+		return extraE4, extraE4
+	}
+	if sp.TEIndexSet {
+		return sp.TEIndexE4, sp.IndexE4
+	}
+	return sp.IndexE4, sp.IndexE4
 }
 
 // newResearchEntry resolves a product name or a blueprint name to the blueprint and its product.
@@ -94,7 +109,7 @@ type researchRun struct {
 
 // runResearch plans the research of every entry for the ME range me and the TE range te (levels,
 // from < to; an empty range plans none) at the cost index idx.
-func runResearch(d *industry.Data, entries []researchEntry, sp researchSpec, me, te [2]int64, idx int64) (researchRun, error) {
+func runResearch(d *industry.Data, entries []researchEntry, sp researchSpec, me, te [2]int64, idxTE, idxME int64) (researchRun, error) {
 	var in industry.PlanInput
 	seen := map[int32]bool{}
 	for _, e := range entries {
@@ -120,7 +135,7 @@ func runResearch(d *industry.Data, entries []researchEntry, sp researchSpec, me,
 		in.Decisions[industry.NodeKey{Type: t, Activity: 1}] = industry.NodeDecision{Choice: industry.ChoiceBuy}
 	}
 	snap := industry.Snapshots{AdjustedPrices: sp.Adjusted,
-		Indices: map[int64]map[int8]int64{sp.Facility.SystemID: {3: idx, 4: idx}}}
+		Indices: map[int64]map[int8]int64{sp.Facility.SystemID: {3: idxTE, 4: idxME}}}
 	res, err := industry.Plan(d, in, snap)
 	if err != nil {
 		return researchRun{}, fmt.Errorf("blueprint research: %w", err)
@@ -157,7 +172,7 @@ type activityResult struct {
 func planBlueprintResearch(d *industry.Data, s *sde.SDE, entries []researchEntry, sp researchSpec) ([]BlueprintResearchEntry, error) {
 	meSteps := max(sp.METo-sp.MEFrom, 0)
 	teSteps := max(sp.TETo-sp.TEFrom, 0)
-	passes := []int64{sp.IndexE4}
+	passes := []int64{0}
 	if !sp.IndexGiven {
 		passes = []int64{0, perIndexPctE4}
 	}
@@ -167,9 +182,10 @@ func planBlueprintResearch(d *industry.Data, s *sde.SDE, entries []researchEntry
 		steps  []researchRun
 	}
 	run := make([]pass, len(passes))
-	for pi, idx := range passes {
+	for pi, extra := range passes {
+		idxTE, idxME := sp.indices(extra)
 		var err error
-		if run[pi].direct, err = runResearch(d, entries, sp, [2]int64{sp.MEFrom, sp.METo}, [2]int64{sp.TEFrom, sp.TETo}, idx); err != nil {
+		if run[pi].direct, err = runResearch(d, entries, sp, [2]int64{sp.MEFrom, sp.METo}, [2]int64{sp.TEFrom, sp.TETo}, idxTE, idxME); err != nil {
 			return nil, err
 		}
 		for k := int64(0); k < max(meSteps, teSteps); k++ {
@@ -180,7 +196,7 @@ func planBlueprintResearch(d *industry.Data, s *sde.SDE, entries []researchEntry
 			if k < teSteps {
 				te = [2]int64{sp.TEFrom + k, sp.TEFrom + k + 1}
 			}
-			r, err := runResearch(d, entries, sp, me, te, idx)
+			r, err := runResearch(d, entries, sp, me, te, idxTE, idxME)
 			if err != nil {
 				return nil, err
 			}

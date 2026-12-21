@@ -139,7 +139,8 @@ var toolAttribution = map[string][]Source{
 	"get_system_activity": {sourceSDE, sourceESI},
 	"plan_jump_route":     {sourceSDE, sourceESI}, // ESI only when avoid_incursions or live_info is set
 	// ESI only with system (cost index) or include_cost (the daily price list).
-	"get_production_chain": {sourceSDE, sourceESI},
+	"get_production_chain":   {sourceSDE, sourceESI},
+	"get_blueprint_research": {sourceSDE, sourceESI},
 
 	// ESI offers and prices, SDE names.
 	"get_lp_offers": {sourceESI, sourceSDE},

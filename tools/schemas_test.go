@@ -9,7 +9,7 @@ import (
 
 // expectedToolCount is the number of tool definitions in tools/tool_schemas.json
 // (the source of truth; it was originally dumped from the deleted Python runtime).
-const expectedToolCount = 34
+const expectedToolCount = 35
 
 // executeToolSwitchNames is the set of tool names handled by ExecuteTool's
 // switch statement in tools.go. Kept in sync manually — any addition to the
@@ -31,6 +31,7 @@ var executeToolSwitchNames = map[string]bool{
 	"compute_fit_stats":            true,
 	"appraise_items":               true,
 	"get_production_chain":         true,
+	"get_blueprint_research":       true,
 	"get_jumps_between":            true,
 	"get_jump_distances":           true,
 	"plan_jump_route":              true,

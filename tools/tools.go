@@ -186,6 +186,9 @@ func dispatch(ctx context.Context, deps *Deps, name string, arguments map[string
 	case "get_production_chain":
 		return typed(getProductionChain(ctx, deps.Client, deps.SDE, arguments))
 
+	case "get_blueprint_research":
+		return typed(getBlueprintResearch(ctx, deps.Client, deps.SDE, arguments))
+
 	case "get_hull_facts":
 		ship, _ := arguments["ship_name"].(string)
 		return plain(getHullFacts(ctx, deps.SDE, deps.Retriever, ship, deps.Public))

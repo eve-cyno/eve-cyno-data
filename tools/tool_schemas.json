@@ -17,7 +17,13 @@
           },
           "hub": {
             "type": "string",
-            "enum": ["jita", "amarr", "dodixie", "rens", "hek"],
+            "enum": [
+              "jita",
+              "amarr",
+              "dodixie",
+              "rens",
+              "hek"
+            ],
             "description": "Trade hub whose main station's orders to read, e.g. 'amarr'. Omit for the whole region of The Forge. Ignored for PLEX."
           }
         },
@@ -598,6 +604,167 @@
   {
     "type": "function",
     "function": {
+      "name": "get_blueprint_research",
+      "description": "Price and time of researching blueprints to a Material Efficiency (ME) and Time Efficiency (TE) level, per blueprint and per level step, with the saving each ME level brings. Use it for 'how much does the X BPO cost', 'what is the BPO price of X', 'research X to ME 10 / TE 20', 'what does ME 10 cost and take' and 'is ME 10 worth it' questions. It answers: the NPC price of the BPO (the SDE base price, with whether any NPC sells it), the research time and the ISK job fee of every level, the research materials, and for each ME level the material value saved per run and at a batch of batch_runs runs, with the payback in runs. Tech II blueprints get the numbers plus a note that Tech II BPOs cannot be bought and copies cannot be researched. Give blueprints as product names ('Revelation') or blueprint names ('Revelation Blueprint'); 1 to 20 per call. Defaults: ME 0 to 10, TE 0 to 20 percent (even values only; the research level is TE / 2), an NPC station without rigs, skills level 0. Rigs, structures, skills and implants change the numbers: give them only when the user states them. With system the call reads that system's live research cost indices from ESI and counts as a live call; system_cost_index gives the index as a fraction. With neither the ISK is computed without the system index part and the answer states the ISK one percent of index adds. The totals count one job per activity (ME and TE one after the other on one blueprint, several blueprints in parallel); the per-level steps are for comparison only. The BPO market price (a player-sold original) is not here: use get_market_price for it. Concurrent calls are limited: a call waits up to 10 seconds for a full planner, then the answer says it is busy, so try again shortly.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "blueprints": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "Product names or blueprint names, 1-20, e.g. 'Revelation', 'Caracal Blueprint'. A product resolves to its manufacturing blueprint; a name with no research recipe (a reaction formula, a material) comes back as an entry error, not a failed call"
+          },
+          "me_from": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "ME level the research starts from, 0-10 (default 0); not above me_to"
+          },
+          "me_to": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "ME level the research reaches, 0-10 (default 10); equal to me_from skips ME"
+          },
+          "te_from": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20,
+            "description": "TE percent the research starts from, even values 0-20 (default 0); an odd value is bad_request"
+          },
+          "te_to": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20,
+            "description": "TE percent the research reaches, even values 0-20 (default 20); equal to te_from skips TE"
+          },
+          "system": {
+            "type": "string",
+            "description": "Solar system of the jobs, e.g. 'Jita': sets the security band for rigs and reads the system's live research cost indices from ESI (live call)"
+          },
+          "system_cost_index": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Research cost index as a fraction (real indices stay below about 0.20) for both research activities; overrides the live index. Job fee = 2% x estimated item value x level term x (cost index x structure x rig + facility tax + 2% SCC surcharge)"
+          },
+          "facility": {
+            "type": "object",
+            "description": "The research facility: where the research jobs run. Absent: an NPC station without rigs. Research rigs: 'Standup M-Set Blueprint Efficiency ...' names",
+            "properties": {
+              "structure": {
+                "type": "string",
+                "description": "Raitaru, Azbel, Sotiyo, Athanor, Tatara, Astrahus, Fortizar, Keepstar or 'NPC station' (the default)"
+              },
+              "rigs": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "string"
+                },
+                "description": "Installed rig names, e.g. 'Standup M-Set Basic Large Ship Manufacturing Efficiency I'"
+              },
+              "security": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "low",
+                  "null"
+                ],
+                "description": "Security band of the facility; only without system (system sets it)"
+              }
+            }
+          },
+          "facility_tax_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Facility tax of a player structure in percent, 0 to 10; ignored in an NPC station, which pays the game's NPC tax"
+          },
+          "skills": {
+            "type": "object",
+            "description": "The character's skills, 0-5 each (Research, Metallurgy, Advanced Industry set the research time; the research implants are in implants). Absent means not given: times assume no skills and the answer says so",
+            "properties": {
+              "industry": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Industry"
+              },
+              "advanced_industry": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Advanced Industry"
+              },
+              "reactions": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Reactions"
+              },
+              "science": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Science"
+              },
+              "research": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Research"
+              },
+              "metallurgy": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5,
+                "description": "Metallurgy"
+              },
+              "implants": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string"
+                },
+                "description": "Installed implant names"
+              },
+              "levels": {
+                "type": "object",
+                "maxProperties": 64,
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5
+                },
+                "description": "Other skills by name, e.g. the invention science and encryption skills"
+              }
+            }
+          },
+          "alpha": {
+            "type": "boolean",
+            "description": "Alpha clone: jobs pay the alpha tax (default false)"
+          },
+          "batch_runs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Runs of one manufacturing job the saved-at-batch figure counts (default 10)"
+          }
+        },
+        "required": [
+          "blueprints"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "get_jumps_between",
       "description": "Compute the number of jumps and the route between two EVE solar systems. Default route is shortest (any security). Set prefer_high_sec=true to prefer highsec-only paths (longer but safer). Set detail='summary' for one line (jump count, lowest-security hop, highsec/lowsec/nullsec counts and the highsec-only alternative) instead of the hop list. avoid: systems never to route through (up to 20); via: systems to pass through in order (up to 5).",
       "parameters": {
@@ -1122,7 +1289,13 @@
           },
           "hub": {
             "type": "string",
-            "enum": ["jita", "amarr", "dodixie", "rens", "hek"],
+            "enum": [
+              "jita",
+              "amarr",
+              "dodixie",
+              "rens",
+              "hek"
+            ],
             "description": "Trade hub whose region to read, e.g. 'amarr'. Wins over region. Omit for The Forge."
           },
           "region": {
@@ -1137,7 +1310,10 @@
           },
           "bucket": {
             "type": "string",
-            "enum": ["day", "week"],
+            "enum": [
+              "day",
+              "week"
+            ],
             "description": "Size of one row: 'week' (ISO weeks, Monday to Sunday; default) or 'day'"
           }
         },
@@ -1505,7 +1681,11 @@
         "properties": {
           "hub": {
             "type": "string",
-            "enum": ["thera", "turnur", "all"],
+            "enum": [
+              "thera",
+              "turnur",
+              "all"
+            ],
             "description": "Which hub's connections: 'thera', 'turnur' or 'all' (default)"
           },
           "near": {
