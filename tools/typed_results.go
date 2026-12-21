@@ -1711,3 +1711,202 @@ type GateCampAttacker struct {
 	// Kills is the ship kills of the last 60 minutes in which the alliance led the attackers.
 	Kills int `json:"kills"`
 }
+
+// BlueprintResearch is the typed result of get_blueprint_research: the price and time of
+// researching blueprints to a Material Efficiency and Time Efficiency level, per blueprint and per
+// level step, with the saving each ME level brings.
+type BlueprintResearch struct {
+	// EngineVersion is the version of the industry engine that computed the numbers.
+	EngineVersion string `json:"engine_version"`
+	// SDEBuild is the SDE build the industry data was built from.
+	SDEBuild string `json:"sde_build"`
+	// PricesAsOf is the date (YYYY-MM-DD) of the ESI adjusted prices; empty when none were read.
+	PricesAsOf string `json:"prices_as_of"`
+	// IndexAsOf is the date (YYYY-MM-DD) of the live cost indices; empty when the index was given
+	// by the caller or not given at all.
+	IndexAsOf string `json:"index_as_of"`
+	// System is the solar system name; null when none was given.
+	System *string `json:"system"`
+	// Facility is the research facility the numbers are for.
+	Facility *ChainFacility `json:"facility"`
+	// SkillsGiven is true when the caller gave skills; false means the defaults (level 0 skills, no implants).
+	SkillsGiven bool `json:"skills_given"`
+	// Blueprints has one entry per requested blueprint, in request order.
+	Blueprints []BlueprintResearchEntry `json:"blueprints"`
+	// Totals sums the blueprints: one job per activity and blueprint.
+	Totals *BlueprintResearchTotals `json:"totals"`
+	// Notes are lines about arguments that had no effect and about the basis of the numbers.
+	Notes []string `json:"notes"`
+	// Rules are the fixed rules the numbers follow.
+	Rules []string `json:"rules"`
+	// Unverified lists the inputs of the numbers no in-game case has confirmed.
+	Unverified []string `json:"unverified"`
+}
+
+// BlueprintResearchTotals sums the research of every blueprint of a call.
+type BlueprintResearchTotals struct {
+	// ISK is the sum of the blueprints' total_isk (job fees; research materials are listed apart).
+	ISK float64 `json:"isk"`
+	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
+	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
+	// TimeParallelS is the longest total_time_s: the blueprints research in parallel.
+	TimeParallelS int64 `json:"time_parallel_s"`
+	// TimeOneSlotS is the sum of the total_time_s: every blueprint after the other in one slot.
+	TimeOneSlotS int64 `json:"time_one_slot_s"`
+}
+
+// BlueprintResearchEntry is the research of one requested blueprint, or the reason it has none.
+type BlueprintResearchEntry struct {
+	// Query is the name as the caller gave it.
+	Query string `json:"query"`
+	// Error is set when the entry could not be computed (unknown name, no research recipe); the other fields are then empty.
+	Error string `json:"error,omitempty"`
+	// Blueprint is the blueprint researched.
+	Blueprint *ResearchItem `json:"blueprint,omitempty"`
+	// Product is what the blueprint makes.
+	Product *ResearchItem `json:"product,omitempty"`
+	// TechLevel is 1, 2 or 3 (0 when the SDE has none).
+	TechLevel int `json:"tech_level,omitempty"`
+	// BPO is what an original of the blueprint costs.
+	BPO *ResearchBPO `json:"bpo,omitempty"`
+	// Tech2 is set for a Tech II blueprint: where its copies come from and why the numbers apply only to an existing original.
+	Tech2 *ResearchTech2 `json:"tech2,omitempty"`
+	// ME is the Material Efficiency research; null when me_from equals me_to.
+	ME *ResearchME `json:"me,omitempty"`
+	// TE is the Time Efficiency research; null when te_from equals te_to.
+	TE *ResearchTE `json:"te,omitempty"`
+	// TotalTimeS is the ME and TE time one after the other.
+	TotalTimeS int64 `json:"total_time_s"`
+	// TotalISK is the ME and TE job fees.
+	TotalISK float64 `json:"total_isk"`
+	// IskPerIndexPct is the ISK one percent of system cost index adds to the total; set only when no index was given.
+	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
+	// Warnings are the engine's warnings on this blueprint's research jobs.
+	Warnings []ResearchWarning `json:"warnings"`
+}
+
+// ResearchItem is a type with its ID and name.
+type ResearchItem struct {
+	// ID is the type ID.
+	ID int `json:"id"`
+	// Name is the type name.
+	Name string `json:"name"`
+}
+
+// ResearchBPO is the price of an original blueprint.
+type ResearchBPO struct {
+	// NPCPriceISK is the SDE base price, the price NPC corporations sell a seeded original for; null without one.
+	NPCPriceISK *float64 `json:"npc_price_isk"`
+	// NPCSeeded is true when NPC corporations sell this blueprint.
+	NPCSeeded bool `json:"npc_seeded"`
+	// Note says what the price means.
+	Note string `json:"note"`
+}
+
+// ResearchTech2 explains a Tech II blueprint.
+type ResearchTech2 struct {
+	// InventedFrom is the Tech I blueprint the invention runs on; null when the data has none.
+	InventedFrom *ResearchItem `json:"invented_from"`
+	// Note says that Tech II originals cannot be bought and copies cannot be researched.
+	Note string `json:"note"`
+}
+
+// ResearchMaterial is a material one research job consumes.
+type ResearchMaterial struct {
+	// TypeID is the material's type ID.
+	TypeID int `json:"type_id"`
+	// Name is the material's name.
+	Name string `json:"name"`
+	// Quantity is the units the job consumes.
+	Quantity int64 `json:"quantity"`
+	// ValueISK is the quantity at the adjusted price; null when no adjusted price is known.
+	ValueISK *float64 `json:"value_isk"`
+}
+
+// ResearchME is the Material Efficiency research of a blueprint.
+type ResearchME struct {
+	// From is the starting ME level.
+	From int `json:"from"`
+	// To is the ME level reached.
+	To int `json:"to"`
+	// TimeS is the time of the one job from From to To, in seconds.
+	TimeS int64 `json:"time_s"`
+	// ISK is the fee of that one job.
+	ISK float64 `json:"isk"`
+	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
+	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
+	// Materials are the research materials the job consumes, bought once.
+	Materials []ResearchMaterial `json:"materials"`
+	// Levels has one row per level step, for comparison with the single job.
+	Levels []ResearchMELevel `json:"levels"`
+}
+
+// ResearchMELevel is one ME level step.
+type ResearchMELevel struct {
+	// Level is the ME level reached by the step.
+	Level int `json:"level"`
+	// TimeS is the step's time in seconds.
+	TimeS int64 `json:"time_s"`
+	// ISK is the step's fee.
+	ISK float64 `json:"isk"`
+	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
+	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
+	// CumTimeS is the time of the steps up to this one.
+	CumTimeS int64 `json:"cum_time_s"`
+	// CumISK is the fee of the steps up to this one.
+	CumISK float64 `json:"cum_isk"`
+	// MaterialSavedISKPerRun is what this level saves in materials per manufacturing run (1 % of the one-run item value).
+	MaterialSavedISKPerRun float64 `json:"material_saved_isk_per_run"`
+	// MaterialSavedISKAtBatch is what this level saves over batch_runs runs in one job, with the game's per-job rounding.
+	MaterialSavedISKAtBatch float64 `json:"material_saved_isk_at_batch"`
+	// PaybackRuns is the runs after which the step's fee is earned back; null when the level saves nothing.
+	PaybackRuns *int64 `json:"payback_runs"`
+	// SavingBasis says how the savings are computed.
+	SavingBasis string `json:"saving_basis"`
+}
+
+// ResearchTE is the Time Efficiency research of a blueprint.
+type ResearchTE struct {
+	// From is the starting TE, in percent.
+	From int `json:"from"`
+	// To is the TE reached, in percent.
+	To int `json:"to"`
+	// TimeS is the time of the one job from From to To, in seconds.
+	TimeS int64 `json:"time_s"`
+	// ISK is the fee of that one job.
+	ISK float64 `json:"isk"`
+	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
+	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
+	// Materials are the research materials the job consumes, bought once.
+	Materials []ResearchMaterial `json:"materials"`
+	// Levels has one row per research level (2 % TE each), for comparison with the single job.
+	Levels []ResearchTELevel `json:"levels"`
+}
+
+// ResearchTELevel is one TE level step.
+type ResearchTELevel struct {
+	// Level is the TE percent reached by the step.
+	Level int `json:"level"`
+	// TimeS is the step's time in seconds.
+	TimeS int64 `json:"time_s"`
+	// ISK is the step's fee.
+	ISK float64 `json:"isk"`
+	// IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
+	IskPerIndexPct *float64 `json:"isk_per_index_pct,omitempty"`
+	// CumTimeS is the time of the steps up to this one.
+	CumTimeS int64 `json:"cum_time_s"`
+	// CumISK is the fee of the steps up to this one.
+	CumISK float64 `json:"cum_isk"`
+	// MfgTimeSavedSPerRun is the manufacturing time this step saves per run: 2 % of the base time, before facility and skill terms.
+	MfgTimeSavedSPerRun float64 `json:"mfg_time_saved_s_per_run"`
+}
+
+// ResearchWarning is an engine warning on a research job.
+type ResearchWarning struct {
+	// Code is the engine's warning code.
+	Code string `json:"code"`
+	// Severity is info, warn or blocking.
+	Severity string `json:"severity"`
+	// Detail says what is wrong.
+	Detail string `json:"detail"`
+}

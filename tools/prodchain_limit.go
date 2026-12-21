@@ -69,15 +69,16 @@ func (l *chainLimiter) release() {
 // returns or panics. With no slot free within the wait it answers prodChainBusyText and logs one
 // prodchain_busy line (no arguments, so busy answers can be counted from the logs); when ctx ends
 // first it returns ctx's error.
-func withPlannerSlot(ctx context.Context, plan func() (string, *ProductionChain, error)) (string, *ProductionChain, error) {
+func withPlannerSlot[T any](ctx context.Context, plan func() (string, T, error)) (string, T, error) {
+	var zero T
 	l := prodChainLimit
 	ok, err := l.acquire(ctx)
 	if err != nil {
-		return "", nil, err
+		return "", zero, err
 	}
 	if !ok {
 		slog.Warn("prodchain_busy")
-		return prodChainBusyText, nil, nil
+		return prodChainBusyText, zero, nil
 	}
 	defer l.release()
 	if l.held != nil {
