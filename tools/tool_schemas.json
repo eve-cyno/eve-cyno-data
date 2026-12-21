@@ -17,13 +17,7 @@
           },
           "hub": {
             "type": "string",
-            "enum": [
-              "jita",
-              "amarr",
-              "dodixie",
-              "rens",
-              "hek"
-            ],
+            "enum": ["jita", "amarr", "dodixie", "rens", "hek"],
             "description": "Trade hub whose main station's orders to read, e.g. 'amarr'. Omit for the whole region of The Forge. Ignored for PLEX."
           }
         },
@@ -654,7 +648,7 @@
           },
           "facility": {
             "type": "object",
-            "description": "The research facility: where the research jobs run. Absent: an NPC station without rigs. Research rigs: 'Standup M-Set Blueprint Efficiency ...' names",
+            "description": "The research facility: where the research jobs run. Absent: an NPC station without rigs. Research rigs are the 'Standup M-Set ME Research Accelerator I', 'Standup M-Set TE Research Cost Optimization II' and 'Standup L-Set ME Research Optimization I' families",
             "properties": {
               "structure": {
                 "type": "string",
@@ -666,7 +660,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Installed rig names, e.g. 'Standup M-Set Basic Large Ship Manufacturing Efficiency I'"
+                "description": "Installed rig names, e.g. 'Standup M-Set ME Research Accelerator I'"
               },
               "security": {
                 "type": "string",
@@ -687,31 +681,13 @@
           },
           "skills": {
             "type": "object",
-            "description": "The character's skills, 0-5 each (Research, Metallurgy, Advanced Industry set the research time; the research implants are in implants). Absent means not given: times assume no skills and the answer says so",
+            "description": "The character's skills, 0-5 each (keys research, metallurgy and advanced_industry set the research time; the research implants are in implants). Absent means not given: times assume no skills and the answer says so",
             "properties": {
-              "industry": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 5,
-                "description": "Industry"
-              },
               "advanced_industry": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 5,
                 "description": "Advanced Industry"
-              },
-              "reactions": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 5,
-                "description": "Reactions"
-              },
-              "science": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 5,
-                "description": "Science"
               },
               "research": {
                 "type": "integer",
@@ -1289,13 +1265,7 @@
           },
           "hub": {
             "type": "string",
-            "enum": [
-              "jita",
-              "amarr",
-              "dodixie",
-              "rens",
-              "hek"
-            ],
+            "enum": ["jita", "amarr", "dodixie", "rens", "hek"],
             "description": "Trade hub whose region to read, e.g. 'amarr'. Wins over region. Omit for The Forge."
           },
           "region": {
@@ -1310,10 +1280,7 @@
           },
           "bucket": {
             "type": "string",
-            "enum": [
-              "day",
-              "week"
-            ],
+            "enum": ["day", "week"],
             "description": "Size of one row: 'week' (ISO weeks, Monday to Sunday; default) or 'day'"
           }
         },
@@ -1681,11 +1648,7 @@
         "properties": {
           "hub": {
             "type": "string",
-            "enum": [
-              "thera",
-              "turnur",
-              "all"
-            ],
+            "enum": ["thera", "turnur", "all"],
             "description": "Which hub's connections: 'thera', 'turnur' or 'all' (default)"
           },
           "near": {

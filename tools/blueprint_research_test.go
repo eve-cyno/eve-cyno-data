@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -245,4 +247,37 @@ func TestBlueprintResearchDispatchRigsNoSecurity(t *testing.T) {
 	}
 	assert.Contains(t, codes, "security_unknown")
 	assert.Contains(t, res.Text, "security_unknown")
+}
+
+// Every rig name the schema quotes for get_blueprint_research must resolve to a real rig: a
+// made-up example sends the model to a name the tool then refuses.
+func TestBlueprintResearchSchemaRigNamesResolve(t *testing.T) {
+	raw, err := os.ReadFile("tool_schemas.json")
+	require.NoError(t, err)
+	var defs []struct {
+		Function struct {
+			Name       string         `json:"name"`
+			Parameters map[string]any `json:"parameters"`
+		} `json:"function"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &defs))
+	var text string
+	for _, d := range defs {
+		if d.Function.Name == "get_blueprint_research" {
+			b, _ := json.Marshal(d.Function.Parameters)
+			text = string(b)
+		}
+	}
+	require.NotEmpty(t, text)
+	names := regexp.MustCompile(`'(Standup [^']+)'`).FindAllStringSubmatch(text, -1)
+	require.GreaterOrEqual(t, len(names), 3)
+	deps := researchDeps(t)
+	for _, m := range names {
+		args := researchArgs(t, nil)
+		args["facility"].(map[string]any)["rigs"] = []any{m[1]}
+		res, err := researchCall(t, deps, args)
+		require.NoError(t, err, m[1])
+		_, ok := res.Data.(*BlueprintResearch)
+		assert.True(t, ok, "rig %q does not resolve: %s", m[1], res.Text)
+	}
 }
