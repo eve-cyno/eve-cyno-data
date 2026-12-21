@@ -1364,11 +1364,11 @@ paths:
                   minItems: 1
                 facility:
                   type: object
-                  description: 'The research facility: where the research jobs run. Absent: an NPC station without rigs. Research rigs: ''Standup M-Set Blueprint Efficiency ...'' names'
+                  description: 'The research facility: where the research jobs run. Absent: an NPC station without rigs. Research rigs are the ''Standup M-Set ME Research Accelerator I'', ''Standup M-Set TE Research Cost Optimization II'' and ''Standup L-Set ME Research Optimization I'' families'
                   properties:
                     rigs:
                       type: array
-                      description: Installed rig names, e.g. 'Standup M-Set Basic Large Ship Manufacturing Efficiency I'
+                      description: Installed rig names, e.g. 'Standup M-Set ME Research Accelerator I'
                       items:
                         type: string
                       maxItems: 3
@@ -1399,7 +1399,7 @@ paths:
                   maximum: 10
                 skills:
                   type: object
-                  description: 'The character''s skills, 0-5 each (Research, Metallurgy, Advanced Industry set the research time; the research implants are in implants). Absent means not given: times assume no skills and the answer says so'
+                  description: 'The character''s skills, 0-5 each (keys research, metallurgy and advanced_industry set the research time; the research implants are in implants). Absent means not given: times assume no skills and the answer says so'
                   properties:
                     advanced_industry:
                       type: integer
@@ -1412,11 +1412,6 @@ paths:
                       items:
                         type: string
                       maxItems: 10
-                    industry:
-                      type: integer
-                      description: Industry
-                      minimum: 0
-                      maximum: 5
                     levels:
                       type: object
                       description: Other skills by name, e.g. the invention science and encryption skills
@@ -1430,19 +1425,9 @@ paths:
                       description: Metallurgy
                       minimum: 0
                       maximum: 5
-                    reactions:
-                      type: integer
-                      description: Reactions
-                      minimum: 0
-                      maximum: 5
                     research:
                       type: integer
                       description: Research
-                      minimum: 0
-                      maximum: 5
-                    science:
-                      type: integer
-                      description: Science
                       minimum: 0
                       maximum: 5
                 system:
@@ -3791,8 +3776,10 @@ components:
           type: integer
           description: TotalTimeS is the ME and TE time one after the other.
         total_isk:
-          type: number
-          description: TotalISK is the ME and TE job fees.
+          type:
+            - number
+            - "null"
+          description: TotalISK is the ME and TE job fees; null when a fee is unavailable (no adjusted prices).
         isk_per_index_pct:
           type: number
           description: IskPerIndexPct is the ISK one percent of system cost index adds to the total; set only when no index was given.
@@ -3843,8 +3830,10 @@ components:
       type: object
       properties:
         isk:
-          type: number
-          description: ISK is the sum of the blueprints' total_isk (job fees; research materials are listed apart).
+          type:
+            - number
+            - "null"
+          description: ISK is the sum of the blueprints' total_isk (job fees; research materials are listed apart); null when a blueprint has no fee (no adjusted prices).
         isk_per_index_pct:
           type: number
           description: IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
@@ -6728,8 +6717,10 @@ components:
           type: integer
           description: TimeS is the time of the one job from From to To, in seconds.
         isk:
-          type: number
-          description: ISK is the fee of that one job.
+          type:
+            - number
+            - "null"
+          description: ISK is the fee of that one job; null when no adjusted price was available to compute it.
         isk_per_index_pct:
           type: number
           description: IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
@@ -6760,8 +6751,10 @@ components:
           type: integer
           description: TimeS is the step's time in seconds.
         isk:
-          type: number
-          description: ISK is the step's fee.
+          type:
+            - number
+            - "null"
+          description: ISK is the step's fee; null when no adjusted price was available to compute it.
         isk_per_index_pct:
           type: number
           description: IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
@@ -6769,8 +6762,10 @@ components:
           type: integer
           description: CumTimeS is the time of the steps up to this one.
         cum_isk:
-          type: number
-          description: CumISK is the fee of the steps up to this one.
+          type:
+            - number
+            - "null"
+          description: CumISK is the fee of the steps up to this one; null when the fee is unavailable.
         material_saved_isk_per_run:
           type: number
           description: MaterialSavedISKPerRun is what this level saves in materials per manufacturing run (1 % of the one-run item value).
@@ -6830,8 +6825,10 @@ components:
           type: integer
           description: TimeS is the time of the one job from From to To, in seconds.
         isk:
-          type: number
-          description: ISK is the fee of that one job.
+          type:
+            - number
+            - "null"
+          description: ISK is the fee of that one job; null when no adjusted price was available to compute it.
         isk_per_index_pct:
           type: number
           description: IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
@@ -6862,8 +6859,10 @@ components:
           type: integer
           description: TimeS is the step's time in seconds.
         isk:
-          type: number
-          description: ISK is the step's fee.
+          type:
+            - number
+            - "null"
+          description: ISK is the step's fee; null when no adjusted price was available to compute it.
         isk_per_index_pct:
           type: number
           description: IskPerIndexPct is the ISK one percent of system cost index adds; set only when no index was given.
@@ -6871,8 +6870,10 @@ components:
           type: integer
           description: CumTimeS is the time of the steps up to this one.
         cum_isk:
-          type: number
-          description: CumISK is the fee of the steps up to this one.
+          type:
+            - number
+            - "null"
+          description: CumISK is the fee of the steps up to this one; null when the fee is unavailable.
         mfg_time_saved_s_per_run:
           type: number
           description: 'MfgTimeSavedSPerRun is the manufacturing time this step saves per run: 2 % of the base time, before facility and skill terms.'

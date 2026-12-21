@@ -355,11 +355,11 @@ Price and time of researching blueprints to a Material Efficiency (ME) and Time 
   - `blueprints` (array of string, required): Product names or blueprint names, 1-20, e.g. 'Revelation', 'Caracal Blueprint'. A product resolves to its manufacturing blueprint; a name with no research recipe (a reaction formula, a material) comes back as an entry error, not a failed call
   - `alpha` (boolean): Alpha clone: jobs pay the alpha tax (default false)
   - `batch_runs` (integer): Runs of one manufacturing job the saved-at-batch figure counts (default 10)
-  - `facility` (object): The research facility: where the research jobs run. Absent: an NPC station without rigs. Research rigs: 'Standup M-Set Blueprint Efficiency ...' names
+  - `facility` (object): The research facility: where the research jobs run. Absent: an NPC station without rigs. Research rigs are the 'Standup M-Set ME Research Accelerator I', 'Standup M-Set TE Research Cost Optimization II' and 'Standup L-Set ME Research Optimization I' families
   - `facility_tax_pct` (number): Facility tax of a player structure in percent, 0 to 10; ignored in an NPC station, which pays the game's NPC tax
   - `me_from` (integer): ME level the research starts from, 0-10 (default 0); not above me_to
   - `me_to` (integer): ME level the research reaches, 0-10 (default 10); equal to me_from skips ME
-  - `skills` (object): The character's skills, 0-5 each (Research, Metallurgy, Advanced Industry set the research time; the research implants are in implants). Absent means not given: times assume no skills and the answer says so
+  - `skills` (object): The character's skills, 0-5 each (keys research, metallurgy and advanced_industry set the research time; the research implants are in implants). Absent means not given: times assume no skills and the answer says so
   - `system` (string): Solar system of the jobs, e.g. 'Jita': sets the security band for rigs and reads the system's live research cost indices from ESI (live call)
   - `system_cost_index` (number): Research cost index as a fraction (real indices stay below about 0.20) for both research activities; overrides the live index. Job fee = 2% x estimated item value x level term x (cost index x structure x rig + facility tax + 2% SCC surcharge)
   - `te_from` (integer): TE percent the research starts from, even values 0-20 (default 0); an odd value is bad_request
