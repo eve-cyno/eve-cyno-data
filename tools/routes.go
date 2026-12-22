@@ -14,6 +14,7 @@ type RouteRequest struct {
 	PreferHighSec bool
 	Detail        string // "route" (default) or "summary"
 	Avoid, Via    []string
+	AllowZarzakh  bool // route through Zarzakh, ignoring its six-hour gate lock
 }
 
 func plural(n int, one, many string) string {
@@ -40,6 +41,38 @@ func resolveAll(s *sde.SDE, names []string) (ids []int, canon []string, bad stri
 		canon = append(canon, name)
 	}
 	return ids, canon, ""
+}
+
+// throughZarzakh routes from -> Zarzakh -> to under the gate lock: Zarzakh is left by the gate
+// it was entered by. It picks that gate's system for the fewest legs outside the highsec
+// preference, then the fewest jumps: in ends and out starts there. reached reports that some
+// gate is reachable from from; in and out are nil when no gate also leads on to to.
+func throughZarzakh(s *sde.SDE, from, to int, o sde.RouteOptions) (in []int, inOK bool, out []int, outOK, reached bool) {
+	bestBad := 0
+	for _, gate := range s.GateNeighbours(sde.ZarzakhSystemID) {
+		if o.Avoid[gate] { // the search exempts its own destination
+			continue
+		}
+		a, aOK := s.GetJumpsPathOpts(from, gate, o)
+		if a == nil {
+			continue
+		}
+		reached = true
+		b, bOK := s.GetJumpsPathOpts(gate, to, o)
+		if b == nil {
+			continue
+		}
+		bad := 0
+		for _, ok := range []bool{aOK, bOK} {
+			if !ok {
+				bad++
+			}
+		}
+		if out == nil || bad < bestBad || (bad == bestBad && len(a)+len(b) < len(in)+len(out)) {
+			in, inOK, out, outOK, bestBad = a, aOK, b, bOK, bad
+		}
+	}
+	return in, inOK, out, outOK, reached
 }
 
 // getJumpsBetween mirrors Python _get_jumps_between, extended with avoid, via and a
@@ -102,18 +135,40 @@ func getJumpsBetween(s *sde.SDE, from, to string, req RouteRequest) (string, *Ro
 	stops := append(append([]int{*fID}, viaIDs...), *tID)
 	failedLeg := 0 // the leg (from 0) with no route, when walk fails
 	walk := func(preferHighSec bool) ([]int, bool, bool) {
-		path, satisfied := []int{}, true
+		opts := sde.RouteOptions{PreferHighSec: preferHighSec, Avoid: avoidSet, AllowZarzakh: req.AllowZarzakh}
+		path, satisfied := []int{stops[0]}, true
+		add := func(leg []int, ok bool) {
+			path = append(path, leg[1:]...)
+			satisfied = satisfied && ok
+		}
 		for i := 0; i+1 < len(stops); i++ {
-			leg, ok := s.GetJumpsPathOpts(stops[i], stops[i+1], sde.RouteOptions{PreferHighSec: preferHighSec, Avoid: avoidSet})
+			from, to := stops[i], stops[i+1]
+			// A via stop at Zarzakh: the next stop elsewhere decides which gate to use.
+			next := i + 2
+			for next < len(stops) && stops[next] == sde.ZarzakhSystemID {
+				next++
+			}
+			if !req.AllowZarzakh && to == sde.ZarzakhSystemID && from != to && next < len(stops) {
+				in, inOK, out, outOK, reached := throughZarzakh(s, from, stops[next], opts)
+				if out == nil {
+					failedLeg = i
+					if reached {
+						failedLeg = next - 1
+					}
+					return nil, false, false
+				}
+				add(in, inOK)
+				add([]int{in[len(in)-1], sde.ZarzakhSystemID, out[0]}, false)
+				add(out, outOK)
+				i = next - 1
+				continue
+			}
+			leg, ok := s.GetJumpsPathOpts(from, to, opts)
 			if leg == nil {
 				failedLeg = i
 				return nil, false, false
 			}
-			if i > 0 {
-				leg = leg[1:]
-			}
-			path = append(path, leg...)
-			satisfied = satisfied && ok
+			add(leg, ok)
 		}
 		return path, satisfied, true
 	}
@@ -302,7 +357,7 @@ func summaryLine(r *Route, preferHighSec, highsecSatisfied bool) string {
 // systems. A target that is also in avoid gets its own count but no route passes through
 // it; the origin is never avoided. The *JumpDistances is built with the text; it is nil
 // for every text-only answer.
-func getJumpDistances(s *sde.SDE, origin string, systems []string, preferHighSec bool, avoid []string) (string, *JumpDistances) {
+func getJumpDistances(s *sde.SDE, origin string, systems []string, preferHighSec bool, avoid []string, allowZarzakh bool) (string, *JumpDistances) {
 	if !s.Available() {
 		return "SDE not loaded — routing unavailable.", nil
 	}
@@ -345,10 +400,10 @@ func getJumpDistances(s *sde.SDE, origin string, systems []string, preferHighSec
 		effective = append(effective, avoidNames[i])
 	}
 
-	anyDist := s.JumpDistancesExempt(*oID, false, avoidSet, targets)
+	anyDist := s.JumpDistancesZarzakh(*oID, false, avoidSet, targets, allowZarzakh)
 	var highDist map[int]int
 	if preferHighSec {
-		highDist = s.JumpDistancesExempt(*oID, true, avoidSet, targets)
+		highDist = s.JumpDistancesZarzakh(*oID, true, avoidSet, targets, allowZarzakh)
 	}
 
 	res := &JumpDistances{

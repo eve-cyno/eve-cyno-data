@@ -3,6 +3,7 @@ package sde
 import (
 	"container/list"
 	"log/slog"
+	"slices"
 	"strings"
 )
 
@@ -188,10 +189,30 @@ func (s *SDE) GetJumpsPath(fromSystemID, toSystemID int, preferHighSec bool) ([]
 	return s.GetJumpsPathOpts(fromSystemID, toSystemID, RouteOptions{PreferHighSec: preferHighSec})
 }
 
+// ZarzakhSystemID is Zarzakh. EVE University wiki, "Zarzakh": entering it by a stargate locks the
+// pilot to that gate for six hours. So a gate search never expands out of Zarzakh unless it
+// started there (or the caller allows it); a route may still start or end there.
+const ZarzakhSystemID = zarzakhSystemID
+
+// gateLocked reports whether a search from origin must not leave system cur by any gate.
+func gateLocked(cur, origin int, allowZarzakh bool) bool {
+	return cur == ZarzakhSystemID && cur != origin && !allowZarzakh
+}
+
+// GateNeighbours returns the systems one stargate away from id.
+func (s *SDE) GateNeighbours(id int) []int {
+	if !s.HasTable("mapSolarSystemJumps") {
+		return nil
+	}
+	return slices.Clone(s.ensureMapCaches().adj[id])
+}
+
 // RouteOptions shapes a gate-graph search.
 type RouteOptions struct {
 	PreferHighSec bool         // first try highsec only (security >= 0.45, the cut GetJumpsPath uses)
 	Avoid         map[int]bool // systems never entered; the origin and destination are exempt
+	// AllowZarzakh lets a route pass through Zarzakh. Off by default: see ZarzakhSystemID.
+	AllowZarzakh bool
 }
 
 // GetJumpsPathOpts is GetJumpsPath with route options. The second result reports
@@ -228,6 +249,9 @@ func (s *SDE) GetJumpsPathOpts(fromSystemID, toSystemID int, o RouteOptions) ([]
 					path[i], path[j] = path[j], path[i]
 				}
 				return path
+			}
+			if gateLocked(cur, fromSystemID, o.AllowZarzakh) {
+				continue
 			}
 			neighbours := mc.adj[cur]
 			if highsecOnly {
@@ -298,7 +322,8 @@ func derefIntPtr(p *int) any {
 
 // JumpDistances is one breadth-first search from origin: jumps to every reachable system
 // (origin = 0); systems without a gate route are absent. highsecOnly never enters a system
-// below 0.45; avoid systems are never entered.
+// below 0.45; avoid systems are never entered. No route passes through Zarzakh (see
+// ZarzakhSystemID).
 func (s *SDE) JumpDistances(origin int, highsecOnly bool, avoid map[int]bool) map[int]int {
 	return s.JumpDistancesExempt(origin, highsecOnly, avoid, nil)
 }
@@ -306,6 +331,12 @@ func (s *SDE) JumpDistances(origin int, highsecOnly bool, avoid map[int]bool) ma
 // JumpDistancesExempt is JumpDistances where an avoided system that is also in exempt
 // still gets its own distance but is never expanded through: no route passes through it.
 func (s *SDE) JumpDistancesExempt(origin int, highsecOnly bool, avoid, exempt map[int]bool) map[int]int {
+	return s.JumpDistancesZarzakh(origin, highsecOnly, avoid, exempt, false)
+}
+
+// JumpDistancesZarzakh is JumpDistancesExempt where allowZarzakh lets routes pass through
+// Zarzakh (see ZarzakhSystemID).
+func (s *SDE) JumpDistancesZarzakh(origin int, highsecOnly bool, avoid, exempt map[int]bool, allowZarzakh bool) map[int]int {
 	dist := map[int]int{origin: 0}
 	if !s.HasTable("mapSolarSystemJumps") {
 		return dist
@@ -315,6 +346,9 @@ func (s *SDE) JumpDistancesExempt(origin int, highsecOnly bool, avoid, exempt ma
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
+		if gateLocked(cur, origin, allowZarzakh) {
+			continue
+		}
 		for _, nb := range mc.adj[cur] {
 			if _, seen := dist[nb]; seen {
 				continue

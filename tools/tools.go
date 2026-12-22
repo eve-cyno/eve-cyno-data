@@ -93,16 +93,19 @@ func dispatch(ctx context.Context, deps *Deps, name string, arguments map[string
 		to, _ := arguments["to_system"].(string)
 		preferHS, _ := arguments["prefer_high_sec"].(bool)
 		detail, _ := arguments["detail"].(string)
+		allowZarzakh, _ := arguments["allow_zarzakh"].(bool)
 		text, route := getJumpsBetween(deps.SDE, from, to, RouteRequest{
 			PreferHighSec: preferHS, Detail: detail,
 			Avoid: stringSlice(arguments["avoid"]), Via: stringSlice(arguments["via"]),
+			AllowZarzakh: allowZarzakh,
 		})
 		return typed(text, route, nil)
 
 	case "get_jump_distances":
 		origin, _ := arguments["origin"].(string)
 		preferHS, _ := arguments["prefer_high_sec"].(bool)
-		text, dist := getJumpDistances(deps.SDE, origin, stringSlice(arguments["systems"]), preferHS, stringSlice(arguments["avoid"]))
+		allowZarzakh, _ := arguments["allow_zarzakh"].(bool)
+		text, dist := getJumpDistances(deps.SDE, origin, stringSlice(arguments["systems"]), preferHS, stringSlice(arguments["avoid"]), allowZarzakh)
 		return typed(text, dist, nil)
 
 	case "plan_jump_route":

@@ -781,6 +781,10 @@
             },
             "maxItems": 5,
             "description": "Systems to pass through, in order (up to 5), e.g. ['Dodixie']"
+          },
+          "allow_zarzakh": {
+            "type": "boolean",
+            "description": "If true, route through Zarzakh (default false). Entering Zarzakh by a gate locks the pilot to that gate for six hours, so by default no route passes through it and a via stop there leaves by the gate it came in by; starting or ending there is always allowed."
           }
         },
         "required": [
@@ -822,6 +826,10 @@
             },
             "maxItems": 20,
             "description": "Systems never to pass through (up to 20), e.g. ['Ahbazon']; a target you also list here still gets its own count, but no route passes through it."
+          },
+          "allow_zarzakh": {
+            "type": "boolean",
+            "description": "If true, count routes through Zarzakh (default false). Entering Zarzakh by a gate locks the pilot to that gate for six hours, so by default no route passes through it; starting or ending there is always allowed."
           }
         },
         "required": [

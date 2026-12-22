@@ -376,6 +376,7 @@ Compute the number of jumps and the route between two EVE solar systems. Default
 - Arguments:
   - `from_system` (string, required): Origin solar system name, e.g. 'Jita'
   - `to_system` (string, required): Destination solar system name, e.g. 'Amarr'
+  - `allow_zarzakh` (boolean): If true, route through Zarzakh (default false). Entering Zarzakh by a gate locks the pilot to that gate for six hours, so by default no route passes through it and a via stop there leaves by the gate it came in by; starting or ending there is always allowed.
   - `avoid` (array of string): Systems never to route through (up to 20), e.g. ['Ahbazon']. The origin and destination are never avoided.
   - `detail` (string): 'route' (default) lists every hop; 'summary' answers in one line. One of: route, summary.
   - `prefer_high_sec` (boolean): If true, route via highsec only (default false)
@@ -392,6 +393,7 @@ Jump counts from one origin system to up to 200 other systems in one call (one s
 - Arguments:
   - `origin` (string, required): Origin solar system name, e.g. 'C-N4OD'
   - `systems` (array of string, required): Solar system names to measure, e.g. ['Elonaya','Uchomida','Actee']
+  - `allow_zarzakh` (boolean): If true, count routes through Zarzakh (default false). Entering Zarzakh by a gate locks the pilot to that gate for six hours, so by default no route passes through it; starting or ending there is always allowed.
   - `avoid` (array of string): Systems never to pass through (up to 20), e.g. ['Ahbazon']; a target you also list here still gets its own count, but no route passes through it.
   - `prefer_high_sec` (boolean): If true, count highsec-only routes where one exists (default false)
 - Typed result (`result.data`): JumpDistances with fields `origin`, `origin_id`, `prefer_high_sec`, `avoid`, `distances`, `unreachable`, `unresolved`

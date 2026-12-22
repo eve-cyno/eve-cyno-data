@@ -1497,6 +1497,9 @@ paths:
             schema:
               type: object
               properties:
+                allow_zarzakh:
+                  type: boolean
+                  description: If true, route through Zarzakh (default false). Entering Zarzakh by a gate locks the pilot to that gate for six hours, so by default no route passes through it and a via stop there leaves by the gate it came in by; starting or ending there is always allowed.
                 avoid:
                   type: array
                   description: Systems never to route through (up to 20), e.g. ['Ahbazon']. The origin and destination are never avoided.
@@ -1574,6 +1577,9 @@ paths:
             schema:
               type: object
               properties:
+                allow_zarzakh:
+                  type: boolean
+                  description: If true, count routes through Zarzakh (default false). Entering Zarzakh by a gate locks the pilot to that gate for six hours, so by default no route passes through it; starting or ending there is always allowed.
                 avoid:
                   type: array
                   description: Systems never to pass through (up to 20), e.g. ['Ahbazon']; a target you also list here still gets its own count, but no route passes through it.

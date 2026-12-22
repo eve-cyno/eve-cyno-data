@@ -16,10 +16,10 @@ func TestFindSystems_TriggerQuestionInFourCalls(t *testing.T) {
 		name  string
 		jumps int
 	}{
-		"Clear Icicle": {"Erkinen", 29},
+		"Clear Icicle": {"Avada", 31},
 		"White Glaze":  {"Elonaya", 26},
 		"Blue Ice":     {"Actee", 27},
-		"Glacial Mass": {"Nakugard", 28},
+		"Glacial Mass": {"Dantbeinn", 33},
 	}
 	for ice, want := range first {
 		_, list := findSystems(s, map[string]any{
@@ -421,10 +421,10 @@ func TestFindSystems_JumpRangeErrors(t *testing.T) {
 func TestFindSystems_TextUnchangedWithoutJumpRange(t *testing.T) {
 	s := testDeps(t).SDE
 	pinned := map[string]string{
-		"Clear Icicle": "Systems: 65 match, showing 1-3, sorted by jumps from C-N4OD.\nFilter: security 0.45 to 1.00; ice belt Clear Icicle; near C-N4OD\n  Erkinen +0.6 highsec · The Bleak Lands · 29 j · 2 stations, 12 belts · ice: Clear Icicle\n  Arveyil +0.5 highsec · Devoid · 30 j · 0 stations, 12 belts · ice: Clear Icicle\n  Dihra +0.6 highsec · Devoid · 30 j · 2 stations, 13 belts · ice: Clear Icicle\n  … 62 more; raise offset or narrow the filter.\n" + iceCoverageNote,
+		"Clear Icicle": "Systems: 65 match, showing 1-3, sorted by jumps from C-N4OD.\nFilter: security 0.45 to 1.00; ice belt Clear Icicle; near C-N4OD\n  Avada +0.7 highsec · Aridia · 31 j · 5 stations, 9 belts · ice: Clear Icicle\n  Agal +0.5 highsec · Genesis · 32 j · 1 station, 13 belts · ice: Clear Icicle\n  Avyuh +0.6 highsec · Genesis · 32 j · 0 stations, 4 belts · ice: Clear Icicle\n  … 62 more; raise offset or narrow the filter.\n" + iceCoverageNote,
 		"White Glaze":  "Systems: 22 match, showing 1-3, sorted by jumps from C-N4OD.\nFilter: security 0.45 to 1.00; ice belt White Glaze; near C-N4OD\n  Elonaya +0.7 highsec · Lonetrek · 26 j · 7 stations, 6 belts · ice: White Glaze\n  Uchomida +0.5 highsec · Black Rise · 26 j · 0 stations, 13 belts · ice: White Glaze\n  Oishami +0.5 highsec · Lonetrek · 28 j · 1 station, 15 belts · ice: White Glaze\n  … 19 more; raise offset or narrow the filter.\n" + iceCoverageNote,
-		"Blue Ice":     "Systems: 14 match, showing 1-3, sorted by jumps from C-N4OD.\nFilter: security 0.45 to 1.00; ice belt Blue Ice; near C-N4OD\n  Actee +0.5 highsec · Essence · 27 j · 2 stations, 8 belts · ice: Blue Ice\n  Ardallabier +0.7 highsec · Everyshore · 29 j · 4 stations, 16 belts · ice: Blue Ice\n  Deninard +0.7 highsec · Essence · 29 j · 1 station, 5 belts · ice: Blue Ice\n  … 11 more; raise offset or narrow the filter.\n" + iceCoverageNote,
-		"Glacial Mass": "Systems: 16 match, showing 1-3, sorted by jumps from C-N4OD.\nFilter: security 0.45 to 1.00; ice belt Glacial Mass; near C-N4OD\n  Nakugard +0.5 highsec · Metropolis · 28 j · 4 stations, 23 belts · ice: Glacial Mass\n  Abudban +0.7 highsec · Heimatar · 29 j · 5 stations, 22 belts · ice: Glacial Mass\n  Barkrik +0.6 highsec · Metropolis · 29 j · 2 stations, 6 belts · ice: Glacial Mass\n  … 13 more; raise offset or narrow the filter.\n" + iceCoverageNote,
+		"Blue Ice":     "Systems: 14 match, showing 1-3, sorted by jumps from C-N4OD.\nFilter: security 0.45 to 1.00; ice belt Blue Ice; near C-N4OD\n  Actee +0.5 highsec · Essence · 27 j · 2 stations, 8 belts · ice: Blue Ice\n  Deninard +0.7 highsec · Essence · 29 j · 1 station, 5 belts · ice: Blue Ice\n  Tolle +0.7 highsec · Everyshore · 30 j · 3 stations, 3 belts · ice: Blue Ice\n  … 11 more; raise offset or narrow the filter.\n" + iceCoverageNote,
+		"Glacial Mass": "Systems: 16 match, showing 1-3, sorted by jumps from C-N4OD.\nFilter: security 0.45 to 1.00; ice belt Glacial Mass; near C-N4OD\n  Dantbeinn +0.7 highsec · Metropolis · 33 j · 5 stations, 6 belts · ice: Glacial Mass\n  Gedugaud +0.7 highsec · Metropolis · 33 j · 2 stations, 6 belts · ice: Glacial Mass\n  Oppold +0.7 highsec · Metropolis · 34 j · 10 stations, 11 belts · ice: Glacial Mass\n  … 13 more; raise offset or narrow the filter.\n" + iceCoverageNote,
 	}
 	for ice, want := range pinned {
 		text, _ := findSystems(s, map[string]any{

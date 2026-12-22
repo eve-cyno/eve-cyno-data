@@ -332,7 +332,7 @@ func TestJumpsBetween_HundredJumpsPrintInFull(t *testing.T) {
 }
 
 func TestJumpsBetween_HundredAndOneJumpsAreCappedAtHundred(t *testing.T) {
-	text, r := jumpsBetween(t, map[string]any{"from_system": "Jita", "to_system": "HED-GP", "via": []any{"UQ-PWD", "C-N4OD"}})
+	text, r := jumpsBetween(t, map[string]any{"from_system": "Emrayur", "to_system": "HED-GP", "via": []any{"UQ-PWD", "C-N4OD"}})
 	require.NotNil(t, r, text)
 	require.Equal(t, 101, r.Jumps)
 	require.Equal(t, 101, hopLineCount(text))
