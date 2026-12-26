@@ -137,3 +137,54 @@ func TestEffectHandling_BreachControlAndReclonerChangeNoStat(t *testing.T) {
 	require.Contains(t, effectHandling, 12916)
 	require.Contains(t, effectHandling, 8093)
 }
+
+// Effect 13096 adaptiveShieldHardener (True Sansha Reactive Shield Hardener, type 98817, SDE of
+// 2026-12-08) is the shield twin of effect 4928 and has no modifierInfo either: the module's own
+// four shield resonances (attributes 271-274, 0.85 each), resistance shift 6 per cycle, cycle 10 s.
+// It is modelled like the armour one, as its static unshifted state.
+func TestRSH_ShieldHardenerModelledLikeTheArmourOne(t *testing.T) {
+
+	rows := formulaEffectModifiers[13096]
+	require.Len(t, rows, 4)
+	got := map[int]bool{}
+	for _, m := range rows {
+		require.Equal(t, "shipID", m.Domain)
+		require.Equal(t, "ItemModifier", m.Func)
+		require.Equal(t, m.ModifiedAttr, m.ModifyingAttr, "the module's own resonance modifies the ship's")
+		require.Equal(t, opPreMul, m.Operation, "the Damage Control's pool, like the armour hardener")
+		got[m.ModifiedAttr] = true
+	}
+	for _, id := range []int{271, 272, 273, 274} {
+		require.True(t, got[id], "attribute %d", id)
+	}
+}
+
+// With the module a Drake gets 15 % more shield resist on all four types and a higher total EHP;
+// the effect is no longer reported as unmodelled. Needs an SDE of build 3798390 (2026-12-08) or
+// later, where the module exists.
+func TestRSH_ShieldHardenerRaisesShieldResistsAndEHP(t *testing.T) {
+	s := openRealSDE(t)
+	defer s.Close()
+	if _, ok := s.ResolveNames([]string{"True Sansha Reactive Shield Hardener"})["True Sansha Reactive Shield Hardener"]; !ok {
+		// A plain skip, not sdetest.Skip: with EVE_REQUIRE_SDE set that would fail, and the pinned
+		// CI build predates the module on purpose (the nightly newest-build job runs this test).
+		t.Skip("this SDE build predates the True Sansha Reactive Shield Hardener (2026-12-08)")
+	}
+	eng := New(s)
+	const base = "[Drake, shield]\n\n\nLarge Shield Extender II\nMultispectrum Shield Hardener II\n"
+	with := statsOf(t, eng, parseOne(t, s, base+"True Sansha Reactive Shield Hardener\n"), fit.StatsOpts{})
+	without := statsOf(t, eng, parseOne(t, s, base), fit.StatsOpts{})
+	require.NotContains(t, with.Unmodelled, UnmodelledEffectPrefix+"13096")
+	for name, p := range map[string][2]float64{
+		"EM": {with.Tank.ShieldResists.EM, without.Tank.ShieldResists.EM},
+		"Th": {with.Tank.ShieldResists.Therm, without.Tank.ShieldResists.Therm},
+		"Ki": {with.Tank.ShieldResists.Kin, without.Tank.ShieldResists.Kin},
+		"Ex": {with.Tank.ShieldResists.Exp, without.Tank.ShieldResists.Exp},
+	} {
+		// resonance ratio 0.85 on top of the unchanged rest (stacking-penalised against the other
+		// hardener only as the pool defines it): the resist rises
+		require.Greater(t, p[0], p[1], name)
+	}
+	require.Greater(t, with.Tank.TotalEHP, without.Tank.TotalEHP)
+	t.Logf("EHP without %.0f with %.0f; shield resists with %+v", without.Tank.TotalEHP, with.Tank.TotalEHP, with.Tank.ShieldResists)
+}

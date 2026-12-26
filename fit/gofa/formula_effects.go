@@ -41,12 +41,25 @@ const (
 // "This module is not stacking penalized with other modules except for Damage Control.",
 // https://wiki.eveuniversity.org/Armor_tanking). An offline module is already Inert; a module
 // that cannot cycle is Idle (online, not active), any other online module counts as active.
+//
+// 13096 adaptiveShieldHardener (True Sansha Reactive Shield Hardener, type 98817, in the SDE since
+// 2026-12-08) is the shield twin: its own four shield resonances (attributes 271-274, 0.85 each),
+// resistance shift 6 per cycle and cycle 10 s, the same numbers as the armour module. Modelled the
+// same way, as the static unshifted state. That it shares the Damage Control's pool is the
+// armour module's rule carried over; the Damage Control row set also covers 271-274, but no game
+// check of the shield case has been made.
 var formulaEffectModifiers = map[int][]dogma.Modifier{
 	4928: {
 		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrArmorEMResonance, ModifyingAttr: attrArmorEMResonance, Operation: opPreMul},
 		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrArmorExplosiveResonance, ModifyingAttr: attrArmorExplosiveResonance, Operation: opPreMul},
 		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrArmorKineticResonance, ModifyingAttr: attrArmorKineticResonance, Operation: opPreMul},
 		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrArmorThermalResonance, ModifyingAttr: attrArmorThermalResonance, Operation: opPreMul},
+	},
+	13096: {
+		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrShieldResEM, ModifyingAttr: attrShieldResEM, Operation: opPreMul},
+		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrShieldResExp, ModifyingAttr: attrShieldResExp, Operation: opPreMul},
+		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrShieldResKin, ModifyingAttr: attrShieldResKin, Operation: opPreMul},
+		{Domain: "shipID", Func: "ItemModifier", ModifiedAttr: attrShieldResTherm, ModifyingAttr: attrShieldResTherm, Operation: opPreMul},
 	},
 }
 
