@@ -65,6 +65,8 @@ func TestFuzzworkPinnedMissingBuildFails(t *testing.T) {
 	f, _ := pinned(t, "3682781_20261110")
 	_, err := f.LatestBuild(context.Background())
 	require.ErrorContains(t, err, "3682781_20261110")
+	require.ErrorContains(t, err, "sde/pinned_build.txt", "the error names the file to change")
+	require.ErrorContains(t, err, "move the pin", "the error says what to do")
 	_, err = f.ListTables(context.Background())
 	require.Error(t, err)
 }

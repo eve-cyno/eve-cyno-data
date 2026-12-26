@@ -73,7 +73,7 @@ func (f *Fuzzwork) base(ctx context.Context) (string, error) {
 			return fuzzworkBase + "/" + m[1] + "_" + m[2], nil
 		}
 	}
-	return "", fmt.Errorf("fuzzwork build %s is not in the dump index (Fuzzwork no longer keeps it)", f.pin)
+	return "", fmt.Errorf("fuzzwork build %s is not in the dump index (Fuzzwork no longer keeps it): if it is the pinned build, move the pin in sde/pinned_build.txt to a build it still has", f.pin)
 }
 
 // LatestBuild fetches the Fuzzwork latest index and returns the current build id
