@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -78,7 +79,8 @@ func TestCall_SuccessMapsTextDataAndAttribution(t *testing.T) {
 	require.Equal(t, "Jita to Amarr: 11 jumps", text(t, res.Content[0]), "content[0] is exactly the tool text")
 	require.Equal(t, "Sources: EVE Static Data Export (via Fuzzwork) <https://www.fuzzwork.co.uk/dump/>", text(t, res.Content[1]))
 
-	require.Equal(t, map[string]any{"type_id": float64(34), "name": "Tritanium"}, res.StructuredContent)
+	// go-sdk 1.9 decodes numbers in a result with json.Number (exact integers); the JSON on the wire is the same.
+	require.Equal(t, map[string]any{"type_id": json.Number("34"), "name": "Tritanium"}, res.StructuredContent)
 
 	require.Equal(t, "get_jumps_between", res.Meta[MetaPrefix+"tool"])
 	require.Equal(t, "v-test", res.Meta[MetaPrefix+"version"])
