@@ -159,32 +159,27 @@ func TestRSH_ShieldHardenerModelledLikeTheArmourOne(t *testing.T) {
 	}
 }
 
-// With the module a Drake gets 15 % more shield resist on all four types and a higher total EHP;
-// the effect is no longer reported as unmodelled. Needs an SDE of build 3798390 (2026-12-08) or
-// later, where the module exists.
+// With the module a Drake gets 15 % less shield damage of all four types and a higher total EHP;
+// the effect is no longer reported as unmodelled. The expected numbers are computed by hand from
+// the SDE base values, all skills V:
+//
+//	shield  (5500 + 2600 extender) x 1.25 = 10125; armour 3250 x 1.25; hull 3750 x 1.25
+//	shield resonance = base (EM 1, Th 0.8, Ki 0.6, Ex 0.5) x 0.8 (Drake, 4 % per level)
+//	                   x 0.675 (Multispectrum II, -32.5 %) x 0.85 (reactive hardener)
+//	EHP against uniform damage = HP / mean resonance, armour mean 0.675, hull mean 0.67
 func TestRSH_ShieldHardenerRaisesShieldResistsAndEHP(t *testing.T) {
 	s := openRealSDE(t)
 	defer s.Close()
-	if _, ok := s.ResolveNames([]string{"True Sansha Reactive Shield Hardener"})["True Sansha Reactive Shield Hardener"]; !ok {
-		// A plain skip, not sdetest.Skip: with EVE_REQUIRE_SDE set that would fail, and the pinned
-		// CI build predates the module on purpose (the nightly newest-build job runs this test).
-		t.Skip("this SDE build predates the True Sansha Reactive Shield Hardener (2026-12-08)")
-	}
 	eng := New(s)
 	const base = "[Drake, shield]\n\n\nLarge Shield Extender II\nMultispectrum Shield Hardener II\n"
 	with := statsOf(t, eng, parseOne(t, s, base+"True Sansha Reactive Shield Hardener\n"), fit.StatsOpts{})
 	without := statsOf(t, eng, parseOne(t, s, base), fit.StatsOpts{})
 	require.NotContains(t, with.Unmodelled, UnmodelledEffectPrefix+"13096")
-	for name, p := range map[string][2]float64{
-		"EM": {with.Tank.ShieldResists.EM, without.Tank.ShieldResists.EM},
-		"Th": {with.Tank.ShieldResists.Therm, without.Tank.ShieldResists.Therm},
-		"Ki": {with.Tank.ShieldResists.Kin, without.Tank.ShieldResists.Kin},
-		"Ex": {with.Tank.ShieldResists.Exp, without.Tank.ShieldResists.Exp},
-	} {
-		// resonance ratio 0.85 on top of the unchanged rest (stacking-penalised against the other
-		// hardener only as the pool defines it): the resist rises
-		require.Greater(t, p[0], p[1], name)
-	}
-	require.Greater(t, with.Tank.TotalEHP, without.Tank.TotalEHP)
-	t.Logf("EHP without %.0f with %.0f; shield resists with %+v", without.Tank.TotalEHP, with.Tank.TotalEHP, with.Tank.ShieldResists)
+	require.InDelta(t, 0.541, with.Tank.ShieldResists.EM, 1e-4)
+	require.InDelta(t, 0.6328, with.Tank.ShieldResists.Therm, 1e-4)
+	require.InDelta(t, 0.7246, with.Tank.ShieldResists.Kin, 1e-4)
+	require.InDelta(t, 0.7705, with.Tank.ShieldResists.Exp, 1e-4)
+	require.InDelta(t, 0.46, without.Tank.ShieldResists.EM, 1e-4)
+	require.InDelta(t, 38876.86, without.Tank.TotalEHP, 0.1)
+	require.InDelta(t, 43440.75, with.Tank.TotalEHP, 0.1)
 }
