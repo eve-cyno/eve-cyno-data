@@ -6,6 +6,8 @@
 //	go run ./cmd/sde                   # from the repository root; writes EVE_CORE_SDE_PATH
 //	go run ./cmd/sde -out data/sde/sde.sqlite
 //	go run ./cmd/sde -force            # rebuild even when the build id is unchanged
+//	go run ./cmd/sde -pinned           # the build CI tests against (sde/pinned_build.txt)
+//	go run ./cmd/sde -build 3754864_20261127   # one named build from Fuzzwork's dated folders
 //
 // The destination is -out, else EVE_CORE_SDE_PATH, else data/sde/sde.sqlite (see
 // config). The build needs internet access to fuzzwork.co.uk (about 440 MB on
@@ -35,6 +37,7 @@ import (
 
 	coreconfig "eve-cyno.dev/go/data/config"
 	"eve-cyno.dev/go/data/esi"
+	coresde "eve-cyno.dev/go/data/sde"
 	"eve-cyno.dev/go/data/sde/build"
 	"eve-cyno.dev/go/data/version"
 )
@@ -48,6 +51,7 @@ type refresher interface {
 type options struct {
 	out   string
 	force bool
+	build string // a fixed Fuzzwork build id; "" = the latest dump
 }
 
 // parseArgs resolves the destination: -out, then EVE_CORE_SDE_PATH, then the
@@ -57,11 +61,19 @@ func parseArgs(args []string, getenv func(string) string, stderr io.Writer) (opt
 	fs.SetOutput(stderr)
 	out := fs.String("out", "", "path of the SDE SQLite file (default: $EVE_CORE_SDE_PATH, else data/sde/sde.sqlite)")
 	force := fs.Bool("force", false, "rebuild even when the build id is unchanged")
+	build := fs.String("build", "", "build the given Fuzzwork build id (for example 3754864_20261127) instead of the latest dump")
+	pinned := fs.Bool("pinned", false, "build the pinned build (sde/pinned_build.txt), the one CI tests against")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
 	if fs.NArg() != 0 {
 		return options{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+	if *pinned && *build != "" {
+		return options{}, errors.New("-pinned and -build are exclusive")
+	}
+	if *pinned {
+		*build = coresde.PinnedBuild()
 	}
 	path := *out
 	if path == "" {
@@ -70,7 +82,7 @@ func parseArgs(args []string, getenv func(string) string, stderr io.Writer) (opt
 	if path == "" {
 		path = coreconfig.Load().SDEPath
 	}
-	return options{out: path, force: *force}, nil
+	return options{out: path, force: *force, build: *build}, nil
 }
 
 // buildIDPath is where the last successful build id is recorded.
@@ -123,7 +135,14 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, build.New(opts.out, esi.ProjectUserAgent(version.Version(), os.Getenv)), opts, log); err != nil {
+	ua := esi.ProjectUserAgent(version.Version(), os.Getenv)
+	var b *build.Builder
+	if opts.build != "" {
+		b = build.NewPinned(opts.out, ua, opts.build)
+	} else {
+		b = build.New(opts.out, ua)
+	}
+	if err := run(ctx, b, opts, log); err != nil {
 		log.Error("sde failed", "error", err)
 		os.Exit(1)
 	}

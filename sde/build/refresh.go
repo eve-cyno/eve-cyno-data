@@ -42,6 +42,11 @@ func New(path, userAgent string) *Builder {
 	return &Builder{remote: NewFuzzwork(userAgent), path: path, gate: DefaultGate()}
 }
 
+// NewPinned is New for one fixed Fuzzwork build id (from its dated folder), not the latest dump.
+func NewPinned(path, userAgent, build string) *Builder {
+	return &Builder{remote: NewFuzzworkBuild(userAgent, build), path: path, gate: DefaultGate()}
+}
+
 // NewWithRemote is New with an injected Remote and publish gate. Tests use tiny
 // fixtures, so they pass a Gate with no row-count floor (the zero Gate).
 func NewWithRemote(remote Remote, path string, gate Gate) *Builder {

@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	coresde "eve-cyno.dev/go/data/sde"
 )
 
 func env(kv map[string]string) func(string) string { return func(k string) string { return kv[k] } }
@@ -29,6 +31,23 @@ func TestParseArgs_OutBeatsEnvBeatsDefault(t *testing.T) {
 	o, err = parseArgs(nil, env(nil), io.Discard)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join("data", "sde", "sde.sqlite"), o.out[len(o.out)-len(filepath.Join("data", "sde", "sde.sqlite")):])
+}
+
+func TestParseArgs_BuildAndPinned(t *testing.T) {
+	o, err := parseArgs([]string{"-build", "3754864_20261127"}, env(nil), io.Discard)
+	require.NoError(t, err)
+	require.Equal(t, "3754864_20261127", o.build)
+
+	o, err = parseArgs([]string{"-pinned"}, env(nil), io.Discard)
+	require.NoError(t, err)
+	require.Equal(t, coresde.PinnedBuild(), o.build)
+
+	o, err = parseArgs(nil, env(nil), io.Discard)
+	require.NoError(t, err)
+	require.Empty(t, o.build, "no flag means the latest dump")
+
+	_, err = parseArgs([]string{"-pinned", "-build", "1_20260101"}, env(nil), io.Discard)
+	require.Error(t, err)
 }
 
 func TestParseArgs_RejectsStrayArguments(t *testing.T) {

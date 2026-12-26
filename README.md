@@ -66,7 +66,9 @@ The stdio server (`cmd/mcp`) has the same switch: `-sde-only` or `MCP_SDE_ONLY=t
 **Refreshing the SDE.** Run `go run ./cmd/sde` again after each game patch: it checks Fuzzwork's build id (kept in
 `<out>.build`) and rebuilds only when it changed, publishing the new file atomically; `-force` rebuilds anyway. A running
 server notices the replaced file and reopens it (`EVE_CORE_SDE_RELOAD_INTERVAL`). A failed build leaves the old file in place
-and exits 1.
+and exits 1. `-build <id>` builds one named build from Fuzzwork's dated folders (Fuzzwork keeps the recent builds and one
+per month); `-pinned` builds the build the CI tests against, named in `sde/pinned_build.txt`. A nightly workflow
+(`sde-drift`) tests the newest build and opens or updates one issue when it fails.
 
 ### Docker
 

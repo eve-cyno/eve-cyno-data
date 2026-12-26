@@ -1,6 +1,6 @@
 # CI for eve-cyno-data. Needs no secrets, so it is safe for pull requests from forks.
 #
-# Jobs: sde (build + cache the real SDE), test (build, vet, race tests), fit-corpus (heavy fit
+# Jobs: sde (build + cache the real SDE at the pinned build), test (build, vet, race tests), fit-corpus (heavy fit
 # corpus tests without -race), lint, govulncheck,
 # gitleaks, licenses, generate (go generate drift), docker-build (no push). `ci-pass` is the
 # single check to require in the branch ruleset.
@@ -31,18 +31,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: cache key (Fuzzwork build id + builder hash)
+      # The blocking jobs test the pinned build (sde/pinned_build.txt, one value in one file; the
+      # local gate builds the same one with `go run ./cmd/sde -pinned`). A game patch cannot turn
+      # main red; the sde-drift workflow tests the newest build every night and never blocks.
+      - name: cache key (pinned build id + builder hash)
         id: key
         run: |
-          build=$(curl -fsSL --retry 3 -A "eve-cyno-data-CI (+https://github.com/eve-cyno/eve-cyno-data)" \
-            https://www.fuzzwork.co.uk/dump/latest/ \
-            | grep -oE '[0-9]+_[0-9]{8}_[0-9]{6}\.(db\.gz|sql\.gz|bak|pgdump)' | head -1 \
-            | sed -E 's/_[0-9]{6}\..*$//') || true
-          if [ -z "$build" ]; then
-            build="week-$(date -u +%G-W%V)"
-            echo "::warning::could not read the Fuzzwork build id; keying the SDE cache by ISO week ($build)"
-          fi
-          echo "key=sde-v2-${{ runner.os }}-${build}-${{ hashFiles('sde/build/*.go', 'sde/required.go', '!**/*_test.go') }}" >> "$GITHUB_OUTPUT"
+          build=$(tr -d '[:space:]' < sde/pinned_build.txt)
+          echo "pinned SDE build: $build"
+          echo "key=sde-v3-${{ runner.os }}-${build}-${{ hashFiles('sde/build/*.go', 'sde/required.go', '!**/*_test.go') }}" >> "$GITHUB_OUTPUT"
 
       - name: restore SDE cache
         id: cache
@@ -58,7 +55,7 @@ jobs:
 
       - name: build SDE (cache miss only)
         if: steps.cache.outputs.cache-hit != 'true'
-        run: go run ./cmd/sde -out data/sde/sde.sqlite
+        run: go run ./cmd/sde -pinned -out data/sde/sde.sqlite
 
       - name: SDE sanity
         run: |
@@ -100,8 +97,10 @@ jobs:
 
       - run: go build ./...
       - run: go vet ./...
+        if: ${{ !cancelled() }}
 
       - name: go test -race (all but the SQLite-bound packages)
+        if: ${{ !cancelled() }}
         run: |
           PKGS=$(go list ./...)
           RACE=$(printf '%s\n' "$PKGS" | grep -Ev "$NORACE" || true)
@@ -109,6 +108,7 @@ jobs:
           go test -race -timeout 900s $RACE
 
       - name: go test (the SQLite-bound packages, no -race)
+        if: ${{ !cancelled() }}
         run: |
           PLAIN=$(go list ./... | grep -E "$NORACE" || true)
           if [ -n "$PLAIN" ]; then
@@ -122,9 +122,11 @@ jobs:
       # The steps above build and test without the pack (the stub path). Here the real pack is
       # built from the cached SDE and the tagged industry tests run against it.
       - name: build the industry pack
+        if: ${{ !cancelled() }}
         run: go run ./cmd/industrypack -sde data/sde/sde.sqlite -out industry/embedded/pack.json.gz
 
       - name: go test -tags industrypack (industry, its WASM bridge, the pack builder with the real SDE, and the tools)
+        if: ${{ !cancelled() }}
         env:
           # Absolute: go test runs each package from its own directory.
           EVE_CORE_SDE_PATH: ${{ github.workspace }}/data/sde/sde.sqlite
@@ -173,6 +175,7 @@ jobs:
           exit $rc
 
       - name: go test (fit/gofa corpus tests, no -race)
+        if: ${{ !cancelled() }}
         run: go test -count=1 -timeout 1200s -run '^(TestProperty_HigherSkillNeverLowers|TestProperty_Deterministic|TestEHP_UniformUnchanged|TestProperty_ModuleOrderIrrelevant|TestPrune_EqualsFull|TestPrune_LevelZeroEqualsAbsent|TestStats_DeterministicAcrossCallsAndEngines|TestResources_DifferentialAllV|TestStats_MissingAsZeroEqualsCompleteMap|TestGolden_MaxLockedTargetsAllV|TestEvaluateMany_EqualsSingle|TestResources_SkillProfiles|TestSubset_EngineMatchesSQLite|TestImplants_NoneEqualsToday|TestCapacitor_AllV27Table|TestSubset_StartAndStatsTime|TestAmmoRangeModifiers|TestSubset_StoreSurvivesWriteJSON|TestApplyDefaultAmmo_TableBySizeAndFamily|TestImplants_HandFormula|TestImplants_FitLinesNeverApply|TestImplants_SetBonusHandFormula|TestImplants_SetBonusResolvedAttr|TestImplants_SetBonusLowGradeNavy|TestImplants_SetBonusUnshownFamilies|TestImplantSets_KeyTableComplete|TestImplantSets_OneKeyPerImplant|TestImplantSets_NamePrefix|TestImplantSets_Counts|TestImplantSets_GradesAndCoverage|TestImplantSets_SlotsAndUniqueness|TestImplantSets_Order|TestImplantSets_KnownSets|TestImplantSets_AllModelled|TestImplantSlot|TestImplantBonuses_MidGradeCrystal|TestImplantBonuses_LowGradeGrail|TestImplantBonuses_RealTotals|TestImplantBonuses_CapsuleEqualsRifter|TestImplantBonuses_RealInputErrors|TestImplantBonuses_RepeatsAndDeterminism|TestImplantBonuses_FactorUsesResolvedKey|TestImplantBonuses_RealNoTotals|TestImplantBonuses_RealShipAndDroneTargets)$' ./fit/gofa/
 
   # golangci-lint, config in .golangci.yml. Built with `go install` at a pinned version so the

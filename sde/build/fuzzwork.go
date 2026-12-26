@@ -23,7 +23,6 @@ import (
 const (
 	fuzzworkBase   = "https://www.fuzzwork.co.uk/dump"
 	fuzzworkLatest = fuzzworkBase + "/latest"
-	fuzzworkCSV    = fuzzworkLatest + "/csv"
 )
 
 // buildRE extracts the build id from a dated dump filename in the latest/ index,
@@ -36,7 +35,11 @@ var buildRE = regexp.MustCompile(`(\d+_\d{8})_\d{6}\.(?:db\.gz|sql\.gz|bak|pgdum
 type Fuzzwork struct {
 	http      *http.Client
 	userAgent string
+	pin       string // a build id ("3754864_20261127") to read from its dated folder; "" reads latest/
 }
+
+// folderRE matches a dated dump folder link in the /dump/ index, e.g. "3754864_20261127_123006/".
+var folderRE = regexp.MustCompile(`href="(\d+_\d{8})_(\d{6})/"`)
 
 // NewFuzzwork returns a Fuzzwork client with a generous timeout for large downloads.
 // userAgent is the project User-Agent (esi.ProjectUserAgent) sent with every request.
@@ -47,9 +50,41 @@ func NewFuzzwork(userAgent string) *Fuzzwork {
 	}
 }
 
+// NewFuzzworkBuild is NewFuzzwork for one fixed build: the tables come from that build's dated
+// folder (Fuzzwork keeps month-end builds and the recent ones), never from latest/. A build that
+// Fuzzwork no longer keeps is an error, not a fall back to latest.
+func NewFuzzworkBuild(userAgent, build string) *Fuzzwork {
+	f := NewFuzzwork(userAgent)
+	f.pin = build
+	return f
+}
+
+// base returns the folder URL (no trailing slash) the tables are read from.
+func (f *Fuzzwork) base(ctx context.Context) (string, error) {
+	if f.pin == "" {
+		return fuzzworkLatest, nil
+	}
+	body, err := f.getText(ctx, fuzzworkBase+"/")
+	if err != nil {
+		return "", fmt.Errorf("fuzzwork build %s: %w", f.pin, err)
+	}
+	for _, m := range folderRE.FindAllStringSubmatch(body, -1) {
+		if m[1] == f.pin {
+			return fuzzworkBase + "/" + m[1] + "_" + m[2], nil
+		}
+	}
+	return "", fmt.Errorf("fuzzwork build %s is not in the dump index (Fuzzwork no longer keeps it)", f.pin)
+}
+
 // LatestBuild fetches the Fuzzwork latest index and returns the current build id
 // (e.g. "3374020_20260607") parsed from the dated dump filenames.
 func (f *Fuzzwork) LatestBuild(ctx context.Context) (string, error) {
+	if f.pin != "" {
+		if _, err := f.base(ctx); err != nil {
+			return "", fmt.Errorf("fuzzwork LatestBuild: %w", err)
+		}
+		return f.pin, nil
+	}
 	body, err := f.getText(ctx, fuzzworkLatest+"/")
 	if err != nil {
 		return "", fmt.Errorf("fuzzwork LatestBuild: %w", err)
@@ -64,7 +99,11 @@ func (f *Fuzzwork) LatestBuild(ctx context.Context) (string, error) {
 // ListTables fetches the latest/csv index and returns the table names (without
 // the ".csv" suffix) of every file present.
 func (f *Fuzzwork) ListTables(ctx context.Context) ([]string, error) {
-	body, err := f.getText(ctx, fuzzworkCSV+"/")
+	base, err := f.base(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("fuzzwork ListTables: %w", err)
+	}
+	body, err := f.getText(ctx, base+"/csv/")
 	if err != nil {
 		return nil, fmt.Errorf("fuzzwork ListTables: %w", err)
 	}
@@ -95,7 +134,11 @@ func (f *Fuzzwork) ListTables(ctx context.Context) ([]string, error) {
 // The caller MUST close the reader. (Fuzzwork now serves uncompressed .csv, so
 // there is no decompression step.)
 func (f *Fuzzwork) DownloadTable(ctx context.Context, name string) (io.ReadCloser, error) {
-	url := fuzzworkCSV + "/" + name + ".csv"
+	base, err := f.base(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("fuzzwork DownloadTable %q: %w", name, err)
+	}
+	url := base + "/csv/" + name + ".csv"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("fuzzwork DownloadTable %q: build request: %w", name, err)

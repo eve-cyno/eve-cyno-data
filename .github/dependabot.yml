@@ -39,6 +39,9 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # No wait after a release: Go security patches (1.27.5, 2026-12-08) sat behind the default cooldown.
+    cooldown:
+      default-days: 0
     groups:
       docker:
         patterns: ["*"]

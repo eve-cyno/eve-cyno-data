@@ -1,0 +1,78 @@
+# Nightly check of the newest SDE. The blocking CI tests the build pinned in sde/pinned_build.txt,
+# so a game patch cannot turn main red; this job finds out the next morning what the patch broke.
+# It never blocks: it is not part of ci-pass. A failure opens ONE GitHub issue (label sde-drift) or
+# updates the open one with the newest build id and the run link; nothing is closed automatically.
+#
+# Needs no secrets: the issue is written with the workflow's own token.
+
+name: sde-drift
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sde-drift
+  cancel-in-progress: false
+
+jobs:
+  newest-sde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EVE_REQUIRE_SDE: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/go
+
+      - run: go mod download
+
+      - name: build the newest SDE
+        run: go run ./cmd/sde -out data/sde/sde.sqlite
+
+      - name: build the industry pack
+        run: go run ./cmd/industrypack -sde data/sde/sde.sqlite -out industry/embedded/pack.json.gz
+
+      - name: go build, vet
+        run: |
+          go build ./...
+          go vet ./...
+
+      # Plain, no -race: the data is what changed, not the concurrency. Pinned goldens skip
+      # visibly when the build moved, as in CI; every other test runs.
+      - name: go test (everything, newest SDE)
+        env:
+          EVE_CORE_SDE_PATH: ${{ github.workspace }}/data/sde/sde.sqlite
+        run: go test -tags industrypack -timeout 1500s ./...
+
+      - name: report a failure in the drift issue
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          newest=$(curl -fsSL https://www.fuzzwork.co.uk/dump/ | grep -oE '[0-9]+_[0-9]{8}' | sort -u | sort -t_ -k2,2 -k1,1n | tail -1 || true)
+          newest=${newest:-unknown}
+          pinned=$(tr -d '[:space:]' < sde/pinned_build.txt)
+          body=$(printf '%s\n' \
+            "The newest SDE build does not pass the tests. The blocking CI is not affected: it tests the pinned build." \
+            "" \
+            "- newest build: \`${newest}\`" \
+            "- pinned build: \`${pinned}\`" \
+            "- last failing run: ${RUN_URL}" \
+            "" \
+            "Fix what the new build changed, then move the pin in \`sde/pinned_build.txt\`. This issue is updated on every failing night and is closed by hand.")
+          gh label create sde-drift --color BFD4F2 --description "The newest SDE fails the tests" --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --label sde-drift --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            echo "updated issue #$existing"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label sde-drift --title "The newest SDE build ($newest) fails the tests" --body "$body"
+          fi
