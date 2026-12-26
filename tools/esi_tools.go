@@ -388,12 +388,12 @@ func getShipStats(ctx context.Context, c *Client, s *sde.SDE, shipName string) (
 		1137: "Rig Slots",
 		102:  "Turret Hardpoints",
 		101:  "Launcher Hardpoints",
-		9:    "Velocity",
+		37:   "Velocity", // m/s
 		38:   "Cargo",
 		283:  "Drone Bay",
 		263:  "Shield HP",
 		265:  "Armor HP",
-		69:   "Hull HP",
+		9:    "Hull HP",
 	}
 
 	stats := &ShipStats{TypeID: typeID, Name: shipName, Attributes: []ShipAttribute{}}

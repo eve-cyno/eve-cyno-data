@@ -135,7 +135,7 @@ func TestTypedResult_GetShipStats(t *testing.T) {
 	stats := requireDataIs[ShipStats](t, res)
 	require.Equal(t, 587, stats.TypeID)
 	require.Equal(t, "Rifter", stats.Name)
-	require.Len(t, stats.Attributes, 13)
+	require.Len(t, stats.Attributes, 14)
 
 	// One text line per attribute, in the same order, with the value as printed.
 	var lines []string
@@ -151,6 +151,8 @@ func TestTypedResult_GetShipStats(t *testing.T) {
 	require.Equal(t, ShipAttribute{AttributeID: 48, Name: "CPU", Value: 130}, byName["CPU"])
 	require.Equal(t, ShipAttribute{AttributeID: 11, Name: "Power Grid", Value: 41}, byName["Power Grid"])
 	require.Equal(t, 450.0, byName["Shield HP"].Value)
+	require.Equal(t, ShipAttribute{AttributeID: 9, Name: "Hull HP", Value: 350}, byName["Hull HP"])
+	require.Equal(t, ShipAttribute{AttributeID: 37, Name: "Velocity", Value: 365}, byName["Velocity"])
 	require.Contains(t, jsonOf(t, stats), `{"attribute_id":48,"name":"CPU","value":130}`)
 }
 

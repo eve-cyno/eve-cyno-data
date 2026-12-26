@@ -106,7 +106,7 @@ func TestTool_V1EnvelopeCarriesTheTypedResult(t *testing.T) {
 	require.NoError(t, json.Unmarshal(env.Result.Data, &data))
 	require.Equal(t, 587, data.TypeID)
 	require.Equal(t, "Rifter", data.Name)
-	require.Len(t, data.Attributes, 13)
+	require.Len(t, data.Attributes, 14)
 	require.Equal(t, []string{"attributes", "name", "type_id"}, keysOf(t, env.Result.Data))
 }
 

@@ -5,6 +5,7 @@
   Cargo                          140
   Drone Bay                      0
   Hi Slots                       3
+  Hull HP                        350
   Launcher Hardpoints            2
   Low Slots                      4
   Mid Slots                      3
@@ -12,4 +13,4 @@
   Rig Slots                      3
   Shield HP                      450
   Turret Hardpoints              3
-  Velocity                       350
+  Velocity                       365

@@ -10,7 +10,7 @@
     "tool": "get_ship_stats",
     "version": "sha-aa76146",
     "result": {
-      "text": "## Rifter (typeID=587) — Dogma Stats\n\n  Armor HP                       450\n  CPU                            130\n  Cargo                          140\n  Drone Bay                      0\n  Hi Slots                       3\n  Launcher Hardpoints            2\n  Low Slots                      4\n  Mid Slots                      3\n  Power Grid                     41\n  Rig Slots                      3\n  Shield HP                      450\n  Turret Hardpoints              3\n  Velocity                       350",
+      "text": "## Rifter (typeID=587) — Dogma Stats\n\n  Armor HP                       450\n  CPU                            130\n  Cargo                          140\n  Drone Bay                      0\n  Hi Slots                       3\n  Hull HP                        350\n  Launcher Hardpoints            2\n  Low Slots                      4\n  Mid Slots                      3\n  Power Grid                     41\n  Rig Slots                      3\n  Shield HP                      450\n  Turret Hardpoints              3\n  Velocity                       365",
       "data": {
         "type_id": 587,
         "name": "Rifter",
