@@ -4,8 +4,8 @@
     "rev": 1,
     "plan": {
       "engineVersion": "2.6.1",
-      "sdeBuild": "3682781_20261110",
-      "packSha256": "fdeccb1b8142ff3128db51312728694663b2cc4184084569c42269131caec3ed",
+      "sdeBuild": "3857798_20261217",
+      "packSha256": "5073f2a9a3dbd4e323d9add48b4b0b928819c0393813556613b987e474d9f159",
       "rules": {
         "tie": "HalfUp",
         "timeRounding": "ceil",

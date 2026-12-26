@@ -31,7 +31,7 @@ Type ID: 47271 | Class: battleship | Group: Battleship | Category: Ship
 - Steel Plates (Large) ← bonus: 'armor plate hitpoints'
     `1600mm Steel Plates I`, `1600mm Steel Plates II`, `'Bailey' 1600mm Steel Plates`, `Syndicate 1600mm Steel Plates`, `Imperial Navy 1600mm Steel Plates`
 - Armor Repairer (Large) ← bonus: 'armor repairer'
-    `Large Armor Repairer I`, `Large Armor Repairer II`, `Large Abyssal Armor Repairer`, `Large Remote Armor Repairer I`, `Large Remote Armor Repairer II`
+    `Large Armor Repairer I`, `Large Armor Repairer II`, `Large Abyssal Armor Repairer`, `Cryonic Large Armor Repairer`, `Large Remote Armor Repairer I`
 - Shield Extender (Large) ← bonus: 'shield extender hitpoints'
     `Large Shield Extender I`, `Large Shield Extender II`, `Thukker Large Shield Extender`, `Large Abyssal Shield Extender`, `Large 'Sheriff' Shield Extender`
 - Remote Armor Repairer (Large) ← bonus: 'remote armor repairer'

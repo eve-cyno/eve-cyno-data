@@ -1,6 +1,6 @@
 {
   "doc": "Oracle layer 2 (spec 13): values recorded from EVE Ref (https://api.everef.net/v1/industry/cost, MIT-0) on 2026-12-01 (analysis 34 section 13, analysis 35). They are asserted as recorded constants; none was copied from engine output. Money is not involved; seconds are whole seconds. A row with a divergence names the recorded EVE Ref value and the engine value the test asserts instead. Type ids come from the SDE, not from EVE Ref.",
-  "sdeBuild": "3682781_20261110",
+  "sdeBuild": "3857798_20261217",
   "setup": {
     "manufacturing": {"structureTypeId": 35827, "rigTypeIds": [37180, 43704], "security": "null"},
     "reactions": {"structureTypeId": 35836, "rigTypeIds": [46496], "security": "null"},
