@@ -483,7 +483,7 @@ func TestRecentKills_SlotHeldByOtherIsNoPause(t *testing.T) {
 	}
 	// Throttle.Acquire sleeps through the min-interval ignoring ctx; without this reset the
 	// request would start with an expired ctx and the test would not exercise the queued case.
-	c.Throttle.lastReq["zkill"] = time.Time{}
+	c.Throttle.domains["zkill"].last = time.Time{}
 	go func() {
 		time.Sleep(170 * time.Millisecond)
 		for _, r := range rels {

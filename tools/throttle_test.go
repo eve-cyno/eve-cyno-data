@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func TestThrottleAcquireCancelDuringIntervalWait(t *testing.T) {
 	release, err := th.Acquire(context.Background(), url)
 	require.NoError(t, err)
 	release()
-	lastBefore := th.lastReq["zkill"]
+	lastBefore := th.domains["zkill"].last
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -76,10 +77,10 @@ func TestThrottleAcquireCancelDuringIntervalWait(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	require.Nil(t, rel)
 	require.Less(t, elapsed, 300*time.Millisecond)
-	require.Equal(t, lastBefore, th.lastReq["zkill"], "cancelled wait must not advance lastReq")
+	require.Equal(t, lastBefore, th.domains["zkill"].last, "cancelled wait must not advance lastReq")
 
 	// Slot and mutex are free again: a live call succeeds (after the normal interval).
-	th.lastReq["zkill"] = time.Time{}
+	th.domains["zkill"].last = time.Time{}
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel2()
 	rel2, err := th.Acquire(ctx2, url)
@@ -91,17 +92,17 @@ func TestThrottleAcquireCancelWhileWaitingForLock(t *testing.T) {
 	th := NewThrottle()
 	// janice allows 2 concurrent, so a second caller reaches the lock queue.
 	const url = "https://janice.e-351.com/api"
-	th.lastLock["janice"] <- struct{}{} // hold the lock
+	th.domains["janice"].lock <- struct{}{} // hold the lock
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()
 	_, err := th.Acquire(ctx, url)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Less(t, time.Since(start), 300*time.Millisecond)
-	<-th.lastLock["janice"]
+	<-th.domains["janice"].lock
 	// The sem slot taken before the lock wait must be released again.
-	require.True(t, th.sems["janice"].TryAcquire(2), "sem slots leaked after cancelled lock wait")
-	th.sems["janice"].Release(2)
+	require.True(t, th.domains["janice"].sem.TryAcquire(2), "sem slots leaked after cancelled lock wait")
+	th.domains["janice"].sem.Release(2)
 }
 
 func TestThrottleAcquirePreCancelledNeverSucceeds(t *testing.T) {
@@ -113,7 +114,26 @@ func TestThrottleAcquirePreCancelledNeverSucceeds(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 		require.Nil(t, rel)
 	}
-	require.True(t, th.sems["janice"].TryAcquire(2))
-	th.sems["janice"].Release(2)
-	require.Equal(t, 0, len(th.lastLock["janice"]), "lock must be free")
+	require.True(t, th.domains["janice"].sem.TryAcquire(2))
+	th.domains["janice"].sem.Release(2)
+	require.Equal(t, 0, len(th.domains["janice"].lock), "lock must be free")
+}
+
+// Two domains with a min interval used at the same time must not share unsynchronised state:
+// the old shared lastReq map crashed with "concurrent map read and map write" (run with -race).
+func TestThrottle_ConcurrentDomains(t *testing.T) {
+	th := NewThrottle()
+	urls := []string{"https://janice.e-351.com/x", "https://warbeacon.net/x", "https://br.evetools.org/x"}
+	var wg sync.WaitGroup
+	for i := 0; i < 24; i++ {
+		wg.Add(1)
+		go func(u string) {
+			defer wg.Done()
+			rel, err := th.Acquire(context.Background(), u)
+			if err == nil {
+				rel()
+			}
+		}(urls[i%len(urls)])
+	}
+	wg.Wait()
 }

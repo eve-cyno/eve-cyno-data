@@ -28,24 +28,30 @@ var domainConfigs = map[string]domainConfig{
 	"evescout": {1, 0},
 }
 
+// domainState is the whole limiter state of one domain. Each domain owns its lock, so
+// the last-request time lives here and not in a map shared by all domains.
+type domainState struct {
+	sem *semaphore.Weighted
+	// lock is a 1-slot channel used as a context-aware mutex; it guards last.
+	lock chan struct{}
+	last time.Time
+}
+
 // Throttle is a per-domain rate limiter (semaphore + min-spacing).
 type Throttle struct {
-	sems    map[string]*semaphore.Weighted
-	lastReq map[string]time.Time
-	// lastLock is a 1-slot channel used as a context-aware mutex.
-	lastLock map[string]chan struct{}
+	// domains is filled by NewThrottle and never written afterwards, so concurrent
+	// reads need no lock.
+	domains map[string]*domainState
 }
 
 // NewThrottle creates a Throttle matching the Python singleton.
 func NewThrottle() *Throttle {
-	t := &Throttle{
-		sems:     make(map[string]*semaphore.Weighted, len(domainConfigs)),
-		lastReq:  make(map[string]time.Time, len(domainConfigs)),
-		lastLock: make(map[string]chan struct{}, len(domainConfigs)),
-	}
+	t := &Throttle{domains: make(map[string]*domainState, len(domainConfigs))}
 	for k, cfg := range domainConfigs {
-		t.sems[k] = semaphore.NewWeighted(cfg.maxConcurrent)
-		t.lastLock[k] = make(chan struct{}, 1)
+		t.domains[k] = &domainState{
+			sem:  semaphore.NewWeighted(cfg.maxConcurrent),
+			lock: make(chan struct{}, 1),
+		}
 	}
 	return t
 }
@@ -55,16 +61,17 @@ func NewThrottle() *Throttle {
 // Unknown domains are not throttled (mirrors Python "no throttling" path).
 func (t *Throttle) Acquire(ctx context.Context, url string) (release func(), err error) {
 	domain := DomainFor(url)
-	sem, ok := t.sems[domain]
+	d, ok := t.domains[domain]
 	if !ok {
 		return func() {}, nil
 	}
+	sem := d.sem
 	if err := sem.Acquire(ctx, 1); err != nil {
 		return nil, err
 	}
 	cfg := domainConfigs[domain]
 	if cfg.minInterval > 0 {
-		mu := t.lastLock[domain]
+		mu := d.lock
 		select {
 		case mu <- struct{}{}:
 		case <-ctx.Done():
@@ -77,7 +84,7 @@ func (t *Throttle) Acquire(ctx context.Context, url string) (release func(), err
 			sem.Release(1)
 			return nil, err
 		}
-		gap := time.Since(t.lastReq[domain])
+		gap := time.Since(d.last)
 		if gap < cfg.minInterval {
 			timer := time.NewTimer(cfg.minInterval - gap)
 			select {
@@ -89,7 +96,7 @@ func (t *Throttle) Acquire(ctx context.Context, url string) (release func(), err
 				return nil, ctx.Err()
 			}
 		}
-		t.lastReq[domain] = time.Now()
+		d.last = time.Now()
 		<-mu
 	}
 	return func() { sem.Release(1) }, nil
