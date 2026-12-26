@@ -2,6 +2,7 @@ package sde
 
 import (
 	"container/list"
+	"database/sql"
 	"log/slog"
 	"slices"
 	"strings"
@@ -154,31 +155,29 @@ func (s *SDE) ensureMapCaches() *mapCaches {
 	}
 	adj := make(map[int][]int)
 	sec := make(map[int]float64)
-	rows, err := h.DB().Query("SELECT fromSolarSystemID, toSolarSystemID FROM mapSolarSystemJumps")
-	if err == nil {
-		for rows.Next() {
-			var from, to int
-			if err := rows.Scan(&from, &to); err == nil {
-				adj[from] = append(adj[from], to)
-			}
+	// eachRow logs a failed query, scan or iteration: an empty map here would otherwise
+	// look like a universe without gates.
+	eachRow(h.DB(), "system jumps", "SELECT fromSolarSystemID, toSolarSystemID FROM mapSolarSystemJumps", func(r *sql.Rows) error {
+		var from, to int
+		if err := r.Scan(&from, &to); err != nil {
+			return err
 		}
-		rows.Close()
-	}
-	rows2, err := h.DB().Query("SELECT solarSystemID, security FROM mapSolarSystems")
-	if err == nil {
-		for rows2.Next() {
-			var sysID int
-			var security *float64
-			if err := rows2.Scan(&sysID, &security); err == nil {
-				if security != nil {
-					sec[sysID] = *security
-				} else {
-					sec[sysID] = 0.0
-				}
-			}
+		adj[from] = append(adj[from], to)
+		return nil
+	})
+	eachRow(h.DB(), "system security", "SELECT solarSystemID, security FROM mapSolarSystems", func(r *sql.Rows) error {
+		var sysID int
+		var security *float64
+		if err := r.Scan(&sysID, &security); err != nil {
+			return err
 		}
-		rows2.Close()
-	}
+		if security != nil {
+			sec[sysID] = *security
+		} else {
+			sec[sysID] = 0.0
+		}
+		return nil
+	})
 	s.mapCache = &mapCaches{gen: h.Gen(), adj: adj, sec: sec}
 	return s.mapCache
 }

@@ -2,6 +2,8 @@ package sde
 
 import (
 	"database/sql"
+	"errors"
+	"log/slog"
 	"slices"
 	"sort"
 	"strconv"
@@ -131,14 +133,24 @@ func (s *SDE) FindStations(f StationFilter) []StationMatch {
 	out := []StationMatch{}
 	rows, err := db.Query(query, args...)
 	if err != nil {
+		slog.Warn("sde: query failed", "query", "stations", "error", err)
 		return out
 	}
 	defer rows.Close()
+	var scanErr error
+	defer func() {
+		if err := errors.Join(scanErr, rows.Err()); err != nil {
+			slog.Warn("sde: station read failed, the answer is incomplete", "error", err)
+		}
+	}()
 	for rows.Next() {
 		var id, sys int
 		var corp, op sql.NullInt64
 		var name, eff sql.NullString
 		if err := rows.Scan(&id, &sys, &corp, &name, &op, &eff); err != nil {
+			if scanErr == nil {
+				scanErr = err
+			}
 			continue
 		}
 		sf := idx.byID[sys]
