@@ -13,11 +13,13 @@
 package sqlitero
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -165,6 +167,9 @@ type DB struct {
 
 	mu     sync.Mutex // serialises reopen and Close
 	closed bool
+
+	logMu   sync.Mutex
+	logSeen map[string]*logEntry // read-error lines already logged, for the repeat limit
 }
 
 // DSN is the read-only connection string for path.
@@ -389,6 +394,9 @@ type Rows struct {
 	*sql.Rows
 	release func()
 	once    sync.Once
+	db      *DB
+	query   string
+	errOnce sync.Once
 }
 
 func (p *Rows) done() { p.once.Do(p.release) }
@@ -397,9 +405,22 @@ func (p *Rows) done() { p.once.Do(p.release) }
 func (p *Rows) Next() bool {
 	ok := p.Rows.Next()
 	if !ok {
+		// The end of the iteration is the only place an I/O or corruption error
+		// that stopped it early shows up; callers rarely check Rows.Err.
+		p.errOnce.Do(func() { p.db.report("iterate", p.query, p.Rows.Err()) })
 		p.done()
 	}
 	return ok
+}
+
+// Scan copies the current row into dest; an error other than a nil one is logged
+// (rate-limited) and still returned.
+func (p *Rows) Scan(dest ...any) error {
+	err := p.Rows.Scan(dest...)
+	if err != nil {
+		p.db.report("scan", p.query, err)
+	}
+	return err
 }
 
 // Close closes the result set and releases the handle reference.
@@ -415,16 +436,21 @@ type Row struct {
 	err     error
 	release func()
 	once    sync.Once
+	db      *DB
+	query   string
 }
 
 // Scan copies the single row into dest and releases the handle reference (once,
 // even if Scan is called again).
 func (p *Row) Scan(dest ...any) error {
 	if p.err != nil {
+		p.db.report("query", p.query, p.err)
 		return p.err
 	}
 	defer p.once.Do(p.release)
-	return p.row.Scan(dest...)
+	err := p.row.Scan(dest...)
+	p.db.report("query", p.query, err)
+	return err
 }
 
 // Query runs a query on the current generation. The returned rows keep that
@@ -440,21 +466,22 @@ func (r *DB) Query(query string, args ...any) (*Rows, error) {
 	rows, err := h.db.Query(query, args...)
 	if err != nil {
 		h.Release()
+		r.report("query", query, err)
 		return nil, err
 	}
-	return &Rows{Rows: rows, release: h.Release}, nil
+	return &Rows{Rows: rows, release: h.Release, db: r, query: query}, nil
 }
 
 // QueryRow runs a single-row query on the current generation; Scan releases it.
 func (r *DB) QueryRow(query string, args ...any) *Row {
 	h, err := r.Acquire()
 	if err != nil {
-		return &Row{err: err}
+		return &Row{err: err, db: r, query: query}
 	}
 	if r.beforeUse != nil {
 		r.beforeUse()
 	}
-	return &Row{row: h.db.QueryRow(query, args...), release: h.Release}
+	return &Row{row: h.db.QueryRow(query, args...), release: h.Release, db: r, query: query}
 }
 
 // Ping verifies the current generation is reachable.
@@ -482,4 +509,70 @@ func (r *DB) Close() error {
 		h.retire()
 	}
 	return nil
+}
+
+// logRepeatWindow is how long an identical read-error line is suppressed after it
+// was logged; the next line then reports how many were dropped.
+const logRepeatWindow = time.Minute
+
+// logMaxKeys bounds the repeat table; when full it is reset (a flood of distinct
+// errors is not worth remembering).
+const logMaxKeys = 256
+
+// logSQLMax is the longest SQL text a log line carries.
+const logSQLMax = 120
+
+type logEntry struct {
+	last       time.Time
+	suppressed int
+}
+
+// shortSQL collapses whitespace and cuts the text; it never sees the arguments.
+func shortSQL(q string) string {
+	q = strings.Join(strings.Fields(q), " ")
+	if len(q) > logSQLMax {
+		q = q[:logSQLMax] + "..."
+	}
+	return q
+}
+
+// report logs a failed read: a query error, a scan error or the error that ended an
+// iteration. It is the one place where the callers' silent "error means empty result"
+// becomes visible. sql.ErrNoRows and context cancellation are normal and never
+// logged; an identical line is logged at most once per logRepeatWindow, so a broken
+// file cannot flood the log. It never changes what the caller sees.
+func (r *DB) report(op, query string, err error) {
+	if err == nil || errors.Is(err, sql.ErrNoRows) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
+	q := shortSQL(query)
+	key := op + "\x00" + q + "\x00" + err.Error()
+	now := r.now()
+
+	r.logMu.Lock()
+	if r.logSeen == nil || len(r.logSeen) >= logMaxKeys {
+		r.logSeen = make(map[string]*logEntry)
+	}
+	e := r.logSeen[key]
+	if e != nil && now.Sub(e.last) < logRepeatWindow {
+		e.suppressed++
+		r.logMu.Unlock()
+		return
+	}
+	suppressed := 0
+	if e == nil {
+		e = &logEntry{}
+		r.logSeen[key] = e
+	} else {
+		suppressed = e.suppressed
+	}
+	e.last, e.suppressed = now, 0
+	r.logMu.Unlock()
+
+	attrs := []any{"op", op, "sql", q, "error", err}
+	if suppressed > 0 {
+		attrs = append(attrs, "suppressed", suppressed)
+	}
+	slog.Error(r.name+": read failed, the caller sees an empty result", attrs...)
 }

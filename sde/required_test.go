@@ -161,7 +161,17 @@ func TestOpen_LogsMissingRequiredColumnsOnce(t *testing.T) {
 	_ = s.HasTable("invTypes")
 	_ = s.GetEffectModifiers(414)
 
-	lines := errorLines(buf)
+	// The failed GetEffectModifiers query is now logged once by sqlitero ("read failed");
+	// the open-time report itself must still appear exactly once.
+	var lines, readFailed []string
+	for _, l := range errorLines(buf) {
+		if strings.Contains(l, "read failed") {
+			readFailed = append(readFailed, l)
+		} else {
+			lines = append(lines, l)
+		}
+	}
+	require.Len(t, readFailed, 1, "the missing-column query is logged once, got: %v", readFailed)
 	require.Len(t, lines, 1, "exactly one ERROR for the opened file, got: %v", lines)
 	require.Contains(t, lines[0], "dgmEffects.modifierInfo")
 	require.Contains(t, lines[0], "dgmAttributeTypes.stackable")
