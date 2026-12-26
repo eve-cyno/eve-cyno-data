@@ -13,5 +13,5 @@ import (
 //go:embed pinned_build.txt
 var pinnedBuild string
 
-// PinnedBuild returns the pinned SDE build id (for example "3754864_20261127").
+// PinnedBuild returns the pinned SDE build id (for example "3857798_20261217").
 func PinnedBuild() string { return strings.TrimSpace(pinnedBuild) }

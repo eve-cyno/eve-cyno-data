@@ -3,10 +3,15 @@
 // SkipIfBuildMoved first, so a new SDE build skips it visibly.
 package golden
 
-import "testing"
+import (
+	"testing"
 
-// PinnedSDEBuild is the SDE build every real-pack golden was written for.
-const PinnedSDEBuild = "3857798_20261217"
+	"eve-cyno.dev/go/data/sde"
+)
+
+// PinnedSDEBuild is the SDE build every real-pack golden was written for: the build in
+// sde/pinned_build.txt, so a moved pin fails the golden tests until the goldens are regenerated.
+var PinnedSDEBuild = sde.PinnedBuild()
 
 // PinnedPackSHA is the sha256 of the uncompressed JSON of the format 3 pack
 // built from PinnedSDEBuild (Data.SHA256), with the manufacturing TimeSkills.
@@ -22,6 +27,6 @@ func Pinned(got string) bool { return got == PinnedSDEBuild }
 func SkipIfBuildMoved(t testing.TB, got string) {
 	t.Helper()
 	if !Pinned(got) {
-		t.Skipf("golden: SDE build %s != pinned %s; regenerate the goldens and update PinnedSDEBuild and PinnedPackSHA in industry/golden/golden.go", got, PinnedSDEBuild)
+		t.Skipf("golden: SDE build %s != pinned %s; regenerate the goldens, move sde/pinned_build.txt and update PinnedPackSHA in industry/golden/golden.go", got, PinnedSDEBuild)
 	}
 }

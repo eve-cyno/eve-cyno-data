@@ -25,7 +25,7 @@ import (
 )
 
 // e3aBuild is the SDE build profiles.json and cases.json were written on.
-const e3aBuild = golden.PinnedSDEBuild
+var e3aBuild = golden.PinnedSDEBuild
 
 // The six reference hulls and the two extra hulls of the E3a profile table.
 var e3aHulls = []struct {
