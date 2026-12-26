@@ -18,12 +18,14 @@ import (
 	"testing"
 
 	"eve-cyno.dev/go/data/fit"
+	"eve-cyno.dev/go/data/industry/golden"
 	"eve-cyno.dev/go/data/sde"
 	"eve-cyno.dev/go/data/sde/sdetest"
 	"github.com/stretchr/testify/require"
 )
 
-const e3aBuild = "3682781_20261110"
+// e3aBuild is the SDE build profiles.json and cases.json were written on.
+const e3aBuild = golden.PinnedSDEBuild
 
 // The six reference hulls and the two extra hulls of the E3a profile table.
 var e3aHulls = []struct {

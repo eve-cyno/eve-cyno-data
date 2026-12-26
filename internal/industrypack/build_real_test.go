@@ -196,15 +196,11 @@ func TestBuilderTypeVolumeReal(t *testing.T) {
 	}
 }
 
-// pinnedRealSHA is the sha256 of the pack JSON built from the real SDE build 3682781_20261110.
-const pinnedRealSHA = "fdeccb1b8142ff3128db51312728694663b2cc4184084569c42269131caec3ed"
-
+// The pack JSON built from the pinned SDE build has the pinned sha256 (industry/golden).
 func TestBuilderRealJSONShaPinned(t *testing.T) {
 	p := realPack(t)
-	if p.SDEBuild != "3682781_20261110" {
-		t.Skipf("pinned for SDE build 3682781_20261110, have %s", p.SDEBuild)
-	}
+	golden.SkipIfBuildMoved(t, p.SDEBuild)
 	raw, err := json.Marshal(p)
 	require.NoError(t, err)
-	require.Equal(t, pinnedRealSHA, fmt.Sprintf("%x", sha256.Sum256(raw)))
+	require.Equal(t, golden.PinnedPackSHA, fmt.Sprintf("%x", sha256.Sum256(raw)))
 }

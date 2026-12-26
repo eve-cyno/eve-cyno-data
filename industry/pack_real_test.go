@@ -23,7 +23,7 @@ func TestRealPackFacts(t *testing.T) {
 	d, err := industry.LoadPack(embedded.Pack)
 	require.NoError(t, err)
 	golden.SkipIfBuildMoved(t, d.SDEBuild())
-	require.Equal(t, "3682781_20261110", d.SDEBuild())
+	require.Equal(t, golden.PinnedSDEBuild, d.SDEBuild())
 
 	zr, err := gzip.NewReader(bytes.NewReader(embedded.Pack))
 	require.NoError(t, err)
